@@ -1,0 +1,60 @@
+/* uni_app/project/pages/trades/index.scss */
+.trades {
+  padding: 20rpx;
+  
+  .trade-list {
+    .trade-item {
+      background: #fff;
+      border-radius: 16rpx;
+      padding: 20rpx;
+      margin-bottom: 20rpx;
+      box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.05);
+      
+      .trade-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15rpx;
+        
+        .trade-symbol {
+          font-size: 32rpx;
+          font-weight: bold;
+        }
+        .trade-side {
+          font-size: 24rpx;
+          padding: 4rpx 16rpx;
+          border-radius: 8rpx;
+          &.buy {
+            background: #f5222d;
+            color: #fff;
+          }
+          &.sell {
+            background: #52c41a;
+            color: #fff;
+          }
+        }
+      }
+      
+      .trade-detail {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20rpx;
+        
+        .detail-item {
+          flex: 1;
+          min-width: 80rpx;
+          
+          .label {
+            font-size: 20rpx;
+            color: #999;
+          }
+          .value {
+            font-size: 28rpx;
+            font-weight: bold;
+            margin-top: 4rpx;
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,77 @@
+/* uni_app/project/pages/index/index.scss */
+.dashboard {
+  padding: 20rpx;
+  
+  .header {
+    display: flex;
+    justify-content: space-between;
+    padding: 20rpx 0;
+    
+    .greeting {
+      font-size: 32rpx;
+      font-weight: bold;
+    }
+    .date {
+      font-size: 24rpx;
+      color: #999;
+    }
+  }
+  
+  .summary-cards {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 30rpx;
+    
+    .card {
+      flex: 1;
+      background: #fff;
+      border-radius: 16rpx;
+      padding: 20rpx;
+      margin-right: 10rpx;
+      box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.05);
+      
+      &:last-child {
+        margin-right: 0;
+      }
+      
+      .card-label {
+        font-size: 24rpx;
+        color: #999;
+      }
+      .card-value {
+        font-size: 36rpx;
+        font-weight: bold;
+        margin-top: 10rpx;
+      }
+      .card-change {
+        font-size: 20rpx;
+        margin-top: 10rpx;
+        &.up { color: #f5222d; }
+        &.down { color: #52c41a; }
+      }
+    }
+    
+    .total-equity .card-value { color: #007AFF; }
+    .unrealized-pnl {
+      .profit { color: #52c41a; }
+      .loss { color: #f5222d; }
+    }
+    .positions-count .card-value { color: #faad14; }
+  }
+  
+  .equity-chart {
+    background: #fff;
+    border-radius: 16rpx;
+    padding: 20rpx;
+    box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.05);
+    
+    .chart-title {
+      font-size: 28rpx;
+      font-weight: bold;
+      margin-bottom: 20rpx;
+    }
+    .chart-container {
+      height: 400rpx;
+    }
+  }
+}

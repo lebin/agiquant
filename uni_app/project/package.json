@@ -1,0 +1,22 @@
+{
+  "name": "quant-trading-mobile",
+  "version": "1.0.0",
+  "description": "量化交易系统移动端",
+  "main": "main.js",
+  "scripts": {
+    "dev:h5": "uni serve",
+    "build:h5": "uni build",
+    "dev:mp-weixin": "uni serve -m mp-weixin",
+    "build:mp-weixin": "uni build -m mp-weixin"
+  },
+  "dependencies": {
+    "vue": "^2.7.14",
+    "vuex": "^3.6.2",
+    "dayjs": "^1.11.10",
+    "echarts": "^5.4.3"
+  },
+  "devDependencies": {
+    "@dcloudio/uni-cli": "^3.0.0",
+    "@dcloudio/uni-ui": "^1.0.0"
+  }
+}

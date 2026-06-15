@@ -1,0 +1,74 @@
+{
+  "pages": [
+    {
+      "path": "pages/index/index",
+      "style": {
+        "navigationBarTitleText": "仪表盘",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/positions/index",
+      "style": {
+        "navigationBarTitleText": "持仓管理"
+      }
+    },
+    {
+      "path": "pages/strategy/index",
+      "style": {
+        "navigationBarTitleText": "策略管理"
+      }
+    },
+    {
+      "path": "pages/trades/index",
+      "style": {
+        "navigationBarTitleText": "交易记录"
+      }
+    },
+    {
+      "path": "pages/login/index",
+      "style": {
+        "navigationBarTitleText": "登录",
+        "navigationBarHidden": true
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "量化交易系统",
+    "navigationBarBackgroundColor": "#F8F8F8",
+    "backgroundColor": "#F8F8F8"
+  },
+  "tabBar": {
+    "color": "#7A7E83",
+    "selectedColor": "#007AFF",
+    "borderStyle": "black",
+    "backgroundColor": "#ffffff",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "首页",
+        "iconPath": "static/icons/home.png",
+        "selectedIconPath": "static/icons/home_active.png"
+      },
+      {
+        "pagePath": "pages/positions/index",
+        "text": "持仓",
+        "iconPath": "static/icons/position.png",
+        "selectedIconPath": "static/icons/position_active.png"
+      },
+      {
+        "pagePath": "pages/strategy/index",
+        "text": "策略",
+        "iconPath": "static/icons/strategy.png",
+        "selectedIconPath": "static/icons/strategy_active.png"
+      },
+      {
+        "pagePath": "pages/trades/index",
+        "text": "交易",
+        "iconPath": "static/icons/trade.png",
+        "selectedIconPath": "static/icons/trade_active.png"
+      }
+    ]
+  }
+}

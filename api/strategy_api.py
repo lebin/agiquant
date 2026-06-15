@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+策略管理 API
+"""
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from typing import Dict, Optional
+from core.strategy.strategy_manager import StrategyManager
+from core.strategy.strategy_params import StrategyParamManager
+
+router = APIRouter()
+strategy_manager = StrategyManager()
+param_manager = StrategyParamManager()
+
+class ModeSwitchRequest(BaseModel):
+    mode: str
+
+@router.get("/list")
+async def list_strategies():
+    """获取所有策略"""
+    return strategy_manager.get_all_status()
+
+@router.get("/{strategy_id}/status")
+async def get_strategy_status(strategy_id: str):
+    """获取策略状态"""
+    strategy = strategy_manager.get_strategy(strategy_id)
+    if not strategy:
+        raise HTTPException(404, f"策略不存在: {strategy_id}")
+    return strategy.get_status()
+
+@router.post("/{strategy_id}/start")
+async def start_strategy(strategy_id: str):
+    """启动策略"""
+    strategy = strategy_manager.get_strategy(strategy_id)
+    if not strategy:
+        raise HTTPException(404, f"策略不存在: {strategy_id}")
+    strategy.start()
+    return {'status': 'success', 'strategy_id': strategy_id}
+
+@router.post("/{strategy_id}/stop")
+async def stop_strategy(strategy_id: str):
+    """停止策略"""
+    strategy = strategy_manager.get_strategy(strategy_id)
+    if not strategy:
+        raise HTTPException(404, f"策略不存在: {strategy_id}")
+    strategy.stop()
+    return {'status': 'success', 'strategy_id': strategy_id}
+
+@router.post("/{strategy_id}/pause")
+async def pause_strategy(strategy_id: str):
+    """暂停策略"""
+    strategy = strategy_manager.get_strategy(strategy_id)
+    if not strategy:
+        raise HTTPException(404, f"策略不存在: {strategy_id}")
+    strategy.pause()
+    return {'status': 'success', 'strategy_id': strategy_id}
+
+@router.post("/{strategy_id}/resume")
+async def resume_strategy(strategy_id: str):
+    """恢复策略"""
+    strategy = strategy_manager.get_strategy(strategy_id)
+    if not strategy:
+        raise HTTPException(404, f"策略不存在: {strategy_id}")
+    strategy.resume()
+    return {'status': 'success', 'strategy_id': strategy_id}
+
+@router.post("/{strategy_id}/mode")
+async def switch_mode(strategy_id: str, request: ModeSwitchRequest):
+    """切换策略模式"""
+    if param_manager.switch_mode(strategy_id, request.mode):
+        return {'status': 'success', 'strategy_id': strategy_id, 'mode': request.mode}
+    raise HTTPException(404, f"策略不存在: {strategy_id}")
+
+@router.get("/{strategy_id}/params")
+async def get_strategy_params(strategy_id: str, mode: str = 'sim'):
+    """获取策略参数"""
+    return param_manager.get_params(strategy_id, mode)
+
+@router.post("/{strategy_id}/params")
+async def update_strategy_params(strategy_id: str, mode: str, params: Dict):
+    """更新策略参数"""
+    if param_manager.update_params(strategy_id, mode, params):
+        return {'status': 'success', 'strategy_id': strategy_id, 'mode': mode}
+    raise HTTPException(404, f"策略不存在: {strategy_id}")

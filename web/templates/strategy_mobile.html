@@ -1,0 +1,51 @@
+<!-- web/templates/strategy_mobile.html -->
+{% extends "base.html" %}
+{% block content %}
+<div class="container mt-4">
+    <h2>策略管理</h2>
+    <div id="strategy-list">
+        <!-- 动态加载 -->
+    </div>
+</div>
+<script>
+    async function loadStrategies() {
+        const response = await fetch('/api/v1/strategy/list');
+        const strategies = await response.json();
+        const container = document.getElementById('strategy-list');
+        container.innerHTML = '';
+        
+        for (const [id, info] of Object.entries(strategies)) {
+            const card = document.createElement('div');
+            card.className = 'card mb-3';
+            card.innerHTML = `
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>${id}</span>
+                    <span class="badge ${info.status === 'running' ? 'bg-success' : 'bg-secondary'}">${info.status}</span>
+                </div>
+                <div class="card-body">
+                    <p><strong>品种:</strong> ${info.symbol || '-'}</p>
+                    <p><strong>模式:</strong> ${info.mode || 'sim'}</p>
+                    <p><strong>持仓数:</strong> ${info.positions_count || 0}</p>
+                    <div class="btn-group w-100">
+                        <button class="btn btn-success btn-sm" onclick="startStrategy('${id}')">启动</button>
+                        <button class="btn btn-danger btn-sm" onclick="stopStrategy('${id}')">停止</button>
+                    </div>
+                </div>
+            `;
+            container.appendChild(card);
+        }
+    }
+    
+    async function startStrategy(id) {
+        await fetch(`/api/v1/strategy/${id}/start`, { method: 'POST' });
+        loadStrategies();
+    }
+    
+    async function stopStrategy(id) {
+        await fetch(`/api/v1/strategy/${id}/stop`, { method: 'POST' });
+        loadStrategies();
+    }
+    
+    loadStrategies();
+</script>
+{% endblock %}

@@ -1,0 +1,75 @@
+/* uni_app/project/pages/positions/index.scss */
+.positions {
+  padding: 20rpx;
+  
+  .position-list {
+    .position-item {
+      background: #fff;
+      border-radius: 16rpx;
+      padding: 20rpx;
+      margin-bottom: 20rpx;
+      box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.05);
+      
+      .position-info {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15rpx;
+        
+        .symbol {
+          font-size: 32rpx;
+          font-weight: bold;
+        }
+        .direction {
+          font-size: 24rpx;
+          padding: 4rpx 16rpx;
+          border-radius: 8rpx;
+          &.long {
+            background: #f5222d;
+            color: #fff;
+          }
+          &.short {
+            background: #52c41a;
+            color: #fff;
+          }
+        }
+      }
+      
+      .position-detail {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20rpx;
+        margin-bottom: 15rpx;
+        
+        .detail-item {
+          flex: 1;
+          min-width: 80rpx;
+          
+          .label {
+            font-size: 20rpx;
+            color: #999;
+          }
+          .value {
+            font-size: 28rpx;
+            font-weight: bold;
+            margin-top: 4rpx;
+          }
+        }
+      }
+      
+      .position-actions {
+        display: flex;
+        justify-content: flex-end;
+        
+        .btn-close {
+          background: #f5222d;
+          color: #fff;
+          font-size: 24rpx;
+          padding: 8rpx 32rpx;
+          border-radius: 8rpx;
+          border: none;
+        }
+      }
+    }
+  }
+}
