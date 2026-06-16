@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# File: api/__init__.py
 """
-API 层初始化
+API 层
 """
 
 from .v1_api import router as v1_router
@@ -19,8 +20,16 @@ from .account_api import router as account_router
 from .third_party_config_api import router as third_party_config_router
 
 __all__ = [
-    'v1_router', 'portfolio_router', 'strategy_router',
-    'config_router', 'optimizer_router', 'attribution_router',
-    'report_router', 'backtest_router', 'symbol_router',
-    'fee_router', 'account_router', 'third_party_config_router'
+    'v1_router',
+    'portfolio_router',
+    'strategy_router',
+    'config_router',
+    'optimizer_router',
+    'attribution_router',
+    'report_router',
+    'backtest_router',
+    'symbol_router',
+    'fee_router',
+    'account_router',
+    'third_party_config_router',
 ]
