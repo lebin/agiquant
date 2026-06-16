@@ -1,17 +1,24 @@
-<!-- uni_app/project/pages/login/index.vue -->
+<!-- File: uni_app/project/pages/login/index.vue -->
 <template>
   <view class="login">
     <view class="login-header">
-      <view class="logo">📈</view>
-      <view class="title">量化交易系统</view>
+      <image class="logo-image" src="/static/images/logo.png" mode="aspectFit"></image>
+      <view class="title">AgiQuant</view>
+      <view class="subtitle">吉宽 · 量化交易系统</view>
     </view>
-    
+
     <view class="login-form">
       <view class="form-group">
-        <input class="form-input" v-model="username" placeholder="请输入用户名" />
+        <view class="input-wrapper">
+          <uni-icons type="person" size="20" color="#999"></uni-icons>
+          <input class="form-input" v-model="username" placeholder="请输入用户名" />
+        </view>
       </view>
       <view class="form-group">
-        <input class="form-input" v-model="password" type="password" placeholder="请输入密码" />
+        <view class="input-wrapper">
+          <uni-icons type="locked" size="20" color="#999"></uni-icons>
+          <input class="form-input" v-model="password" type="password" placeholder="请输入密码" />
+        </view>
       </view>
       <button class="login-btn" @click="handleLogin">登录</button>
     </view>
@@ -34,10 +41,9 @@ export default {
         uni.showToast({ title: '请输入用户名和密码', icon: 'none' })
         return
       }
-      
+
       uni.showLoading({ title: '登录中...' })
       try {
-        // 调用登录 API
         const response = await uni.request({
           url: 'http://localhost:8000/api/v1/auth/login',
           method: 'POST',
@@ -46,15 +52,16 @@ export default {
             password: this.password
           }
         })
-        
-        if (response.data.status === 'success') {
+
+        if (response.data && response.data.status === 'success') {
           auth.setToken(response.data.token)
           uni.showToast({ title: '登录成功' })
           uni.reLaunch({ url: '/pages/index/index' })
         } else {
-          uni.showToast({ title: '登录失败', icon: 'none' })
+          uni.showToast({ title: response.data?.message || '登录失败', icon: 'none' })
         }
       } catch (error) {
+        console.error('登录失败:', error)
         uni.showToast({ title: '网络错误', icon: 'none' })
       } finally {
         uni.hideLoading()
@@ -64,48 +71,61 @@ export default {
 }
 </script>
 
-<style lang="scss">
+<style lang="scss" scoped>
 .login {
   display: flex;
   flex-direction: column;
   height: 100vh;
   background: #fff;
-  
+
   .login-header {
-    flex: 1;
+    flex: 1.5;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    
-    .logo {
-      font-size: 80rpx;
+
+    .logo-image {
+      width: 120rpx;
+      height: 120rpx;
       margin-bottom: 20rpx;
     }
     .title {
-      font-size: 40rpx;
+      font-size: 48rpx;
       font-weight: bold;
       color: #007AFF;
     }
+    .subtitle {
+      font-size: 28rpx;
+      color: #999;
+      margin-top: 10rpx;
+    }
   }
-  
+
   .login-form {
     flex: 1;
     padding: 0 40rpx;
-    
+
     .form-group {
       margin-bottom: 30rpx;
-      
-      .form-input {
-        width: 100%;
-        height: 80rpx;
-        padding: 0 20rpx;
+
+      .input-wrapper {
+        display: flex;
+        align-items: center;
         border: 1px solid #ddd;
         border-radius: 8rpx;
-        font-size: 28rpx;
+        padding: 0 20rpx;
+
+        .form-input {
+          flex: 1;
+          height: 80rpx;
+          padding: 0 20rpx;
+          font-size: 28rpx;
+          border: none;
+        }
       }
     }
-    
+
     .login-btn {
       width: 100%;
       height: 80rpx;
@@ -114,6 +134,9 @@ export default {
       font-size: 32rpx;
       border-radius: 8rpx;
       border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
   }
 }

@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // File: uni_app/project/utils/request.js
@@ -11,38 +10,30 @@
 import auth from './auth'
 import config from '@/api/config'
 
-// 请求队列（用于并发控制）
 let requestQueue = []
 let isRefreshing = false
 
-/**
- * 基础请求函数
- */
 function request(options) {
   const token = auth.getToken()
   const baseURL = config.baseURL || 'http://localhost:8000/api/v1'
-  
-  // 构建请求头
+
   const header = {
     'Content-Type': 'application/json',
     ...options.header
   }
-  
-  // 自动注入 Token
+
   if (token) {
     header['Authorization'] = `Bearer ${token}`
   }
-  
-  // 构建完整 URL
-  const url = options.url.startsWith('http') 
-    ? options.url 
+
+  const url = options.url.startsWith('http')
+    ? options.url
     : `${baseURL}${options.url}`
-  
-  // 日志输出（开发环境）
+
   if (config.enableLog) {
     console.log(`[Request] ${options.method || 'GET'} ${url}`, options.data || {})
   }
-  
+
   return new Promise((resolve, reject) => {
     uni.request({
       url: url,
@@ -54,7 +45,7 @@ function request(options) {
         if (config.enableLog) {
           console.log(`[Response] ${res.statusCode}`, res.data)
         }
-        
+
         if (res.statusCode === 200) {
           if (res.data && res.data.status === 'error') {
             const errorMsg = res.data.message || '业务处理失败'
@@ -82,7 +73,7 @@ function request(options) {
       },
       fail: (err) => {
         console.error('[Request Fail]', err)
-        
+
         if (err.errMsg && err.errMsg.includes('timeout')) {
           uni.showToast({ title: '请求超时，请重试', icon: 'none' })
           reject(new Error('请求超时'))
@@ -98,17 +89,14 @@ function request(options) {
   })
 }
 
-/**
- * 处理 401 未授权
- */
 function handleUnauthorized(originalOptions, resolve, reject) {
   if (isRefreshing) {
     requestQueue.push({ options: originalOptions, resolve, reject })
     return
   }
-  
+
   isRefreshing = true
-  
+
   const refreshToken = auth.getRefreshToken()
   if (!refreshToken) {
     clearAuthAndRedirect()
@@ -116,7 +104,7 @@ function handleUnauthorized(originalOptions, resolve, reject) {
     isRefreshing = false
     return
   }
-  
+
   uni.request({
     url: `${config.baseURL}/auth/refresh`,
     method: 'POST',
@@ -131,13 +119,13 @@ function handleUnauthorized(originalOptions, resolve, reject) {
         if (res.data.refresh_token) {
           auth.setRefreshToken(res.data.refresh_token)
         }
-        
+
         isRefreshing = false
         requestQueue.forEach(({ options, resolve: res, reject: rej }) => {
           request(options).then(res).catch(rej)
         })
         requestQueue = []
-        
+
         request(originalOptions).then(resolve).catch(reject)
       } else {
         clearAuthAndRedirect()
@@ -155,9 +143,6 @@ function handleUnauthorized(originalOptions, resolve, reject) {
   })
 }
 
-/**
- * 清除认证信息并跳转登录
- */
 function clearAuthAndRedirect() {
   auth.clearToken()
   auth.clearRefreshToken()
@@ -185,13 +170,13 @@ request.delete = (url, data = {}, options = {}) => {
 request.upload = (url, filePath, formData = {}, options = {}) => {
   const token = auth.getToken()
   const baseURL = config.baseURL || 'http://localhost:8000/api/v1'
-  
+
   return new Promise((resolve, reject) => {
     const header = { ...options.header }
     if (token) {
       header['Authorization'] = `Bearer ${token}`
     }
-    
+
     uni.uploadFile({
       url: url.startsWith('http') ? url : `${baseURL}${url}`,
       filePath: filePath,
@@ -219,13 +204,13 @@ request.upload = (url, filePath, formData = {}, options = {}) => {
 request.download = (url, options = {}) => {
   const token = auth.getToken()
   const baseURL = config.baseURL || 'http://localhost:8000/api/v1'
-  
+
   return new Promise((resolve, reject) => {
     const header = { ...options.header }
     if (token) {
       header['Authorization'] = `Bearer ${token}`
     }
-    
+
     uni.downloadFile({
       url: url.startsWith('http') ? url : `${baseURL}${url}`,
       header: header,

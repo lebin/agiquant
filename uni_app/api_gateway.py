@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# File: uni_app/api_gateway.py
 """
 uni-app API 网关
 用于处理小程序登录鉴权、跨域、请求转发等
@@ -16,21 +17,24 @@ import json
 
 router = APIRouter(prefix="/api/uni")
 
+
 class LoginRequest(BaseModel):
     code: str
     platform: str
+
 
 class LoginResponse(BaseModel):
     token: str
     openid: str
     session_key: str
 
+
 @router.post("/login")
 async def uni_login(request: LoginRequest):
     """统一登录接口（处理各平台小程序登录）"""
     platform = request.platform
     code = request.code
-    
+
     if platform == 'weixin':
         # 微信小程序登录
         # appid = 'your_wechat_appid'
@@ -48,7 +52,7 @@ async def uni_login(request: LoginRequest):
         pass
     else:
         raise HTTPException(400, f"不支持的平台: {platform}")
-    
+
     # 生成自己的 token
     token = "mock_token"
     return JSONResponse({
@@ -56,6 +60,7 @@ async def uni_login(request: LoginRequest):
         'openid': 'mock_openid',
         'session_key': 'mock_session_key'
     })
+
 
 @router.post("/user/info")
 async def get_user_info(token: str):
@@ -66,14 +71,16 @@ async def get_user_info(token: str):
         'avatar': 'https://example.com/avatar.png'
     })
 
+
 @router.get("/config")
 async def get_app_config():
     """获取应用配置"""
     return JSONResponse({
-        'app_name': '量化交易系统',
-        'version': '1.0.0',
+        'app_name': 'AgiQuant',
+        'version': '5.2.0',
         'api_base': '/api/v1'
     })
+
 
 @router.post("/report/feedback")
 async def submit_feedback(data: dict):
