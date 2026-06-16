@@ -28,76 +28,74 @@ setup(
         "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
         "Operating System :: OS Independent",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.8",
         "Programming Language :: Python :: 3.9",
         "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
         "Topic :: Office/Business :: Financial",
     ],
-    python_requires=">=3.8,<3.12",  # TensorFlow 2.13 不支持 Python 3.12
+    python_requires=">=3.9,<3.13",
     install_requires=[
         # 基础框架
-        "fastapi==0.104.1",
-        "uvicorn[standard]==0.24.0",
-        "pydantic==2.5.0",
-        "pydantic-settings==2.1.0",
-        "python-dotenv==1.0.0",
+        "fastapi>=0.115.0",
+        "uvicorn[standard]>=0.30.0",
+        "pydantic>=2.10.0",
+        "pydantic-settings>=2.6.0",
+        "python-dotenv>=1.0.0",
 
         # 数据处理
-        "pandas==2.1.3",
-        "numpy==1.24.3",
-        "polars==0.20.0",
+        "pandas>=2.2.0",
+        "numpy>=1.26.4,<2.0.0",
+        "polars>=1.16.0",
 
         # 数据库
-        "sqlalchemy==2.0.23",
-        # sqlite3 是 Python 内置模块，无需安装
+        "sqlalchemy>=2.0.36",
 
         # 日志
-        "loguru==0.7.2",
+        "loguru>=0.7.2",
 
         # 数据源
-        "tqsdk==3.7.1",
-        # xtquant 需从官方渠道安装：pip install xtquant --index-url https://pypi.tuna.tsinghua.edu.cn/simple
-        "tushare==1.2.89",
-        "websocket-client==1.6.4",
-        "requests==2.31.0",
-        "ccxt==4.2.0",
+        "tqsdk>=3.7.1",
+        "xtquant==250516.1.1",
+        "tushare>=1.4.0",
+        "websocket-client>=1.8.0",
+        "requests>=2.32.0",
+        "ccxt>=4.3.0",
 
         # 交易接口
-        "ib_insync==0.9.85",
-        "futu-api==2.0.0",
-        "tigeropen==1.0.0",
+        "ib_insync>=0.9.86",
+        "futu-api>=6.0.0",
+        "tigeropen>=1.0.0",
 
         # 回测与优化
-        "vectorbt==0.22.2",
-        "optuna==3.4.0",
-        "scikit-learn==1.3.2",
+        "vectorbt>=0.25.0",
+        "optuna>=3.6.0",
+        "scikit-learn>=1.5.0",
 
-        # AI 模型
-        "tensorflow==2.13.0",
-        "keras==2.13.0",
+        # AI 模型（TensorFlow）
+        "tensorflow>=2.18.1",
+        "keras>=2.18.1",
 
         # Web 控制台
-        "jinja2==3.1.2",
-        "plotly==5.18.0",
-        # Bootstrap 5 通过 CDN 加载，无需安装
+        "jinja2>=3.1.4",
+        "plotly>=5.24.0",
 
         # 工具
-        "pyyaml==6.0.1",
-        "python-multipart==0.0.6",
-        "cryptography==41.0.7",
+        "pyyaml>=6.0.2",
+        "python-multipart>=0.0.12",
+        "cryptography>=43.0.0",
     ],
     extras_require={
         "dev": [
-            "pytest==7.4.3",
-            "pytest-cov==4.1.0",      # 测试覆盖率（补充）
-            "black==23.11.0",
-            "flake8==6.1.0",
-            "mypy==1.7.0",
+            "pytest>=8.0.0",
+            "pytest-cov>=5.0.0",
+            "black>=24.0.0",
+            "flake8>=7.0.0",
+            "mypy>=1.8.0",
         ],
         "doc": [
-            "sphinx==7.2.6",
-            "sphinx-rtd-theme==1.3.0",
+            "sphinx>=7.2.6",
+            "sphinx-rtd-theme>=1.3.0",
         ],
     },
     entry_points={

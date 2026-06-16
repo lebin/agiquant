@@ -91,6 +91,7 @@ class Database:
                     market_value REAL NOT NULL,
                     unrealized_pnl REAL NOT NULL,
                     realized_pnl REAL NOT NULL,
+                    daily_return REAL DEFAULT 0,          -- 新增：日收益率
                     created_at TEXT DEFAULT CURRENT_TIMESTAMP
                 )
             """)
@@ -188,6 +189,7 @@ class Database:
                     source_type TEXT NOT NULL,
                     config_name TEXT NOT NULL,
                     config_data TEXT NOT NULL,
+                    auth_type TEXT DEFAULT 'custom',     -- 新增：认证类型字段
                     is_default INTEGER DEFAULT 0,
                     is_active INTEGER DEFAULT 1,
                     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -352,15 +354,16 @@ class Database:
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("""
                 INSERT OR REPLACE INTO daily_equity 
-                (date, total_equity, cash, market_value, unrealized_pnl, realized_pnl)
-                VALUES (?, ?, ?, ?, ?, ?)
+                (date, total_equity, cash, market_value, unrealized_pnl, realized_pnl, daily_return)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
             """, (
                 equity_data['date'],
                 equity_data['total_equity'],
                 equity_data['cash'],
                 equity_data['market_value'],
                 equity_data['unrealized_pnl'],
-                equity_data['realized_pnl']
+                equity_data['realized_pnl'],
+                equity_data.get('daily_return', 0)
             ))
     
     def get_daily_equity(self, days: int = 30) -> pd.DataFrame:

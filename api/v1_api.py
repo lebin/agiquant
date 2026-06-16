@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# File: api/v1_api.py
 """
 API 版本 v1 路由聚合
 """
@@ -15,6 +16,8 @@ from .report_api import router as report_router
 from .backtest_api import router as backtest_router
 from .symbol_api import router as symbol_router
 from .fee_api import router as fee_router
+from .account_api import router as account_router
+from .third_party_config_api import router as third_party_config_router
 
 router = APIRouter(prefix="/v1")
 
@@ -27,3 +30,5 @@ router.include_router(report_router, prefix="/report", tags=["报告生成"])
 router.include_router(backtest_router, prefix="/backtest", tags=["回测"])
 router.include_router(symbol_router, prefix="/symbol", tags=["代码规范"])
 router.include_router(fee_router, prefix="/fee", tags=["费用计算"])
+router.include_router(account_router, prefix="/accounts", tags=["账户管理"])
+router.include_router(third_party_config_router, prefix="/config/third_party", tags=["第三方配置"])

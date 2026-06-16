@@ -19,26 +19,26 @@ from config.settings import settings
 
 class EncryptionManager:
     """加密管理器 - AES-256-GCM"""
-    
+
     _instance = None
-    
+
     def __new__(cls):
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance._init()
         return cls._instance
-    
+
     def _init(self):
         """初始化加密管理器"""
-        self.master_key = settings.AITRADING_MASTER_KEY
+        self.master_key = getattr(settings, 'AITRADING_MASTER_KEY', None)
         if not self.master_key or self.master_key == "your_master_key_here":
             logger.warning("未设置 AITRADING_MASTER_KEY，使用默认密钥（不安全！）")
             self.master_key = "default_master_key_please_change_in_production"
-        
-        self.salt = settings.AITRADING_ENCRYPTION_SALT or "aitrading_salt"
+
+        self.salt = getattr(settings, 'AITRADING_ENCRYPTION_SALT', "aitrading_salt")
         self._key = None
         self._derive_key()
-    
+
     def _derive_key(self):
         """从主密钥派生 AES-256 密钥"""
         kdf = PBKDF2HMAC(
@@ -48,12 +48,12 @@ class EncryptionManager:
             iterations=100000,
         )
         self._key = kdf.derive(self.master_key.encode('utf-8'))
-    
+
     def encrypt(self, plaintext: str) -> str:
         """加密字符串，返回 base64(nonce + ciphertext)"""
         if not plaintext:
             return ""
-        
+
         try:
             aesgcm = AESGCM(self._key)
             nonce = os.urandom(12)
@@ -63,12 +63,12 @@ class EncryptionManager:
         except Exception as e:
             logger.error(f"加密失败: {e}")
             raise ValueError(f"加密失败: {e}")
-    
+
     def decrypt(self, encrypted: str) -> str:
         """解密字符串"""
         if not encrypted:
             return ""
-        
+
         try:
             combined = base64.b64decode(encrypted.encode('utf-8'))
             nonce = combined[:12]
@@ -79,7 +79,7 @@ class EncryptionManager:
         except Exception as e:
             logger.error(f"解密失败: {e}")
             raise ValueError(f"解密失败: {e}")
-    
+
     def encrypt_dict(self, data: dict) -> dict:
         """加密字典中所有字符串值"""
         result = {}
@@ -90,7 +90,7 @@ class EncryptionManager:
                 result[key] = self.encrypt_dict(value)
             elif isinstance(value, list):
                 result[key] = [
-                    self.encrypt_dict(item) if isinstance(item, dict) 
+                    self.encrypt_dict(item) if isinstance(item, dict)
                     else self.encrypt(item) if isinstance(item, str) and item
                     else item
                     for item in value
@@ -98,7 +98,7 @@ class EncryptionManager:
             else:
                 result[key] = value
         return result
-    
+
     def decrypt_dict(self, data: dict) -> dict:
         """解密字典中所有字符串值"""
         result = {}
@@ -120,7 +120,7 @@ class EncryptionManager:
             else:
                 result[key] = value
         return result
-    
+
     def re_encrypt(self, old_encrypted: str, new_master_key: str) -> str:
         """使用新主密钥重新加密"""
         plaintext = self.decrypt(old_encrypted)
@@ -132,7 +132,7 @@ class EncryptionManager:
         finally:
             self.master_key = old_master
             self._derive_key()
-    
+
     @staticmethod
     def generate_key() -> str:
         """生成随机主密钥"""
