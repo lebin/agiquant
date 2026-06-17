@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: main.py
+# File: src/main.py
 
 """
 AgiQuant 量化交易系统 - 主入口
@@ -12,12 +12,12 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
 # 导入 API 路由
-from api.v1_api import router as v1_router
-from api.account_api import router as account_router
-from api.third_party_config_api import router as third_party_config_router
+from src.api.v1_api import router as v1_router
+from src.api.account_api import router as account_router
+from src.api.third_party_config_api import router as third_party_config_router
 
 # 导入 Web 路由
-from web.web_routes import router as web_router
+from src.web.web_routes import router as web_router
 
 # 创建应用
 app = FastAPI(
@@ -39,7 +39,7 @@ app.include_router(third_party_config_router, prefix="/api/v1")
 app.include_router(web_router)
 
 # 挂载静态文件目录
-static_dir = Path("web/static")
+static_dir = Path("src/web/static")
 if static_dir.exists():
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
@@ -53,9 +53,9 @@ async def health_check():
 def start():
     """启动服务（用于 console_scripts 入口）"""
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("src.main:app", host="0.0.0.0", port=8000, reload=True)
 
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("src.main:app", host="0.0.0.0", port=8000, reload=True)

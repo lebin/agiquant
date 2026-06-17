@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: setup.py
+
 """
-量化交易系统安装脚本
+AgiQuant 量化交易系统安装脚本
 """
 
 from setuptools import setup, find_packages
@@ -14,14 +15,15 @@ with open("README.md", "r", encoding="utf-8") as fh:
 setup(
     name="agiquant",
     version="5.2.0",
-    author="Lie Bin Zheng",
+    author="Zheng Lie Bin",
     author_email="lebin_zheng@foxmail.com",
     description="基于江恩理论的AI量化交易系统",
     long_description=long_description,
     long_description_content_type="text/markdown",
     url="https://gitee.com/liebin/agiquant",
     license="AGPL-3.0-or-later",
-    packages=find_packages(exclude=["tests", "tests.*", "docs", "scripts"]),
+    packages=find_packages(where="src", exclude=["tests", "tests.*", "docs", "scripts"]),
+    package_dir={"": "src"},
     classifiers=[
         "Development Status :: 4 - Beta",
         "Intended Audience :: Financial and Insurance Industry",
@@ -56,7 +58,7 @@ setup(
 
         # 数据源
         "tqsdk>=3.7.1",
-        "xtquant==250516.1.1",
+        "xtquant>=250516.1.1",
         "tushare>=1.4.0",
         "websocket-client>=1.8.0",
         "requests>=2.32.0",
@@ -72,7 +74,7 @@ setup(
         "optuna>=3.6.0",
         "scikit-learn>=1.5.0",
 
-        # AI 模型（TensorFlow）
+        # AI 模型
         "tensorflow>=2.18.1",
         "keras>=2.18.1",
 
@@ -100,7 +102,7 @@ setup(
     },
     entry_points={
         "console_scripts": [
-            "agiquant=main:start",
+            "agiquant=src.main:start",
         ],
     },
     include_package_data=True,

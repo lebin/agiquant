@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: config/settings.py
+# File: src/config/settings.py
 
+import os
 from pydantic_settings import BaseSettings
 from pydantic import Field
+from typing import Optional
 
 
 class Settings(BaseSettings):
@@ -18,9 +20,7 @@ class Settings(BaseSettings):
     XT_PASSWORD: str = ""
 
     # ==================== 主加密密钥 ====================
-    # 新增：从 .env 读取 AITRADING_MASTER_KEY，使用 ... 表示此字段为必需
     AITRADING_MASTER_KEY: str = Field(..., env="AITRADING_MASTER_KEY")
-    # 新增：从 .env 读取 AITRADING_ENCRYPTION_SALT，并提供默认值
     AITRADING_ENCRYPTION_SALT: str = Field("aitrading_salt", env="AITRADING_ENCRYPTION_SALT")
 
     # ==================== 数据库配置 ====================
@@ -28,7 +28,7 @@ class Settings(BaseSettings):
 
     # ==================== 日志配置 ====================
     LOG_LEVEL: str = Field("INFO", env="LOG_LEVEL")
-    LOG_FILE: str = Field("log/trading.log", env="LOG_FILE")
+    LOG_FILE: str = Field(os.path.expanduser("~/dev/app/logs/trading.log"), env="LOG_FILE")
 
     # ==================== 策略参数 ====================
     INITIAL_CAPITAL: float = Field(100000.0, env="INITIAL_CAPITAL")
@@ -44,11 +44,20 @@ class Settings(BaseSettings):
     SERVER_HOST: str = Field("0.0.0.0", env="SERVER_HOST")
     SERVER_PORT: int = Field(8000, env="SERVER_PORT")
 
+    # ==================== 本地数据配置 ====================
+    DATA_ROOT: str = Field(
+        default=os.path.expanduser("~/dev/app/data/"),
+        env="DATA_ROOT"
+    )
+    AUTO_SAVE_CSV: bool = Field(default=True, env="AUTO_SAVE_CSV")
+    STRATEGY_PLUGIN_DIR: str = Field(
+        default="src/core/strategy/plugins",
+        env="STRATEGY_PLUGIN_DIR"
+    )
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
-        # 关键修改：移除或注释掉 'extra = "forbid"' 这行配置
-        # 这样 Pydantic 就会忽略未定义的额外字段，而不是抛出错误
 
 
 # 创建全局单例

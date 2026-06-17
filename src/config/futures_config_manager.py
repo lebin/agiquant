@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: core/config/futures_config_manager.py
-"""
-期货配置管理器
-"""
+# File: src/config/futures_config_manager.py
 
 import csv
 import re
 from pathlib import Path
 from typing import Dict, Optional, List
-from core.utils.logger import logger
+from src.core.utils.logger import logger
 
 
 class FuturesConfigManager:

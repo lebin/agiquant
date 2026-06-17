@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: core/config/fee_calculator.py
-"""
-费用计算器
-"""
+# File: src/config/fee_calculator.py
 
-from typing import Dict, Optional
-from core.config.futures_config_manager import FuturesConfigManager
-from core.utils.logger import logger
+from typing import Dict
+from src.config.futures_config_manager import FuturesConfigManager
+from src.core.utils.logger import logger
 
 
 class FeeCalculator:
