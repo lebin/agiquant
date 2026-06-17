@@ -1,0 +1,115 @@
+<!-- web/templates/config.html -->
+{% extends "base.html" %}
+{% block content %}
+<div class="container mt-4">
+    <h2>配置管理</h2>
+    
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card mb-4">
+                <div class="card-header">数据源配置</div>
+                <div class="card-body">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>品种</th>
+                                <th>当前数据源</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="data-source-table">
+                            <!-- 动态加载 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card mb-4">
+                <div class="card-header">交易接口配置</div>
+                <div class="card-body">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>品种</th>
+                                <th>当前交易接口</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trading-source-table">
+                            <!-- 动态加载 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    async function loadConfig() {
+        const symbols = ['rb2401.SHFE', '000001.SZ', 'm2401.DCE'];
+        
+        // 加载数据源配置
+        const dataSourceBody = document.getElementById('data-source-table');
+        dataSourceBody.innerHTML = '';
+        for (const symbol of symbols) {
+            const response = await fetch(`/api/v1/config/data_source/${symbol}`);
+            const data = await response.json();
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${symbol}</td>
+                <td><span class="badge bg-info">${data.source}</span></td>
+                <td>
+                    <select onchange="updateDataSource('${symbol}', this.value)">
+                        <option value="tqsdk">TqSdk</option>
+                        <option value="ricequant">RiceQuant</option>
+                        <option value="tushare">Tushare</option>
+                    </select>
+                </td>
+            `;
+            dataSourceBody.appendChild(tr);
+        }
+        
+        // 加载交易接口配置
+        const tradingBody = document.getElementById('trading-source-table');
+        tradingBody.innerHTML = '';
+        for (const symbol of symbols) {
+            const response = await fetch(`/api/v1/config/trading_source/${symbol}`);
+            const data = await response.json();
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${symbol}</td>
+                <td><span class="badge bg-success">${data.source}</span></td>
+                <td>
+                    <select onchange="updateTradingSource('${symbol}', this.value)">
+                        <option value="tqsdk">TqSdk</option>
+                        <option value="ctp">CTP</option>
+                        <option value="xtquant">miniQMT</option>
+                    </select>
+                </td>
+            `;
+            tradingBody.appendChild(tr);
+        }
+    }
+    
+    async function updateDataSource(symbol, sourceName) {
+        await fetch(`/api/v1/config/data_source/${symbol}`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({source_name: sourceName})
+        });
+        loadConfig();
+    }
+    
+    async function updateTradingSource(symbol, sourceName) {
+        await fetch(`/api/v1/config/trading_source/${symbol}`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({source_name: sourceName})
+        });
+        loadConfig();
+    }
+    
+    loadConfig();
+</script>
+{% endblock %}

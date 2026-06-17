@@ -1,0 +1,42 @@
+# config/strategies.yaml
+# 策略配置文件
+# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+strategies:
+  trend_v1:
+    enabled: true
+    symbol: rb2401.SHFE
+    mode: sim
+    sim_params:
+      stop_loss: 3
+      pyramid_step: 5
+      max_pyramid: 4
+      risk_per_trade: 0.05
+    real_params:
+      stop_loss: 2
+      pyramid_step: 8
+      max_pyramid: 3
+      risk_per_trade: 0.03
+  
+  reversal_v1:
+    enabled: false
+    symbol: 000001.SZ
+    mode: sim
+    sim_params:
+      gap_threshold: 3
+      volume_ratio: 1.5
+    real_params:
+      gap_threshold: 2
+      volume_ratio: 2.0
+  
+  ai_v1:
+    enabled: false
+    symbol: 510300.SH
+    mode: sim
+    sim_params:
+      model_path: data/models/lstm_510300.h5
+      confidence_threshold: 0.7
+    real_params:
+      model_path: data/models/lstm_510300_real.h5
+      confidence_threshold: 0.8

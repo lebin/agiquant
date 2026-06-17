@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+回测数据加载器
+"""
+
+import pandas as pd
+from typing import Optional
+from core.data.data_source_factory import DataSourceFactory
+from core.utils.logger import logger
+
+class BacktestDataLoader:
+    """回测数据加载器"""
+    
+    def __init__(self, data_source_factory: DataSourceFactory):
+        self.data_source_factory = data_source_factory
+        
+    def load_data(self, symbol: str, start_date: str, end_date: str,
+                  frequency: str = '1d') -> pd.DataFrame:
+        """加载回测数据"""
+        data_source = self.data_source_factory.get_data_source(symbol)
+        df = data_source.get_history(
+            symbol=symbol,
+            frequency=frequency,
+            start_time=start_date,
+            end_time=end_date
+        )
+        if df.empty:
+            logger.warning(f"回测数据为空: {symbol}")
+        return df
