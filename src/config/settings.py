@@ -6,7 +6,6 @@
 import os
 from pydantic_settings import BaseSettings
 from pydantic import Field
-from typing import Optional
 
 
 class Settings(BaseSettings):
@@ -24,7 +23,13 @@ class Settings(BaseSettings):
     AITRADING_ENCRYPTION_SALT: str = Field("aitrading_salt", env="AITRADING_ENCRYPTION_SALT")
 
     # ==================== 数据库配置 ====================
-    DB_PATH: str = Field("data/trading.db", env="DB_PATH")
+    DATABASE_URL: str = Field(
+        default="sqlite:///data/trading.db",
+        env="DATABASE_URL"
+    )
+    DB_ECHO: bool = Field(default=False, env="DB_ECHO")
+    DB_POOL_SIZE: int = Field(default=10, env="DB_POOL_SIZE")
+    DB_MAX_OVERFLOW: int = Field(default=20, env="DB_MAX_OVERFLOW")
 
     # ==================== 日志配置 ====================
     LOG_LEVEL: str = Field("INFO", env="LOG_LEVEL")
@@ -54,6 +59,17 @@ class Settings(BaseSettings):
         default="src/core/strategy/plugins",
         env="STRATEGY_PLUGIN_DIR"
     )
+
+    # ==================== CTP 配置 ====================
+    CTP_TD_ADDRESS: str = Field(default="", env="CTP_TD_ADDRESS")
+    CTP_MD_ADDRESS: str = Field(default="", env="CTP_MD_ADDRESS")
+    CTP_BROKER_ID: str = Field(default="", env="CTP_BROKER_ID")
+    CTP_USER_ID: str = Field(default="", env="CTP_USER_ID")
+    CTP_PASSWORD: str = Field(default="", env="CTP_PASSWORD")
+    CTP_APP_ID: str = Field(default="", env="CTP_APP_ID")
+    CTP_AUTH_CODE: str = Field(default="", env="CTP_AUTH_CODE")
+    CTP_PRODUCT_NAME: str = Field(default="量化交易系统", env="CTP_PRODUCT_NAME")
+    CTP_PRODUCT_INFO: str = Field(default="www.agiquant.com", env="CTP_PRODUCT_INFO")
 
     class Config:
         env_file = ".env"

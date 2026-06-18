@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# File: src/core/utils/logger.py
 
-# core/utils/logger.py
 import sys
 from pathlib import Path
 from loguru import logger
-from config.settings import settings
+from src.config.settings import settings
+
 
 def setup_logger():
     """配置日志系统"""
-    # 移除默认 handler
     logger.remove()
-    
+
     # 控制台输出
     logger.add(
         sys.stdout,
@@ -20,7 +20,7 @@ def setup_logger():
         level=settings.LOG_LEVEL,
         colorize=True
     )
-    
+
     # 文件输出
     log_file = Path(settings.LOG_FILE)
     log_file.parent.mkdir(parents=True, exist_ok=True)
@@ -32,7 +32,8 @@ def setup_logger():
         retention="30 days",
         compression="gz"
     )
-    
+
     return logger
+
 
 logger = setup_logger()

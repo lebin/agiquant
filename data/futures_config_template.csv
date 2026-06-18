@@ -1,4 +1,0 @@
-base_code,name,exchange,margin_rate,commission_type,commission_value,contract_multiplier,price_tick,min_order_qty,max_price_limit_percent
-rb,螺纹钢,SHF,0.10,fixed,5.0,10,1,1,0.08
-m,豆粕,DCE,0.10,fixed,3.0,10,1,1,0.06
-TA,PTA,CZC,0.10,fixed,3.0,5,2,1,0.06

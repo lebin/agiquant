@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: uni_app/api_gateway.py
+# File: src/uni_app/api_gateway.py
 """
 uni-app API 网关
 用于处理小程序登录鉴权、跨域、请求转发等

@@ -1,4 +1,4 @@
-<!-- File: uni_app/project/pages/strategy/index.vue -->
+<!-- File: src/uni_app/project/pages/strategy/index.vue -->
 <template>
   <view class="strategy">
     <view class="strategy-list" v-if="hasStrategies">

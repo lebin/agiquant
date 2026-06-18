@@ -1,12 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
-// File: uni_app/project/utils/request.js
-
-/**
- * HTTP 请求封装
- * 支持请求/响应拦截器、Token 自动注入、统一错误处理
- */
-
+// File: src/uni_app/project/utils/request.js
 import auth from './auth'
 import config from '@/api/config'
 

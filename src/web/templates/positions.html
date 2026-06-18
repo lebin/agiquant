@@ -1,9 +1,8 @@
-<!-- web/templates/positions.html -->
+<!-- File: src/web/templates/positions.html -->
 {% extends "base.html" %}
 {% block content %}
 <div class="container mt-4">
     <h2>持仓管理</h2>
-    
     <div class="card">
         <div class="card-header">当前持仓</div>
         <div class="card-body">
@@ -19,20 +18,21 @@
                         <th>操作</th>
                     </tr>
                 </thead>
-                <tbody id="position-table-body">
-                    <!-- 动态加载 -->
-                </tbody>
+                <tbody id="position-table-body"></tbody>
             </table>
         </div>
     </div>
 </div>
+
 <script>
-    async function loadPositions() {
+document.addEventListener('DOMContentLoaded', loadPositions);
+
+async function loadPositions() {
+    try {
         const response = await fetch('/api/v1/portfolio/positions');
         const data = await response.json();
         const tbody = document.getElementById('position-table-body');
         tbody.innerHTML = '';
-        
         for (const [symbol, pos] of Object.entries(data)) {
             const pnl = pos.unrealized_pnl || 0;
             const tr = document.createElement('tr');
@@ -40,23 +40,21 @@
                 <td>${symbol}</td>
                 <td><span class="badge ${pos.direction === 'long' ? 'bg-success' : 'bg-danger'}">${pos.direction || 'long'}</span></td>
                 <td>${pos.qty}</td>
-                <td>${pos.avg_price.toFixed(2)}</td>
-                <td>${pos.current_price.toFixed(2)}</td>
+                <td>${(pos.avg_price || 0).toFixed(2)}</td>
+                <td>${(pos.current_price || 0).toFixed(2)}</td>
                 <td class="${pnl >= 0 ? 'text-success' : 'text-danger'}">${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}</td>
-                <td>
-                    <button class="btn btn-sm btn-danger" onclick="closePosition('${symbol}')">平仓</button>
-                </td>
+                <td><button class="btn btn-sm btn-danger" onclick="closePosition('${symbol}')">平仓</button></td>
             `;
             tbody.appendChild(tr);
         }
+    } catch (error) {
+        console.error('加载持仓失败:', error);
     }
-    
-    async function closePosition(symbol) {
-        if (!confirm(`确定要平仓 ${symbol} 吗？`)) return;
-        // 调用平仓API
-        alert('平仓功能待实现');
-    }
-    
-    loadPositions();
+}
+
+async function closePosition(symbol) {
+    if (!confirm(`确定要平仓 ${symbol} 吗？`)) return;
+    alert('平仓功能待实现');
+}
 </script>
 {% endblock %}

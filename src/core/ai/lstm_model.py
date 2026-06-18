@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""
-LSTM 预测模型
-"""
+# File: src/core/ai/lstm_model.py
 
 import numpy as np
 import pandas as pd
@@ -12,16 +10,18 @@ import tensorflow as tf
 from tensorflow.keras.models import Sequential, load_model
 from tensorflow.keras.layers import LSTM, Dense, Dropout
 from tensorflow.keras.optimizers import Adam
-from core.ai.base_ai_model import BaseAIModel
+from src.core.ai.base_ai_model import BaseAIModel
+from src.core.utils.logger import logger
+
 
 class LSTMPredictor(BaseAIModel):
     """LSTM 预测模型"""
-    
+
     def __init__(self, model_path: Optional[str] = None, lookback: int = 20):
         super().__init__(model_path)
         self.lookback = lookback
         self.feature_dim = 0
-        
+
     def preprocess(self, df: pd.DataFrame) -> pd.DataFrame:
         """预处理"""
         df = self.create_features(df)
@@ -34,7 +34,7 @@ class LSTMPredictor(BaseAIModel):
             df_features[col] = (df_features[col] - mean) / (std + 1e-8)
         self.feature_dim = df_features.shape[1]
         return df_features
-        
+
     def _create_sequences(self, data: np.ndarray, seq_length: int) -> Tuple[np.ndarray, np.ndarray]:
         X, y = [], []
         for i in range(len(data) - seq_length - 1):
@@ -42,7 +42,7 @@ class LSTMPredictor(BaseAIModel):
             next_return = data[i+seq_length+1] if i+seq_length+1 < len(data) else 0
             y.append(1 if next_return > 0 else 0)
         return np.array(X), np.array(y)
-        
+
     def train(self, df: pd.DataFrame, epochs: int = 50, batch_size: int = 32) -> Dict:
         """训练模型"""
         df_features = self.preprocess(df)
@@ -50,11 +50,11 @@ class LSTMPredictor(BaseAIModel):
         X, y = self._create_sequences(data, self.lookback)
         if len(X) == 0:
             return {'status': 'failed', 'reason': '数据不足'}
-            
+
         split = int(len(X) * 0.8)
         X_train, X_val = X[:split], X[split:]
         y_train, y_val = y[:split], y[split:]
-        
+
         self.model = Sequential([
             LSTM(64, return_sequences=True, input_shape=(self.lookback, self.feature_dim)),
             Dropout(0.2),
@@ -66,10 +66,10 @@ class LSTMPredictor(BaseAIModel):
         self.model.compile(optimizer=Adam(learning_rate=0.001),
                           loss='binary_crossentropy',
                           metrics=['accuracy'])
-        
+
         history = self.model.fit(X_train, y_train, epochs=epochs, batch_size=batch_size,
                                  validation_data=(X_val, y_val), verbose=0)
-        
+
         self.is_trained = True
         return {
             'status': 'success',
@@ -77,7 +77,7 @@ class LSTMPredictor(BaseAIModel):
             'train_acc': history.history['accuracy'][-1],
             'val_acc': history.history['val_accuracy'][-1] if 'val_accuracy' in history.history else None
         }
-        
+
     def predict(self, features: pd.DataFrame) -> np.ndarray:
         """预测"""
         if self.model is None:
@@ -88,11 +88,11 @@ class LSTMPredictor(BaseAIModel):
         X = data.reshape(1, self.lookback, self.feature_dim)
         pred = self.model.predict(X, verbose=0)
         return pred.flatten()
-        
+
     def load_model(self, path: str):
         self.model = load_model(path)
         self.is_trained = True
-        
+
     def save_model(self, path: str):
         if self.model:
             self.model.save(path)

@@ -1,7 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
-// File: uni_app/project/utils/format.js
-
+// File: src/uni_app/project/utils/format.js
 import dayjs from 'dayjs'
 
 export function formatMoney(val) {

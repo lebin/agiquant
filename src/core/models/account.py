@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: core/models/account.py
+# File: src/core/models/account.py
 
 from enum import Enum
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class AccountType(str, Enum):
     """账户类型"""
-    SIM = "sim"      # 模拟账户
-    REAL = "real"    # 实盘账户
+    SIM = "sim"
+    REAL = "real"
 
 
 class AccountStatus(str, Enum):
@@ -20,7 +20,7 @@ class AccountStatus(str, Enum):
     ACTIVE = "active"
     INACTIVE = "inactive"
     ERROR = "error"
-    PENDING = "pending"  # 待验证
+    PENDING = "pending"
 
 
 class TradingAccount(BaseModel):
@@ -40,27 +40,27 @@ class TradingAccount(BaseModel):
     last_connection: Optional[datetime] = None
     created_at: datetime = datetime.now()
     updated_at: datetime = datetime.now()
-    
+
     @property
     def total_equity(self) -> float:
-        """总权益 = 余额 + 冻结（在账户层面）"""
+        """总权益"""
         return self.balance + self.frozen
-    
+
     @property
     def is_sim(self) -> bool:
         """是否为模拟账户"""
         return self.type == AccountType.SIM
-    
+
     @property
     def is_real(self) -> bool:
         """是否为实盘账户"""
         return self.type == AccountType.REAL
-    
+
     @property
     def is_active(self) -> bool:
         """是否激活"""
         return self.status == AccountStatus.ACTIVE
-    
+
     def to_dict(self) -> dict:
         """转换为字典"""
         return {
@@ -80,6 +80,6 @@ class TradingAccount(BaseModel):
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
         }
-    
+
     class Config:
         use_enum_values = True

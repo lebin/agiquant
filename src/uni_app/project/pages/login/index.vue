@@ -1,4 +1,4 @@
-<!-- File: uni_app/project/pages/login/index.vue -->
+<!-- File: src/uni_app/project/pages/login/index.vue -->
 <template>
   <view class="login">
     <view class="login-header">

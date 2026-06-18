@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""
-宽睿OES交易执行器（股票 - 极速交易）
-"""
+# File: src/core/execution/oes_executor.py
 
 import socket
 import json
 from typing import Dict, Optional
 import pandas as pd
 from datetime import datetime
-from core.execution.base_executor import BaseExecutor
-from core.utils.logger import logger
+from src.core.execution.base_executor import BaseExecutor
+from src.core.utils.logger import logger
+
 
 class OESExecutor(BaseExecutor):
-    """宽睿OES交易执行器（仅股票）"""
-    
+    """宽睿OES交易执行器（股票 - 极速交易）"""
+
     def __init__(self, host: str, port: int, user_id: str, password: str, account_id: str):
         self.host = host
         self.port = port
@@ -24,7 +23,7 @@ class OESExecutor(BaseExecutor):
         self.account_id = account_id
         self._socket = None
         self._connect()
-        
+
     def _connect(self):
         """建立TCP连接"""
         try:
@@ -45,13 +44,13 @@ class OESExecutor(BaseExecutor):
         except Exception as e:
             logger.error(f"宽睿OES交易连接失败: {e}")
             raise
-            
+
     def order_stock(self, account: str, stock_code: str, order_type: str,
                    order_volume: int, price: float = 0) -> Dict:
         """下单（仅股票）"""
         if not self._is_stock(stock_code):
             raise ValueError(f"宽睿OES不支持期货品种: {stock_code}")
-            
+
         try:
             order_msg = json.dumps({
                 'type': 'order',
@@ -75,7 +74,7 @@ class OESExecutor(BaseExecutor):
         except Exception as e:
             logger.error(f"宽睿OES下单失败: {e}")
             raise
-            
+
     def cancel_order(self, order_id: str) -> bool:
         """撤单"""
         try:
@@ -86,7 +85,7 @@ class OESExecutor(BaseExecutor):
             return data.get('success', False)
         except Exception:
             return False
-            
+
     def get_positions(self) -> pd.DataFrame:
         """获取持仓"""
         try:
@@ -97,6 +96,6 @@ class OESExecutor(BaseExecutor):
             return pd.DataFrame(data.get('positions', []))
         except Exception:
             return pd.DataFrame()
-            
+
     def _is_stock(self, symbol: str) -> bool:
-        return '.' in symbol and symbol.split('.')[1] in ['SH', 'SZ']
+        return '.' in symbol and symbol.split('.')[1].upper() in ['SH', 'SZ']

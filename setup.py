@@ -50,8 +50,11 @@ setup(
         "numpy>=1.26.4,<2.0.0",
         "polars>=1.16.0",
 
-        # 数据库
+        # ORM 与数据库
         "sqlalchemy>=2.0.36",
+        "alembic>=1.13.0",
+        "aiosqlite>=0.19.0",
+        "mariadb>=1.1.14",
 
         # 日志
         "loguru>=0.7.2",
@@ -63,6 +66,10 @@ setup(
         "websocket-client>=1.8.0",
         "requests>=2.32.0",
         "ccxt>=4.3.0",
+
+        # CTP 交易接口
+        "vnpy>=3.8.0",
+        "vnpy_ctp>=3.8.0",
 
         # 交易接口
         "ib_insync>=0.9.86",
@@ -98,6 +105,20 @@ setup(
         "doc": [
             "sphinx>=7.2.6",
             "sphinx-rtd-theme>=1.3.0",
+        ],
+        "postgresql": [
+            "psycopg2-binary>=2.9.0",
+            "asyncpg>=0.29.0",
+        ],
+        "mariadb": [
+            "pymysql>=1.1.0",
+            "asyncmy>=0.2.9",
+        ],
+        "all": [
+            "psycopg2-binary>=2.9.0",
+            "asyncpg>=0.29.0",
+            "pymysql>=1.1.0",
+            "asyncmy>=0.2.9",
         ],
     },
     entry_points={

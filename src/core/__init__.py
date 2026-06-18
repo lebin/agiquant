@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: core/__init__.py
+# File: src/core/__init__.py
 """
 核心业务模块
 """
 
-from .account import AccountManager
-from .data import *
-from .execution import *
-from .strategy import *
-from .analysis import *
-from .backtest import *
-from .optimizer import *
-from .ai import *
-from .models import *
-from .storage import *
-from .utils import *
-from .security import *
-from .config import *
+from src.core.account import AccountManager
+from src.core.data import *
+from src.core.execution import *
+from src.core.strategy import *
+from src.core.analysis import *
+from src.core.backtest import *
+from src.core.optimizer import *
+from src.core.ai import *
+from src.core.models import *
+from src.core.storage import *
+from src.core.utils import *
+from src.core.security import *
+from src.config import *
 
 __all__ = [
     # account
@@ -41,6 +41,9 @@ __all__ = [
     'AutoTrader',
     'StrategyManager',
     'StrategyParamManager',
+    'BaseStrategy',
+    'PluginManager',
+    'PluginLoader',
     # analysis
     'PortfolioManager',
     'PerformanceAttribution',
@@ -50,6 +53,12 @@ __all__ = [
     'DynamicSlippageModel',
     'BacktestCompare',
     'BacktestDataLoader',
+    'EventDrivenEngine',
+    'EventBus',
+    'BarGenerator',
+    'OrderExecutor',
+    'PositionManager',
+    'BacktestResult',
     # optimizer
     'StrategyOptimizer',
     # ai

@@ -4,9 +4,8 @@
 # File: src/config/config_center.py
 
 import json
-import os
-from typing import Dict, Optional, List
 from pathlib import Path
+from typing import Dict
 
 
 class ConfigCenter:
@@ -36,6 +35,7 @@ class ConfigCenter:
             "source_support": {
                 "builtin": {"data": True, "trade": False, "markets": ["futures", "stock"]},
                 "tqsdk": {"data": True, "trade": True, "markets": ["futures"]},
+                "ctp": {"data": True, "trade": True, "markets": ["futures"]},
                 "miniQMT": {"data": True, "trade": True, "markets": ["stock", "fund", "index", "option"]},
                 "myquant": {"data": True, "trade": True, "markets": ["stock", "fund"]},
                 "joinquant": {"data": True, "trade": False, "markets": ["stock", "futures"]},
@@ -45,7 +45,6 @@ class ConfigCenter:
                 "tiger": {"data": True, "trade": True, "markets": ["stock"]},
                 "futu": {"data": True, "trade": True, "markets": ["stock", "fund"]},
                 "ib": {"data": True, "trade": True, "markets": ["stock", "futures", "forex"]},
-                "ctp": {"data": False, "trade": True, "markets": ["futures"]},
                 "oes": {"data": True, "trade": True, "markets": ["stock"]}
             }
         }

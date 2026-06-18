@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""
-归因分析 API
-"""
+# File: src/api/attribution_api.py
 
 from fastapi import APIRouter, Query
 from typing import Optional
-from core.analysis.performance_attribution import PerformanceAttribution
-from core.storage.database import Database
+from src.core.analysis.performance_attribution import PerformanceAttribution
+from src.core.storage.database import Database
 
 router = APIRouter()
+
 
 @router.get("/report")
 async def get_attribution_report(
@@ -23,6 +22,7 @@ async def get_attribution_report(
     analyzer.load_data(start_date, end_date)
     return analyzer.full_report()
 
+
 @router.get("/by_symbol")
 async def get_attribution_by_symbol(
     start_date: Optional[str] = Query(None),
@@ -34,6 +34,7 @@ async def get_attribution_by_symbol(
     analyzer.load_data(start_date, end_date)
     return analyzer.by_symbol().to_dict('records')
 
+
 @router.get("/by_signal_type")
 async def get_attribution_by_signal_type(
     start_date: Optional[str] = Query(None),
@@ -44,6 +45,7 @@ async def get_attribution_by_signal_type(
     analyzer = PerformanceAttribution(db)
     analyzer.load_data(start_date, end_date)
     return analyzer.by_signal_type().to_dict('records')
+
 
 @router.get("/by_direction")
 async def get_attribution_by_direction(

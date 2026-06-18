@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# File: src/core/backtest/event_driven_engine.py
+
+from typing import Dict, Any, List, Callable, Optional
+import pandas as pd
+from src.core.backtest.event_bus import EventBus, Event, EventType
+from src.core.backtest.bar_generator import BarGenerator, Bar
+from src.core.backtest.order_executor import OrderExecutor, OrderSide, SimOrder
+from src.core.backtest.position_manager import PositionManager
+from src.core.utils.logger import logger
+
+
+class EventDrivenEngine:
+    """事件驱动回测引擎"""
+
+    def __init__(self, initial_capital: float = 100000.0, slippage: float = 0.001):
+        self.event_bus = EventBus()
+        self.bar_generator = BarGenerator()
+        self.order_executor = OrderExecutor(slippage)
+        self.position_manager = PositionManager(initial_capital)
+        self.strategy = None
+        self._bars: List[Bar] = []
+        self._symbol = ""
+        self._results = {}
+
+    def set_strategy(self, strategy) -> None:
+        """设置策略"""
+        self.strategy = strategy
+        # 订阅策略需要的事件
+        self.event_bus.subscribe(EventType.BAR, self._on_bar)
+        self.event_bus.subscribe(EventType.FILL, self._on_fill)
+        self.event_bus.subscribe(EventType.POSITION, self._on_position)
+
+    def _on_bar(self, event: Event) -> None:
+        """处理K线事件"""
+        if self.strategy and hasattr(self.strategy, 'on_bar'):
+            try:
+                signal = self.strategy.on_bar(event.data)
+                if signal and signal.action != 'hold':
+                    self._process_signal(signal, event.data)
+            except Exception as e:
+                logger.error(f"策略处理K线事件失败: {e}")
+
+    def _on_fill(self, event: Event) -> None:
+        """处理成交事件"""
+        if self.strategy and hasattr(self.strategy, 'on_fill'):
+            try:
+                self.strategy.on_fill(event.data)
+            except Exception as e:
+                logger.error(f"策略处理成交事件失败: {e}")
+
+    def _on_position(self, event: Event) -> None:
+        """处理持仓事件"""
+        if self.strategy and hasattr(self.strategy, 'on_position'):
+            try:
+                self.strategy.on_position(event.data)
+            except Exception as e:
+                logger.error(f"策略处理持仓事件失败: {e}")
+
+    def _process_signal(self, signal, bar: Bar) -> None:
+        """处理信号，执行订单"""
+        if signal.action in ['buy', 'close_short']:
+            side = OrderSide.BUY
+            quantity = signal.quantity or 1
+            order = self.order_executor.place_order(
+                bar.symbol, side, quantity, signal.price, bar.close
+            )
+            # 更新持仓
+            pnl, commission = self.position_manager.update(
+                bar.symbol, 'buy', quantity, order.filled_price
+            )
+            # 发布成交事件
+            self.event_bus.publish(Event(
+                type=EventType.FILL,
+                data={'order': order, 'pnl': pnl, 'commission': commission}
+            ))
+
+        elif signal.action in ['sell', 'close_long']:
+            side = OrderSide.SELL
+            quantity = signal.quantity or 1
+            order = self.order_executor.place_order(
+                bar.symbol, side, quantity, signal.price, bar.close
+            )
+            pnl, commission = self.position_manager.update(
+                bar.symbol, 'sell', quantity, order.filled_price
+            )
+            self.event_bus.publish(Event(
+                type=EventType.FILL,
+                data={'order': order, 'pnl': pnl, 'commission': commission}
+            ))
+
+        # 更新持仓事件
+        self._publish_position_event()
+
+    def _publish_position_event(self) -> None:
+        """发布持仓事件"""
+        positions = self.position_manager.get_positions()
+        self.event_bus.publish(Event(
+            type=EventType.POSITION,
+            data={'positions': positions, 'equity': self.position_manager.get_total_equity()}
+        ))
+
+    def run(self, df: pd.DataFrame, symbol: str, frequency: str = '1d') -> Dict:
+        """执行回测"""
+        self._symbol = symbol
+        self._bars = self.bar_generator.generate(df, symbol)
+
+        logger.info(f"开始事件驱动回测: {symbol}, {len(self._bars)} 条数据")
+
+        # 逐条处理K线
+        for bar in self._bars:
+            # 更新持仓市价
+            self.position_manager.update_price(symbol, bar.close)
+
+            # 发布K线事件
+            self.event_bus.publish(Event(
+                type=EventType.BAR,
+                data=bar,
+                source=symbol
+            ))
+
+        # 计算回测结果
+        final_equity = self.position_manager.get_total_equity()
+        total_return = (final_equity - self.position_manager.initial_capital) / self.position_manager.initial_capital * 100
+
+        self._results = {
+            'symbol': symbol,
+            'frequency': frequency,
+            'initial_capital': self.position_manager.initial_capital,
+            'final_equity': final_equity,
+            'total_return': total_return,
+            'cash': self.position_manager.cash,
+            'positions': [
+                {'symbol': k, 'quantity': v.quantity, 'avg_price': v.avg_price,
+                 'current_price': v.current_price, 'unrealized_pnl': v.unrealized_pnl}
+                for k, v in self.position_manager.get_positions().items()
+            ],
+            'orders': [{'id': o.id, 'symbol': o.symbol, 'side': o.side.value,
+                       'quantity': o.quantity, 'price': o.price, 'status': o.status.value}
+                       for o in self.order_executor.get_all_orders()]
+        }
+
+        logger.info(f"回测完成: 总收益率 {total_return:.2f}%")
+        return self._results

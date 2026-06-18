@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: api/v1_api.py
-"""
-API 版本 v1 路由聚合
-"""
+# File: src/api/v1_api.py
 
 from fastapi import APIRouter
 from .portfolio_api import router as portfolio_router

@@ -4,7 +4,7 @@
 # File: src/config/trading_hours.py
 
 from datetime import datetime, time
-from typing import Dict, List, Tuple
+from typing import Dict, List
 import json
 from pathlib import Path
 from src.core.utils.logger import logger

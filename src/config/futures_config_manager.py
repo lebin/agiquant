@@ -6,17 +6,18 @@
 import csv
 import re
 from pathlib import Path
-from typing import Dict, Optional, List
+from typing import Dict, Optional
+from src.config.settings import settings
 from src.core.utils.logger import logger
 
 
 class FuturesConfigManager:
-    """期货配置管理器"""
+    """期货配置管理器 - 遵循本地K线数据使用规范"""
 
-    def __init__(self, default_config_path: str = "data/futures_config_default.csv",
-                 temp_config_path: str = "data/futures_config_temp.csv"):
-        self.default_config_path = Path(default_config_path)
-        self.temp_config_path = Path(temp_config_path)
+    def __init__(self):
+        data_root = Path(settings.DATA_ROOT).expanduser()
+        self.default_config_path = data_root / "base" / "future_config.csv"
+        self.temp_config_path = data_root / "base" / "future_config_temp.csv"
         self.default_config: Dict[str, Dict] = {}
         self.temp_config: Dict[str, Dict] = {}
         self._load_default_config()

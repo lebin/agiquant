@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: core/security/encryption.py
-"""
-加密管理器 - AES-256-GCM 实现
-"""
+# File: src/core/security/encryption.py
 
 import os
 import base64
 import secrets
-from typing import Optional, Union, Any
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-from core.utils.logger import logger
-from config.settings import settings
+from src.core.utils.logger import logger
+from src.config.settings import settings
 
 
 class EncryptionManager:
@@ -30,12 +26,12 @@ class EncryptionManager:
 
     def _init(self):
         """初始化加密管理器"""
-        self.master_key = getattr(settings, 'AITRADING_MASTER_KEY', None)
+        self.master_key = settings.AITRADING_MASTER_KEY
         if not self.master_key or self.master_key == "your_master_key_here":
             logger.warning("未设置 AITRADING_MASTER_KEY，使用默认密钥（不安全！）")
             self.master_key = "default_master_key_please_change_in_production"
 
-        self.salt = getattr(settings, 'AITRADING_ENCRYPTION_SALT', "aitrading_salt")
+        self.salt = settings.AITRADING_ENCRYPTION_SALT or "aitrading_salt"
         self._key = None
         self._derive_key()
 

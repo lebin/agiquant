@@ -1,26 +1,25 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""
-持仓与盈亏管理
-"""
+# File: src/core/analysis/portfolio_manager.py
 
 import pandas as pd
 from datetime import datetime
 from typing import Dict, List, Optional
-from core.storage.database import Database
-from core.utils.logger import logger
+from src.core.storage.database import Database
+from src.core.utils.logger import logger
+
 
 class PortfolioManager:
     """持仓与盈亏管理"""
-    
+
     def __init__(self, initial_capital: float = 100000.0):
         self.initial_capital = initial_capital
         self.current_cash = initial_capital
-        self.positions = {}
+        self.positions: Dict[str, Dict] = {}
         self.db = Database()
         self._load_positions()
-        
+
     def _load_positions(self):
         """从数据库加载持仓"""
         latest = self.db.get_latest_positions()
@@ -32,7 +31,7 @@ class PortfolioManager:
                     'current_price': pos_data['current_price'],
                     'unrealized_pnl': pos_data['unrealized_pnl']
                 }
-    
+
     def update_position(self, symbol: str, qty: float, price: float, side: str = None):
         """更新持仓"""
         if qty == 0:
@@ -41,7 +40,6 @@ class PortfolioManager:
                 pnl = (price - pos['avg_price']) * abs(pos['qty'])
                 self.current_cash += price * abs(pos['qty'])
                 del self.positions[symbol]
-                # 记录交易
                 self.db.save_trade({
                     'timestamp': datetime.now().isoformat(),
                     'symbol': symbol,
@@ -71,23 +69,23 @@ class PortfolioManager:
                 'quantity': abs(qty),
                 'price': price
             })
-    
+
     def update_market_price(self, symbol: str, current_price: float):
         """更新市场价"""
         if symbol in self.positions:
             pos = self.positions[symbol]
             pos['current_price'] = current_price
             pos['unrealized_pnl'] = (current_price - pos['avg_price']) * pos['qty']
-    
+
     def get_total_equity(self) -> float:
         """获取总权益"""
         market_value = sum(pos['qty'] * pos['current_price'] for pos in self.positions.values())
         return self.current_cash + market_value
-    
+
     def get_unrealized_pnl(self) -> float:
         """获取浮动盈亏"""
         return sum(pos['unrealized_pnl'] for pos in self.positions.values())
-    
+
     def snapshot(self):
         """每日快照"""
         self.db.save_daily_equity({
@@ -96,14 +94,15 @@ class PortfolioManager:
             'cash': self.current_cash,
             'market_value': self.get_total_equity() - self.current_cash,
             'unrealized_pnl': self.get_unrealized_pnl(),
-            'realized_pnl': 0
+            'realized_pnl': 0,
+            'daily_return': 0
         })
         self.db.save_position_snapshot(self.positions)
-    
+
     def get_equity_curve(self, days: int = 30) -> pd.DataFrame:
         """获取权益曲线"""
         return self.db.get_daily_equity(days)
-    
+
     def get_summary(self) -> Dict:
         """获取概览"""
         total_equity = self.get_total_equity()
@@ -117,7 +116,7 @@ class PortfolioManager:
             'positions_count': len(self.positions),
             'positions': self.positions
         }
-    
+
     def get_positions(self) -> Dict:
         """获取持仓"""
         return self.positions

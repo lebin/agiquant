@@ -1,4 +1,4 @@
-<!-- File: uni_app/project/pages/positions/index.vue -->
+<!-- File: src/uni_app/project/pages/positions/index.vue -->
 <template>
   <view class="positions">
     <view class="position-list" v-if="hasPositions">
@@ -96,7 +96,6 @@ export default {
           if (res.confirm) {
             uni.showLoading({ title: '平仓中...' })
             try {
-              // 调用平仓 API
               uni.showToast({ title: '平仓成功' })
               this.loadPositions()
             } catch (error) {

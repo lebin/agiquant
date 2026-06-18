@@ -1,20 +1,20 @@
-<!-- web/templates/strategy.html -->
+<!-- File: src/web/templates/strategy.html -->
 {% extends "base.html" %}
 {% block content %}
 <div class="container mt-4">
     <h2>策略管理</h2>
-    
-    <div class="row" id="strategy-list">
-        <!-- 动态加载策略卡片 -->
-    </div>
+    <div class="row" id="strategy-list"></div>
 </div>
+
 <script>
-    async function loadStrategies() {
+document.addEventListener('DOMContentLoaded', loadStrategies);
+
+async function loadStrategies() {
+    try {
         const response = await fetch('/api/v1/strategy/list');
         const strategies = await response.json();
         const container = document.getElementById('strategy-list');
         container.innerHTML = '';
-        
         for (const [id, info] of Object.entries(strategies)) {
             const card = document.createElement('div');
             card.className = 'col-md-6 mb-4';
@@ -39,28 +39,26 @@
             `;
             container.appendChild(card);
         }
+    } catch (error) {
+        console.error('加载策略失败:', error);
     }
-    
-    async function startStrategy(id) {
-        await fetch(`/api/v1/strategy/${id}/start`, { method: 'POST' });
-        loadStrategies();
-    }
-    
-    async function stopStrategy(id) {
-        await fetch(`/api/v1/strategy/${id}/stop`, { method: 'POST' });
-        loadStrategies();
-    }
-    
-    async function pauseStrategy(id) {
-        await fetch(`/api/v1/strategy/${id}/pause`, { method: 'POST' });
-        loadStrategies();
-    }
-    
-    async function resumeStrategy(id) {
-        await fetch(`/api/v1/strategy/${id}/resume`, { method: 'POST' });
-        loadStrategies();
-    }
-    
+}
+
+async function startStrategy(id) {
+    await fetch(`/api/v1/strategy/${id}/start`, { method: 'POST' });
     loadStrategies();
+}
+async function stopStrategy(id) {
+    await fetch(`/api/v1/strategy/${id}/stop`, { method: 'POST' });
+    loadStrategies();
+}
+async function pauseStrategy(id) {
+    await fetch(`/api/v1/strategy/${id}/pause`, { method: 'POST' });
+    loadStrategies();
+}
+async function resumeStrategy(id) {
+    await fetch(`/api/v1/strategy/${id}/resume`, { method: 'POST' });
+    loadStrategies();
+}
 </script>
 {% endblock %}

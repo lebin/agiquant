@@ -1,4 +1,4 @@
-<!-- File: uni_app/project/pages/trades/index.vue -->
+<!-- File: src/uni_app/project/pages/trades/index.vue -->
 <template>
   <view class="trades">
     <view class="trade-list" v-if="trades.length > 0">

@@ -1,70 +1,42 @@
-<!-- web/templates/fee_calculator.html -->
+<!-- File: src/web/templates/fee_calculator.html -->
 {% extends "base.html" %}
 {% block content %}
 <div class="container mt-4">
     <h2>费用计算器</h2>
-    
     <div class="card">
         <div class="card-header">费用计算</div>
         <div class="card-body">
             <div class="row">
-                <div class="col-md-3">
-                    <label>品种</label>
-                    <select id="fee-symbol" class="form-select">
-                        <option value="rb2401.SHFE">螺纹钢</option>
-                        <option value="m2401.DCE">豆粕</option>
-                        <option value="000001.SZ">平安银行</option>
-                        <option value="510300.SH">沪深300ETF</option>
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label>数量</label>
-                    <input type="number" id="fee-quantity" class="form-control" value="1">
-                </div>
-                <div class="col-md-2">
-                    <label>价格</label>
-                    <input type="number" id="fee-price" class="form-control" value="100">
-                </div>
-                <div class="col-md-2">
-                    <label>方向</label>
-                    <select id="fee-side" class="form-select">
-                        <option value="buy">买入</option>
-                        <option value="sell">卖出</option>
-                    </select>
-                </div>
-                <div class="col-md-3 d-flex align-items-end">
-                    <button class="btn btn-primary w-100" onclick="calculateFee()">计算</button>
-                </div>
+                <div class="col-md-3"><label>品种</label><select id="fee-symbol" class="form-select"><option value="rb2401.SHFE">螺纹钢</option><option value="m2401.DCE">豆粕</option><option value="000001.SZ">平安银行</option></select></div>
+                <div class="col-md-2"><label>数量</label><input type="number" id="fee-quantity" class="form-control" value="1"></div>
+                <div class="col-md-2"><label>价格</label><input type="number" id="fee-price" class="form-control" value="100"></div>
+                <div class="col-md-2"><label>方向</label><select id="fee-side" class="form-select"><option value="buy">买入</option><option value="sell">卖出</option></select></div>
+                <div class="col-md-3 d-flex align-items-end"><button class="btn btn-primary w-100" onclick="calculateFee()">计算</button></div>
             </div>
-            
-            <div class="mt-3" id="fee-result">
-                <!-- 计算结果 -->
-            </div>
+            <div class="mt-3" id="fee-result"></div>
         </div>
     </div>
 </div>
+
 <script>
-    async function calculateFee() {
-        const symbol = document.getElementById('fee-symbol').value;
-        const quantity = parseInt(document.getElementById('fee-quantity').value);
-        const price = parseFloat(document.getElementById('fee-price').value);
-        const side = document.getElementById('fee-side').value;
-        
-        const response = await fetch('/api/v1/fee/calculate', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({symbol, quantity, price, side})
-        });
-        
-        const data = await response.json();
-        document.getElementById('fee-result').innerHTML = `
-            <div class="alert alert-info">
-                <strong>计算结果:</strong><br>
-                手续费: ${data.commission.toFixed(2)} 元<br>
-                印花税: ${data.stamp_tax.toFixed(2)} 元<br>
-                总费用: ${data.total_cost.toFixed(2)} 元
-            </div>
-        `;
-    }
+async function calculateFee() {
+    const symbol = document.getElementById('fee-symbol').value;
+    const quantity = parseInt(document.getElementById('fee-quantity').value);
+    const price = parseFloat(document.getElementById('fee-price').value);
+    const side = document.getElementById('fee-side').value;
+    const response = await fetch('/api/v1/fee/calculate', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({symbol, quantity, price, side})
+    });
+    const data = await response.json();
+    document.getElementById('fee-result').innerHTML = `
+        <div class="alert alert-info">
+            <strong>计算结果:</strong><br>手续费: ${(data.commission || 0).toFixed(2)} 元
+            ${data.stamp_tax ? `<br>印花税: ${data.stamp_tax.toFixed(2)} 元` : ''}
+            <br>总费用: ${(data.total_cost || 0).toFixed(2)} 元
+            ${data.margin ? `<br>保证金: ${data.margin.toFixed(2)} 元` : ''}
+        </div>
+    `;
+}
 </script>
 {% endblock %}

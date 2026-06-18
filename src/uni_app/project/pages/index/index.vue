@@ -1,4 +1,4 @@
-<!-- File: uni_app/project/pages/index/index.vue -->
+<!-- File: src/uni_app/project/pages/index/index.vue -->
 <template>
   <view class="dashboard">
     <view class="header">

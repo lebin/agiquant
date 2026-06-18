@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""
-回测数据加载器
-"""
+# File: src/core/backtest/data_loader.py
 
 import pandas as pd
 from typing import Optional
-from core.data.data_source_factory import DataSourceFactory
-from core.utils.logger import logger
+from src.core.data.data_source_factory import DataSourceFactory
+from src.core.utils.logger import logger
+
 
 class BacktestDataLoader:
     """回测数据加载器"""
-    
+
     def __init__(self, data_source_factory: DataSourceFactory):
         self.data_source_factory = data_source_factory
-        
+
     def load_data(self, symbol: str, start_date: str, end_date: str,
                   frequency: str = '1d') -> pd.DataFrame:
         """加载回测数据"""

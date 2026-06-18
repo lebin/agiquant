@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# File: src/core/utils/helpers.py
 
-# core/utils/helpers.py
 import json
 import pandas as pd
 from datetime import datetime
-from typing import Dict, List, Any
+from typing import Any
+
 
 def to_json_serializable(obj: Any) -> Any:
     """转换为 JSON 可序列化对象"""
@@ -22,11 +23,13 @@ def to_json_serializable(obj: Any) -> Any:
         return obj.dict()
     return obj
 
+
 def safe_divide(a: float, b: float, default: float = 0) -> float:
     """安全除法"""
     if b == 0:
         return default
     return a / b
+
 
 def calculate_drawdown(equity_series: pd.Series) -> float:
     """计算最大回撤"""
@@ -35,6 +38,7 @@ def calculate_drawdown(equity_series: pd.Series) -> float:
     running_max = equity_series.expanding().max()
     drawdown = (equity_series - running_max) / running_max
     return float(drawdown.min())
+
 
 def calculate_sharpe_ratio(returns: pd.Series, risk_free_rate: float = 0.02) -> float:
     """计算夏普比率"""

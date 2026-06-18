@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: core/models/order.py
+# File: src/core/models/order.py
 
 from enum import Enum
 from datetime import datetime
@@ -21,26 +21,26 @@ class OrderType(str, Enum):
     MARKET = "market"
     STOP = "stop"
     STOP_LIMIT = "stop_limit"
-    FOK = "fok"          # Fill or Kill
-    IOC = "ioc"          # Immediate or Cancel
+    FOK = "fok"
+    IOC = "ioc"
 
 
 class OrderStatus(str, Enum):
     """订单状态"""
-    PENDING = "pending"      # 待提交
-    SUBMITTED = "submitted"  # 已提交
-    PARTIAL = "partial"      # 部分成交
-    FILLED = "filled"        # 全部成交
-    CANCELLED = "cancelled"  # 已撤销
-    REJECTED = "rejected"    # 已拒绝
-    TIMEOUT = "timeout"      # 超时
+    PENDING = "pending"
+    SUBMITTED = "submitted"
+    PARTIAL = "partial"
+    FILLED = "filled"
+    CANCELLED = "cancelled"
+    REJECTED = "rejected"
+    TIMEOUT = "timeout"
 
 
 class Order(BaseModel):
     """订单模型"""
     id: str
     account_id: str
-    account_type: str  # sim / real
+    account_type: str
     symbol: str
     side: OrderSide
     order_type: OrderType
@@ -56,20 +56,20 @@ class Order(BaseModel):
     strategy_id: Optional[str] = None
     signal_type: Optional[str] = None
     comment: Optional[str] = None
-    
+
     class Config:
         use_enum_values = True
-    
+
     @property
     def remaining_quantity(self) -> float:
         """剩余未成交数量"""
         return self.quantity - self.filled_quantity
-    
+
     @property
     def is_completed(self) -> bool:
         """是否已完成（成交或撤销）"""
         return self.status in [OrderStatus.FILLED, OrderStatus.CANCELLED, OrderStatus.REJECTED]
-    
+
     def to_dict(self) -> dict:
-        """转换为字典（兼容旧代码）"""
+        """转换为字典"""
         return self.dict()

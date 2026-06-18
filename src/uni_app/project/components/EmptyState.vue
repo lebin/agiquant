@@ -1,4 +1,4 @@
-<!-- File: uni_app/project/components/EmptyState.vue -->
+<!-- File: src/uni_app/project/components/EmptyState.vue -->
 <template>
   <view class="empty-state">
     <view class="empty-icon-wrapper">

@@ -1,7 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Lie Bin Zheng <lebin_zheng@foxmail.com>
-// SPDX-License-Identifier: AGPL-3.0-or-later
-// File: uni_app/project/store/modules/user.js
-
+// File: src/uni_app/project/store/modules/user.js
 import auth from '@/utils/auth'
 
 const user = {
@@ -29,9 +26,7 @@ const user = {
         commit('SET_LOGIN_STATUS', false)
         return
       }
-      // 验证 token 有效性
       try {
-        // 调用验证接口
         commit('SET_LOGIN_STATUS', true)
       } catch (error) {
         commit('SET_LOGIN_STATUS', false)
