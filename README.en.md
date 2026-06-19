@@ -2,7 +2,6 @@
 
 AI Quantitative Trading System Based on Gann Theory
 
-[中文文档](README.md) | [English Documentation](README.en.md)
 
 ## 📖 Introduction
 
@@ -13,10 +12,11 @@ AI Quantitative Trading System Based on Gann Theory
 | Project Info | Description |
 |--------------|-------------|
 | Project Name | AgiQuant |
-| Current Version | V5.2 |
+| Current Version | V5.2.0 |
 | Core Strategy | Gann Pattern Recognition + Momentum Exhaustion + Strict Risk Control |
-| Language | Python 3.8+ (Backend) + Vue/uni-app (Frontend) |
+| Language | Python 3.9+ (Backend) + Vue/uni-app (Frontend) |
 | Target Markets | China A-shares, Domestic Futures, Hong Kong Stocks, US Stocks |
+
 
 ## ✨ Key Features
 
@@ -25,12 +25,17 @@ AI Quantitative Trading System Based on Gann Theory
 - Gann theory-based reversal day pattern recognition
 - Automatic exhaustion gap detection
 - Multi-strategy parallel execution
+- **Plugin-based strategy management**: Dynamically load custom strategies
 
 ### Data & Execution
-- **20+ data sources**: TqSdk, miniQMT, MyQuant, JoinQuant, RiceQuant, Tushare, Tiger Brokers, Futu, Interactive Brokers, etc.
+- **20+ data sources**: Built-in (ready-to-use), TqSdk, miniQMT, MyQuant, JoinQuant, RiceQuant, Tushare, Tiger Brokers, Futu, Interactive Brokers, etc.
 - **8 trading interfaces**: TqSdk, CTP, miniQMT, MyQuant, Tiger Brokers, Futu, Interactive Brokers, Kuanrui OES
 - Automatic data source failover
 - Order timeout and retry mechanism
+
+### Backtesting Engines
+- **VectorBT vectorized backtesting**: High-speed backtesting for large-scale parameter scanning
+- **Event-driven backtesting**: Supports minute/daily bars, multi-symbol parallel
 
 ### Risk Control System
 - 5% max risk per trade
@@ -42,12 +47,12 @@ AI Quantitative Trading System Based on Gann Theory
 - Position management and real-time equity calculation
 - Performance attribution (by symbol/signal type/direction/holding period/market regime)
 - Optuna-based parameter optimization
-- VectorBT backtesting with dynamic slippage model
 - Automatic strategy report generation
 
 ### Security & Multi-Platform
 - AES-256-GCM encryption for third-party configs and account passwords
 - Web Console + App + H5 + Mini Programs (WeChat/Douyin/Alipay/Feishu)
+
 
 ## 🏗️ System Architecture
 
@@ -60,42 +65,51 @@ AI Quantitative Trading System Based on Gann Theory
 │  REST API (FastAPI) │ WebSocket │ JWT Auth             │
 ├─────────────────────────────────────────────────────────┤
 │                   Business Layer                        │
-│  Strategy │ Execution │ Risk │ Analysis │ Optimization │
+│  Strategy(Plugin) │ Execution │ Risk │ Analysis │ Opt  │
 ├─────────────────────────────────────────────────────────┤
 │                    Data Layer                           │
-│  Data Source Interface │ SQLite │ LRU Cache            │
+│  Built-in + Adapters │ SQLAlchemy ORM │ LRU Cache      │
 ├─────────────────────────────────────────────────────────┤
 │                 Integration Layer                       │
 │  20+ Data Sources │ 8+ Trading APIs │ 3rd Party Svcs   │
 └─────────────────────────────────────────────────────────┘
 ```
 
+
 ## 📁 Project Structure
 
 ```
-AgiQuant/
-├── config/                  # Configuration management
-├── core/                    # Core business logic
-│   ├── data/               # Data source adapters (20+)
-│   ├── strategy/           # Strategy engine (9 strategies)
-│   ├── execution/          # Trading executors (8)
-│   ├── analysis/           # Position management, attribution
-│   ├── optimizer/          # Optuna optimization
-│   ├── backtest/           # VectorBT backtesting
-│   ├── storage/            # SQLite database
-│   └── security/           # AES-256-GCM encryption
-├── api/                    # FastAPI routes (12 modules)
-├── web/                    # Web console (Jinja2+Bootstrap)
-├── uni_app/                # uni-app multi-platform project
-├── data/                   # Data storage directory
-├── log/                    # Log directory
-├── tests/                  # Unit tests
-├── scripts/                # Utility scripts
+agiquant/
+├── src/                    # Source code root
+│   ├── api/                # API layer
+│   ├── core/               # Core business logic
+│   │   ├── data/           # Data sources (built-in + adapters)
+│   │   ├── backtest/       # Backtesting engines
+│   │   ├── strategy/       # Strategy engine (plugin-based)
+│   │   ├── execution/      # Trading execution
+│   │   ├── analysis/       # Analysis layer
+│   │   ├── optimizer/      # Optimization layer
+│   │   ├── ai/             # AI layer
+│   │   ├── models/         # Data models
+│   │   ├── storage/        # Storage (ORM)
+│   │   ├── account/        # Account management
+│   │   ├── security/       # Security module
+│   │   └── utils/          # Utilities
+│   ├── config/             # Configuration
+│   ├── web/                # Web console
+│   ├── uni_app/            # uni-app mobile
+│   └── main.py             # Application entry
+├── test/                   # Tests
+├── sh/                     # Scripts
 ├── docs/                   # Documentation
-├── main.py                 # Application entry point
+├── db/                     # Database scripts
+├── data/                   # Runtime data
 ├── requirements.txt        # Dependencies
-└── .env.example            # Environment template
+├── setup.py                # Installation script
+├── .env.example            # Environment template
+└── README.md               # Chinese README
 ```
+
 
 ## 🚀 Quick Start
 
@@ -106,40 +120,50 @@ AgiQuant/
 | CPU | 2 cores | 4+ cores |
 | RAM | 4GB | 8GB+ |
 | Storage | 10GB | 50GB+ |
-| Python | 3.8+ | 3.10+ |
-| OS | Linux/macOS/Windows | Ubuntu 20.04+ |
+| Python | 3.9+ | 3.11 |
+| OS | Linux/macOS/Windows | Ubuntu 22.04+ |
 
-### Installation
+### One-Click Start (Recommended)
 
 ```bash
 # 1. Clone repository
 git clone https://gitee.com/liebin/agiquant.git
 cd agiquant
 
-# 2. Create virtual environment
+# 2. One-click start
+./sh/agiquant.sh start
+```
+
+The startup script automatically handles: environment check → virtual environment creation → dependency installation → config generation → database initialization → service startup
+
+### Manual Installation
+
+```bash
+# 1. Create virtual environment
 python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
 
-# 3. Install dependencies
+# 2. Install dependencies
 pip install -r requirements.txt
 
-# 4. Configure environment
+# 3. Configure environment
 cp .env.example .env
-# Edit .env file with your settings (especially AITRADING_MASTER_KEY)
+# Edit .env, set AITRADING_MASTER_KEY
 
-# 5. Initialize database
-python -c "from core.storage.database import Database; Database()._init_db()"
+# 4. Initialize database
+python sh/init_db.py
 
-# 6. Start server
-uvicorn main:app --host 0.0.0.0 --port 8000
+# 5. Start service
+./sh/agiquant.sh start
 ```
 
 ### Access Web Console
 
 Open `http://localhost:8000` in your browser
 
-- Default username: `admin`
-- Default password: `admin123` (change after first login)
+- No login required in development mode
+- JWT authentication recommended for production
+
 
 ## 📊 Core Strategies
 
@@ -155,35 +179,49 @@ Open `http://localhost:8000` in your browser
 | S08 | FiftyPercentRetracementStrategy | Retracement | Key support/resistance levels |
 | S09 | VolumeConfirmationStrategy | Filter | Volume-based signal filtering |
 
-## 📈 Performance Attribution
 
-Multi-dimensional performance analysis:
-- By symbol
-- By signal type
-- By direction (long/short)
-- By holding period
-- By market regime
+## 🔧 Service Management
 
-## 🔧 Configuration
+```bash
+# Start service
+./sh/agiquant.sh start
 
-Main configuration files:
+# Stop service
+./sh/agiquant.sh stop
 
-| File | Description |
-|------|-------------|
-| `.env` | Environment variables (sensitive info) |
-| `config/strategies.yaml` | Strategy parameters |
-| `data/futures_config_default.csv` | Futures contract configs |
-| `data/holidays.json` | Holiday schedule |
+# Restart service
+./sh/agiquant.sh restart
 
-**Hot-reload**: Changes made in console take effect immediately.
+# Check status
+./sh/agiquant.sh status
+
+# View logs (follow mode)
+./sh/agiquant.sh logs
+
+# View logs (with line limit)
+./sh/agiquant.sh logs -n 100
+
+# View service info
+./sh/agiquant.sh info
+```
+
 
 ## 📚 Documentation
 
-- [System Architecture Guide](docs/architecture.md)
-- [Trading Rules Whitepaper](docs/trading_rules.md)
-- [API Documentation](docs/api.md)
-- [Configuration Reference](docs/configuration.md)
-- [Installation Guide](docs/installation.md)
+Detailed documentation is available in the `docs/` directory:
+
+| Directory | Documents |
+|-----------|-----------|
+| Project Overview | Project Name Description |
+| Technical Architecture | System Architecture, Project Structure, Technology Selection, Database Design, API Design |
+| Business Logic | Trading Rules, Strategy Development Specs, Strategy Writing Guide, K-Line Data Specs, Data Dictionary |
+| Deployment & Ops | Installation Guide, Configuration Reference, Deployment Guide, Operations Manual, Troubleshooting |
+| API Docs | REST API, WebSocket API, Error Codes |
+| Development Guide | Dev Environment Setup, Code Style, Git Workflow, Testing Guide, Adding Data Sources, Adding Trading Interfaces, Adding Strategy Plugins |
+| Database | ER Diagram, Table Structure, Data Migration |
+| Data Files | Mapping File Field Descriptions |
+| Handover | Handover Checklist, Contacts, Known Issues, Next Steps |
+
 
 ## 🤝 Contributing
 
@@ -192,24 +230,42 @@ Main configuration files:
 3. Commit your changes
 4. Submit a Pull Request
 
+Please refer to `docs/06-开发指南/Git工作流.md` and `docs/06-开发指南/代码规范.md` for detailed guidelines.
+
+
 ## 📄 License
 
 This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**.
 
 See the [LICENSE](LICENSE) file for details.
 
+
+## 📧 Contact
+
+- Repository: [https://gitee.com/liebin/agiquant](https://gitee.com/liebin/agiquant)
+- Issues: Submit via Gitee Issues
+- Author Email: lebin_zheng@foxmail.com
+
+
 ## 💬 Technical Support & Services
 
-If you encounter any issues or need technical services, feel free to contact the author:
+If you encounter any issues or require the following technical services, feel free to contact the author:
 
-- 🤖 **AI Customer Service Development**: Intelligent Q&A, auto-reply, multi-channel integration
-- 🧠 **LLM Application Development**: Model fine-tuning, Prompt engineering, RAG systems
-- 💻 **Software Development**: Java&Python backend, quantitative systems, data processing
+- 🤖 **AI Customer Service System**: Intelligent Q&A, auto-reply, multi-channel integration
+- 🧠 **LLM Application Development**: Model fine-tuning, Prompt Engineering, RAG systems
+- 💻 **Software Development**: Java & Python backend, quantitative systems, data processing
 - 📈 **Quantitative Strategy Development**: Factor mining, backtesting systems, live trading integration
-- 🔧 **Custom Development**: Tailored AI quantitative solutions
+- 🔧 **Custom Development**: Tailored AI quantitative solutions based on your requirements
 
 <img src="img/author_qrcode.jpg" alt="Author WeChat QR Code" width="200" />
+
+**Scan QR code with WeChat to add the author, please state your purpose**
+
+*Please mention "AgiQuant" or your specific needs when adding for faster response*
 
 ---
 
 **AgiQuant — Make Quantitative Trading Broader**
+```
+
+---
