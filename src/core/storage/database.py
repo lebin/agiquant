@@ -5,15 +5,13 @@
 
 from typing import AsyncGenerator
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session, declarative_base
+from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from src.config.settings import settings
 from src.core.utils.logger import logger
 
-
-# 创建 ORM 基类
-Base = declarative_base()
-
+# 导入 ORM 模型中的 Base
+from src.core.storage.orm.models import Base
 
 class DatabaseManager:
     """数据库管理器（支持同步/异步）"""
