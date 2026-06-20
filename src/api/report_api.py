@@ -3,14 +3,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/api/report_api.py
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel
 from typing import Optional
 from src.core.analysis.report_generator import ReportGenerator
-from src.core.storage.database import Database
+from src.core.storage.database import db_manager
 
 router = APIRouter()
-db = Database()
+db = db_manager
 
 
 class ReportRequest(BaseModel):

@@ -6,11 +6,11 @@
 from fastapi import APIRouter, Query
 from typing import Optional
 from src.core.analysis.portfolio_manager import PortfolioManager
-from src.core.storage.database import Database
+from src.core.storage.database import db_manager
 
 router = APIRouter()
 portfolio_manager = PortfolioManager()
-db = Database()
+db = db_manager
 
 
 @router.get("/summary")

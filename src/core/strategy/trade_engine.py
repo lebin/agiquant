@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Dict, Optional, List
 from src.core.models.order import Order, OrderSide, OrderType, OrderStatus
 from src.core.models.position import Position
-from src.core.storage.database import Database
+from src.core.storage.database import db_manager
 from src.core.utils.logger import logger
 
 
@@ -17,7 +17,7 @@ class TradeEngine:
 
     def __init__(self, config):
         self.config = config
-        self.db = Database()
+        self.db = db_manager
         self.orders = {}
         self.positions = {}
         self._load_positions()

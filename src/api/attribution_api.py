@@ -6,7 +6,7 @@
 from fastapi import APIRouter, Query
 from typing import Optional
 from src.core.analysis.performance_attribution import PerformanceAttribution
-from src.core.storage.database import Database
+from src.core.storage.database import db_manager
 
 router = APIRouter()
 
@@ -17,7 +17,7 @@ async def get_attribution_report(
     end_date: Optional[str] = Query(None)
 ):
     """获取完整归因报告"""
-    db = Database()
+    db = db_manager
     analyzer = PerformanceAttribution(db)
     analyzer.load_data(start_date, end_date)
     return analyzer.full_report()
@@ -29,7 +29,7 @@ async def get_attribution_by_symbol(
     end_date: Optional[str] = Query(None)
 ):
     """按品种归因"""
-    db = Database()
+    db = db_manager
     analyzer = PerformanceAttribution(db)
     analyzer.load_data(start_date, end_date)
     return analyzer.by_symbol().to_dict('records')
@@ -41,7 +41,7 @@ async def get_attribution_by_signal_type(
     end_date: Optional[str] = Query(None)
 ):
     """按信号类型归因"""
-    db = Database()
+    db = db_manager
     analyzer = PerformanceAttribution(db)
     analyzer.load_data(start_date, end_date)
     return analyzer.by_signal_type().to_dict('records')
@@ -53,7 +53,7 @@ async def get_attribution_by_direction(
     end_date: Optional[str] = Query(None)
 ):
     """按多空方向归因"""
-    db = Database()
+    db = db_manager
     analyzer = PerformanceAttribution(db)
     analyzer.load_data(start_date, end_date)
     return analyzer.by_direction().to_dict('records')

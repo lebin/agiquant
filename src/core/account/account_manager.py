@@ -4,7 +4,7 @@
 # File: src/core/account/account_manager.py
 
 from typing import Dict, List, Optional
-from src.core.storage.database import Database
+from src.core.storage.database import db_manager
 from src.core.security.encryption import EncryptionManager
 from src.core.models.account import TradingAccount, AccountType, AccountStatus
 from src.core.utils.logger import logger
@@ -14,7 +14,7 @@ class AccountManager:
     """资金账号管理器"""
 
     def __init__(self):
-        self.db = Database()
+        self.db = db_manager
         self.enc = EncryptionManager()
         self._cache = {}
 

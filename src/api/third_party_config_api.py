@@ -3,21 +3,117 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/api/third_party_config_api.py
 
+"""
+第三方服务配置 API
+仅支持修改和验证，不支持创建和删除
+"""
+
+import json
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Dict, Optional
-from src.core.config.third_party_config_manager import ThirdPartyConfigManager
+from src.core.storage.database import db_manager
+from src.core.security.encryption import EncryptionManager
+from src.core.utils.logger import logger
 
 router = APIRouter()
-config_manager = ThirdPartyConfigManager()
+encryption_manager = EncryptionManager()
 
 # 预置配置模板
 DEFAULT_CONFIG_TEMPLATES = {
-    "tqsdk": {"auth_type": "username+password", "username": "YOUR_TQ_USERNAME", "password": "YOUR_TQ_PASSWORD"},
-    "xtquant": {"auth_type": "account+password", "account_id": "YOUR_XT_ACCOUNT_ID", "password": "YOUR_XT_PASSWORD"},
-    "myquant": {"auth_type": "username+password", "username": "YOUR_MYQUANT_USERNAME", "password": "YOUR_MYQUANT_PASSWORD"},
-    "ctp": {"auth_type": "user_id+password+broker_id", "user_id": "YOUR_CTP_USER_ID", "password": "YOUR_CTP_PASSWORD"},
-    "tushare": {"auth_type": "token", "token": "YOUR_TUSHARE_TOKEN"},
+    "tqsdk": {
+        "auth_type": "username+password",
+        "username": "YOUR_TQ_USERNAME",
+        "password": "YOUR_TQ_PASSWORD",
+        "sim_mode": True
+    },
+    "xtquant": {
+        "auth_type": "account+password",
+        "account_id": "YOUR_XT_ACCOUNT_ID",
+        "password": "YOUR_XT_PASSWORD"
+    },
+    "myquant": {
+        "auth_type": "username+password",
+        "username": "YOUR_MYQUANT_USERNAME",
+        "password": "YOUR_MYQUANT_PASSWORD",
+        "account_id": "YOUR_MYQUANT_ACCOUNT_ID"
+    },
+    "joinquant": {
+        "auth_type": "username+password",
+        "username": "YOUR_JQ_USERNAME",
+        "password": "YOUR_JQ_PASSWORD"
+    },
+    "ricequant": {
+        "auth_type": "license",
+        "license_path": "/path/to/ricequant/license"
+    },
+    "tushare": {
+        "auth_type": "token",
+        "token": "YOUR_TUSHARE_TOKEN"
+    },
+    "tickflow": {
+        "auth_type": "api_key",
+        "api_key": "YOUR_API_KEY_OR_LEAVE_EMPTY"
+    },
+    "tiger": {
+        "auth_type": "id+private_key",
+        "tiger_id": "YOUR_TIGER_ID",
+        "private_key": "YOUR_RSA_PRIVATE_KEY",
+        "server_host": "api.tigerbrokers.com",
+        "server_port": 443,
+        "account": "YOUR_ACCOUNT_ID"
+    },
+    "futu": {
+        "auth_type": "host+port",
+        "host": "127.0.0.1",
+        "port": 11111,
+        "trd_market": "HK"
+    },
+    "ib": {
+        "auth_type": "host+port+client_id",
+        "host": "127.0.0.1",
+        "port": 7497,
+        "client_id": 1,
+        "account": "YOUR_IB_ACCOUNT"
+    },
+    "ctp": {
+        "auth_type": "user_id+password+broker_id",
+        "user_id": "YOUR_CTP_USER_ID",
+        "password": "YOUR_CTP_PASSWORD",
+        "broker_id": "YOUR_CTP_BROKER_ID",
+        "td_address": "180.168.146.187:10100",
+        "md_address": "180.168.146.187:10110",
+        "app_id": "YOUR_APP_ID",
+        "auth_code": "YOUR_AUTH_CODE"
+    },
+    "oes": {
+        "auth_type": "host+port+user_id+password",
+        "host": "127.0.0.1",
+        "port": 9000,
+        "user_id": "YOUR_OES_USER_ID",
+        "password": "YOUR_OES_PASSWORD",
+        "account_id": "YOUR_OES_ACCOUNT_ID"
+    },
+    "wechat": {
+        "auth_type": "appid+secret",
+        "appid": "YOUR_WECHAT_APPID",
+        "secret": "YOUR_WECHAT_SECRET"
+    },
+    "alipay": {
+        "auth_type": "appid+private_key",
+        "appid": "YOUR_ALIPAY_APPID",
+        "private_key": "YOUR_ALIPAY_PRIVATE_KEY"
+    },
+    "toutiao": {
+        "auth_type": "appid+secret",
+        "appid": "YOUR_TOUTIAO_APPID",
+        "secret": "YOUR_TOUTIAO_SECRET"
+    },
+    "lark": {
+        "auth_type": "appid+secret",
+        "appid": "YOUR_LARK_APPID",
+        "secret": "YOUR_LARK_SECRET"
+    }
 }
 
 
@@ -29,7 +125,7 @@ class ConfigRequest(BaseModel):
 
 @router.get("/template/{source_type}")
 async def get_config_template(source_type: str):
-    """获取配置模板"""
+    """获取指定服务类型的配置模板（用于前端展示示例）"""
     template = DEFAULT_CONFIG_TEMPLATES.get(source_type)
     if not template:
         raise HTTPException(404, f"服务类型 '{source_type}' 不支持")
@@ -39,35 +135,107 @@ async def get_config_template(source_type: str):
 @router.get("/list")
 async def list_configs(source_type: Optional[str] = None):
     """列出配置"""
-    return config_manager.list_configs(source_type)
+    if source_type:
+        rows = db_manager.fetch_all("""
+            SELECT source_type, config_name, is_active, updated_at
+            FROM third_party_config
+            WHERE source_type = ? AND is_active = 1
+            ORDER BY updated_at DESC
+        """, (source_type,))
+    else:
+        rows = db_manager.fetch_all("""
+            SELECT source_type, config_name, is_active, updated_at
+            FROM third_party_config
+            WHERE is_active = 1
+            ORDER BY source_type, updated_at DESC
+        """)
+    return rows
 
 
 @router.get("/get/{source_type}/{config_name}")
 async def get_config(source_type: str, config_name: str):
     """获取配置"""
-    config = config_manager.get_config(source_type, config_name)
-    if not config:
+    row = db_manager.fetch_one("""
+        SELECT config_data FROM third_party_config
+        WHERE source_type = ? AND config_name = ? AND is_active = 1
+    """, (source_type, config_name))
+    if not row:
         raise HTTPException(404, "配置不存在")
-    return config
+    try:
+        decrypted = encryption_manager.decrypt(row['config_data'])
+        return json.loads(decrypted)
+    except Exception as e:
+        logger.error(f"解密配置失败: {e}")
+        raise HTTPException(500, "配置数据损坏")
 
 
 @router.post("/update")
 async def update_config(request: ConfigRequest):
-    """更新配置"""
+    """修改配置（只允许修改 config_data）"""
+    # 验证服务类型是否存在
     if request.source_type not in DEFAULT_CONFIG_TEMPLATES:
         raise HTTPException(400, f"不支持的服务类型: {request.source_type}")
+
+    if 'auth_type' not in request.config_data:
+        raise HTTPException(400, "config_data 必须包含 auth_type 字段")
+
     try:
-        config_manager.save_config(request.source_type, request.config_name, request.config_data)
+        encrypted = encryption_manager.encrypt(json.dumps(request.config_data))
+        db_manager.execute("""
+            INSERT OR REPLACE INTO third_party_config
+            (source_type, config_name, config_data, updated_at)
+            VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        """, (request.source_type, request.config_name, encrypted))
+        logger.info(f"第三方配置已更新: {request.source_type}/{request.config_name}")
         return {'status': 'success', 'message': '配置已更新'}
     except Exception as e:
+        logger.error(f"更新第三方配置失败: {e}")
         raise HTTPException(400, str(e))
 
 
 @router.post("/verify/{source_type}")
 async def verify_config(source_type: str, config_data: Dict):
-    """验证配置"""
+    """验证指定服务类型的配置有效性"""
+    # 根据服务类型动态创建适配器并检查健康状态
     try:
-        # 模拟验证
-        return {'status': 'success', 'message': '连接验证成功（模拟）'}
+        # 模拟验证逻辑，实际应创建对应的数据源适配器进行连接测试
+        if source_type == 'tqsdk':
+            # 验证 TqSdk 配置
+            username = config_data.get('username')
+            password = config_data.get('password')
+            if not username or not password:
+                return {'status': 'failed', 'message': '用户名和密码不能为空'}
+            # 实际验证逻辑需调用 TqSdk API
+            logger.info(f"TqSdk 配置验证成功: {username}")
+            return {'status': 'success', 'message': 'TqSdk 配置验证通过（模拟）'}
+
+        elif source_type == 'ctp':
+            # 验证 CTP 配置
+            required = ['user_id', 'password', 'broker_id', 'td_address', 'md_address']
+            for field in required:
+                if not config_data.get(field):
+                    return {'status': 'failed', 'message': f'缺少必要字段: {field}'}
+            logger.info(f"CTP 配置验证成功: {config_data.get('user_id')}")
+            return {'status': 'success', 'message': 'CTP 配置验证通过（模拟）'}
+
+        elif source_type == 'tushare':
+            token = config_data.get('token')
+            if not token:
+                return {'status': 'failed', 'message': 'Token 不能为空'}
+            logger.info("Tushare 配置验证成功")
+            return {'status': 'success', 'message': 'Tushare 配置验证通过（模拟）'}
+
+        elif source_type == 'xtquant':
+            account_id = config_data.get('account_id')
+            password = config_data.get('password')
+            if not account_id:
+                return {'status': 'failed', 'message': '资金账号不能为空'}
+            logger.info(f"miniQMT 配置验证成功: {account_id}")
+            return {'status': 'success', 'message': 'miniQMT 配置验证通过（模拟）'}
+
+        else:
+            return {'status': 'success', 'message': f'{source_type} 配置验证通过（模拟）'}
+
     except Exception as e:
+        logger.error(f"验证配置失败: {e}")
         return {'status': 'failed', 'message': str(e)}

@@ -6,7 +6,7 @@
 import pandas as pd
 from datetime import datetime
 from typing import Dict, List, Optional
-from src.core.storage.database import Database
+from src.core.storage.database import db_manager
 from src.core.utils.logger import logger
 
 
@@ -17,7 +17,7 @@ class PortfolioManager:
         self.initial_capital = initial_capital
         self.current_cash = initial_capital
         self.positions: Dict[str, Dict] = {}
-        self.db = Database()
+        self.db = db_manager
         self._load_positions()
 
     def _load_positions(self):
