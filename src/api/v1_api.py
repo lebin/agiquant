@@ -3,7 +3,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/api/v1_api.py
 
+"""
+API 版本 v1 路由聚合
+"""
+
 from fastapi import APIRouter
+
 from .portfolio_api import router as portfolio_router
 from .strategy_api import router as strategy_router
 from .config_api import router as config_router
@@ -18,6 +23,7 @@ from .third_party_config_api import router as third_party_config_router
 
 router = APIRouter(prefix="/v1")
 
+# ==================== 注册所有路由 ====================
 router.include_router(portfolio_router, prefix="/portfolio", tags=["投资组合"])
 router.include_router(strategy_router, prefix="/strategy", tags=["策略管理"])
 router.include_router(config_router, prefix="/config", tags=["配置管理"])

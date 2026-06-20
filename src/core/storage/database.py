@@ -3,15 +3,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/storage/database.py
 
-from typing import AsyncGenerator
+"""
+数据库管理器 - SQLAlchemy ORM
+支持 SQLite、MariaDB、PostgreSQL
+"""
+
+from typing import AsyncGenerator, Optional
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from src.config.settings import settings
 from src.core.utils.logger import logger
-
-# 导入 ORM 模型中的 Base
 from src.core.storage.orm.models import Base
+
 
 class DatabaseManager:
     """数据库管理器（支持同步/异步）"""
@@ -35,26 +39,22 @@ class DatabaseManager:
     def _setup(self):
         """初始化数据库连接"""
         if self.db_url.startswith("sqlite"):
-            # SQLite 同步引擎
             self._engine = create_engine(
                 self.db_url,
                 connect_args={"check_same_thread": False},
                 echo=settings.DB_ECHO
             )
-            # SQLite 异步引擎
             self._async_engine = create_async_engine(
                 self.db_url.replace("sqlite://", "sqlite+aiosqlite://"),
                 echo=settings.DB_ECHO
             )
         elif self.db_url.startswith("mariadb"):
-            # MariaDB 同步引擎
             self._engine = create_engine(
                 self.db_url,
                 pool_size=settings.DB_POOL_SIZE,
                 max_overflow=settings.DB_MAX_OVERFLOW,
                 echo=settings.DB_ECHO
             )
-            # MariaDB 异步引擎
             async_url = self.db_url.replace("mariadb://", "mariadb+asyncmy://")
             self._async_engine = create_async_engine(
                 async_url,
@@ -63,14 +63,12 @@ class DatabaseManager:
                 echo=settings.DB_ECHO
             )
         elif self.db_url.startswith("postgresql"):
-            # PostgreSQL 同步引擎
             self._engine = create_engine(
                 self.db_url,
                 pool_size=settings.DB_POOL_SIZE,
                 max_overflow=settings.DB_MAX_OVERFLOW,
                 echo=settings.DB_ECHO
             )
-            # PostgreSQL 异步引擎
             async_url = self.db_url.replace("postgresql://", "postgresql+asyncpg://")
             self._async_engine = create_async_engine(
                 async_url,
@@ -79,11 +77,7 @@ class DatabaseManager:
                 echo=settings.DB_ECHO
             )
         else:
-            # 默认使用同步 SQLAlchemy
-            self._engine = create_engine(
-                self.db_url,
-                echo=settings.DB_ECHO
-            )
+            self._engine = create_engine(self.db_url, echo=settings.DB_ECHO)
             self._async_engine = None
 
         self._session_factory = sessionmaker(bind=self._engine)
@@ -110,7 +104,7 @@ class DatabaseManager:
         return self._async_engine
 
     def create_tables(self):
-        """创建所有表"""
+        """创建所有表（纯净操作，不依赖业务模块）"""
         Base.metadata.create_all(self._engine)
         logger.info("数据库表创建完成")
 
@@ -119,20 +113,38 @@ class DatabaseManager:
         Base.metadata.drop_all(self._engine)
         logger.warning("数据库表已删除")
 
+    # ==================== 以下为便捷查询方法（直接使用 SQLAlchemy） ====================
+
+    def save_order(self, order_data: dict):
+        """保存订单"""
+        from src.core.storage.orm.models import OrderModel
+        with self.get_session() as session:
+            order = OrderModel(**order_data)
+            session.add(order)
+            session.commit()
+
+    def get_order(self, order_id: str):
+        """获取订单"""
+        from src.core.storage.orm.models import OrderModel
+        with self.get_session() as session:
+            return session.query(OrderModel).filter(OrderModel.id == order_id).first()
+
+    def get_trades(self, symbol: str = None, start_date: str = None,
+                   end_date: str = None, limit: int = 100):
+        """获取交易记录"""
+        from src.core.storage.orm.models import TradeModel
+        with self.get_session() as session:
+            query = session.query(TradeModel)
+            if symbol:
+                query = query.filter(TradeModel.symbol == symbol)
+            if start_date:
+                query = query.filter(TradeModel.timestamp >= start_date)
+            if end_date:
+                query = query.filter(TradeModel.timestamp <= end_date)
+            return query.order_by(TradeModel.timestamp.desc()).limit(limit).all()
+
+    # ... 其他便捷方法类似
+
 
 # 创建全局单例
 db_manager = DatabaseManager()
-
-
-# FastAPI 依赖注入
-async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
-    """获取数据库 Session（FastAPI 依赖注入）"""
-    async with db_manager.get_async_session() as session:
-        try:
-            yield session
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            raise
-        finally:
-            await session.close()

@@ -3,6 +3,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/strategy/base_strategy.py
 
+"""
+策略基类 - 所有策略插件必须继承此类
+无第三方依赖，可安全导入
+"""
+
 from abc import ABC, abstractmethod
 from typing import Dict, Any, Optional
 from src.core.models.signal import TradingSignal, SignalAction, SignalType

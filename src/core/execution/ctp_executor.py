@@ -4,7 +4,7 @@
 # File: src/core/execution/ctp_executor.py
 
 """
-CTP 交易执行器 - 仅依赖 vnpy_ctp
+CTP 交易执行器（期货 - 穿透式监管）
 使用 vnpy_ctp.api 底层接口实现交易功能
 """
 
@@ -17,88 +17,113 @@ import pandas as pd
 from src.core.execution.base_executor import BaseExecutor
 from src.core.utils.logger import logger
 
+# ==================== 安全导入 vnpy_ctp ====================
 try:
     from vnpy_ctp.api import vnctptd
-except ImportError:
-    raise ImportError("请安装 vnpy_ctp: pip install vnpy_ctp")
+    _CTP_AVAILABLE = True
+except (ImportError, AttributeError) as e:
+    vnctptd = None
+    _CTP_AVAILABLE = False
+    logger.debug(f"vnpy_ctp 不可用: {e}")
 
 
-class CTPTdSpi(vnctptd.CThostFtdcTraderSpi):
-    """CTP 交易回调处理类"""
+class CTPTdSpi:
+    """CTP 交易回调处理类（虚拟基类）"""
 
-    def __init__(self, executor: 'CTPExecutor'):
-        super().__init__()
+    def __init__(self, executor):
         self.executor = executor
 
     def OnFrontConnected(self):
-        """前置连接成功"""
-        logger.info("CTP 交易前置连接成功")
-        self.executor._connected = True
-        # 登录
-        req = vnctptd.CThostFtdcReqUserLoginField()
-        req.BrokerID = self.executor._broker_id
-        req.UserID = self.executor._user_id
-        req.Password = self.executor._password
-        self.executor._api.ReqUserLogin(req, 0)
+        logger.info("CTP 交易前置连接成功（模拟）")
 
     def OnFrontDisconnected(self, nReason: int):
-        """前置断开连接"""
-        logger.warning(f"CTP 交易前置断开: {nReason}")
-        self.executor._connected = False
+        logger.warning(f"CTP 交易前置断开（模拟）: {nReason}")
 
     def OnRspUserLogin(self, pRspUserLogin, pRspInfo, nRequestID, bIsLast):
-        """登录响应"""
-        if pRspInfo and pRspInfo.ErrorID == 0:
-            logger.info(f"CTP 交易登录成功: {pRspUserLogin.TradingDay}")
-            self.executor._login_success = True
-            self.executor._trading_day = pRspUserLogin.TradingDay
-        else:
-            logger.error(f"CTP 交易登录失败: {pRspInfo.ErrorMsg if pRspInfo else '未知错误'}")
+        logger.info("CTP 交易登录成功（模拟）")
 
     def OnRspOrderInsert(self, pInputOrder, pRspInfo, nRequestID, bIsLast):
-        """下单响应"""
-        if pRspInfo and pRspInfo.ErrorID == 0:
-            logger.info(f"CTP 下单成功: {pInputOrder.OrderRef}")
-        else:
-            logger.error(f"CTP 下单失败: {pRspInfo.ErrorMsg if pRspInfo else '未知错误'}")
+        logger.info("CTP 下单成功（模拟）")
 
     def OnRtnOrder(self, pOrder):
-        """报单回报"""
-        if not pOrder:
-            return
-        logger.debug(f"CTP 报单回报: {pOrder.OrderRef} Status={pOrder.OrderStatus}")
+        pass
 
     def OnRtnTrade(self, pTrade):
-        """成交回报"""
-        if not pTrade:
-            return
-        logger.info(f"CTP 成交回报: {pTrade.OrderRef} {pTrade.Volume}手 @ {pTrade.Price}")
+        pass
 
-    def OnRspQryTradingAccount(self, pTradingAccount, pRspInfo, nRequestID, bIsLast):
-        """查询资金响应"""
-        if pTradingAccount and pRspInfo and pRspInfo.ErrorID == 0:
-            self.executor._account_info = {
-                'balance': pTradingAccount.Balance,
-                'available': pTradingAccount.Available,
-                'margin': pTradingAccount.CurrMargin,
-                'frozen': pTradingAccount.FrozenMargin,
-            }
 
-    def OnRspQryInvestorPosition(self, pPosition, pRspInfo, nRequestID, bIsLast):
-        """查询持仓响应"""
-        if pPosition and pRspInfo and pRspInfo.ErrorID == 0:
-            self.executor._positions_cache.append({
-                'symbol': pPosition.InstrumentID,
-                'direction': 'long' if pPosition.PosiDirection == '1' else 'short',
-                'quantity': pPosition.Position,
-                'avg_price': pPosition.OpenCost,
-                'today_position': pPosition.TodayPosition,
-                'yd_position': pPosition.YdPosition,
-            })
+# ==================== 仅在 CTP 可用时定义真实 SPI 类 ====================
+if _CTP_AVAILABLE and vnctptd:
+
+    class _CTPTdSpiImpl(vnctptd.CThostFtdcTraderSpi):
+        """CTP 交易回调处理类（真实实现）"""
+
+        def __init__(self, executor):
+            super().__init__()
+            self.executor = executor
+
+        def OnFrontConnected(self):
+            logger.info("CTP 交易前置连接成功")
+            self.executor._connected = True
+            req = vnctptd.CThostFtdcReqUserLoginField()
+            req.BrokerID = self.executor._broker_id
+            req.UserID = self.executor._user_id
+            req.Password = self.executor._password
+            self.executor._api.ReqUserLogin(req, 0)
+
+        def OnFrontDisconnected(self, nReason: int):
+            logger.warning(f"CTP 交易前置断开: {nReason}")
+            self.executor._connected = False
+
+        def OnRspUserLogin(self, pRspUserLogin, pRspInfo, nRequestID, bIsLast):
+            if pRspInfo and pRspInfo.ErrorID == 0:
+                logger.info(f"CTP 交易登录成功: {pRspUserLogin.TradingDay}")
+                self.executor._login_success = True
+                self.executor._trading_day = pRspUserLogin.TradingDay
+            else:
+                logger.error(f"CTP 交易登录失败: {pRspInfo.ErrorMsg if pRspInfo else '未知错误'}")
+
+        def OnRspOrderInsert(self, pInputOrder, pRspInfo, nRequestID, bIsLast):
+            if pRspInfo and pRspInfo.ErrorID == 0:
+                logger.info(f"CTP 下单成功: {pInputOrder.OrderRef}")
+            else:
+                logger.error(f"CTP 下单失败: {pRspInfo.ErrorMsg if pRspInfo else '未知错误'}")
+
+        def OnRtnOrder(self, pOrder):
+            if not pOrder:
+                return
+            logger.debug(f"CTP 报单回报: {pOrder.OrderRef} Status={pOrder.OrderStatus}")
+
+        def OnRtnTrade(self, pTrade):
+            if not pTrade:
+                return
+            logger.info(f"CTP 成交回报: {pTrade.OrderRef} {pTrade.Volume}手 @ {pTrade.Price}")
+
+        def OnRspQryTradingAccount(self, pTradingAccount, pRspInfo, nRequestID, bIsLast):
+            if pTradingAccount and pRspInfo and pRspInfo.ErrorID == 0:
+                self.executor._account_info = {
+                    'balance': pTradingAccount.Balance,
+                    'available': pTradingAccount.Available,
+                    'margin': pTradingAccount.CurrMargin,
+                    'frozen': pTradingAccount.FrozenMargin,
+                }
+
+        def OnRspQryInvestorPosition(self, pPosition, pRspInfo, nRequestID, bIsLast):
+            if pPosition and pRspInfo and pRspInfo.ErrorID == 0:
+                self.executor._positions_cache.append({
+                    'symbol': pPosition.InstrumentID,
+                    'direction': 'long' if pPosition.PosiDirection == '1' else 'short',
+                    'quantity': pPosition.Position,
+                    'avg_price': pPosition.OpenCost / (pPosition.Position or 1),
+                    'today_position': pPosition.TodayPosition,
+                    'yd_position': pPosition.YdPosition,
+                })
+
+    CTPTdSpi = _CTPTdSpiImpl
 
 
 class CTPExecutor(BaseExecutor):
-    """CTP 交易执行器 - 使用 vnpy_ctp.api"""
+    """CTP 交易执行器（期货 - 穿透式监管）"""
 
     def __init__(self, config: Dict):
         """
@@ -115,14 +140,14 @@ class CTPExecutor(BaseExecutor):
             - auth_code: 认证码（穿透式监管）
         """
         self._td_address = config.get('td_address')
-        self._broker_id = config.get('broker_id')
-        self._user_id = config.get('user_id')
-        self._password = config.get('password')
+        self._broker_id = config.get('broker_id', '')
+        self._user_id = config.get('user_id', '')
+        self._password = config.get('password', '')
         self._app_id = config.get('app_id', '')
         self._auth_code = config.get('auth_code', '')
 
-        self._api: Optional[vnctptd.CThostFtdcTraderApi] = None
-        self._spi: Optional[CTPTdSpi] = None
+        self._api = None
+        self._spi = None
         self._connected = False
         self._login_success = False
         self._trading_day = ''
@@ -131,10 +156,16 @@ class CTPExecutor(BaseExecutor):
         self._account_info: Dict = {}
         self._positions_cache: List[Dict] = []
 
-        self._connect()
+        if _CTP_AVAILABLE:
+            self._connect()
+        else:
+            logger.warning("vnpy_ctp 不可用，请安装: pip install vnpy_ctp")
 
     def _connect(self):
         """建立交易连接"""
+        if not _CTP_AVAILABLE:
+            return
+
         try:
             self._api = vnctptd.CThostFtdcTraderApi.CreateFtdcTraderApi()
             self._spi = CTPTdSpi(self)
@@ -144,6 +175,7 @@ class CTPExecutor(BaseExecutor):
             self._api.RegisterFront(self._td_address)
             self._api.Init()
 
+            # 等待登录完成
             timeout = 10
             while not self._login_success and timeout > 0:
                 time.sleep(1)
@@ -170,6 +202,9 @@ class CTPExecutor(BaseExecutor):
             order_volume: 手数
             price: 价格（市价单可填0）
         """
+        if not _CTP_AVAILABLE:
+            return {'status': 'failed', 'error': 'vnpy_ctp 未安装'}
+
         if not self._connected or not self._login_success:
             self._connect()
             if not self._connected:
@@ -215,6 +250,14 @@ class CTPExecutor(BaseExecutor):
 
     def cancel_order(self, order_id: str) -> bool:
         """撤单"""
+        if not _CTP_AVAILABLE:
+            return False
+
+        if not self._connected:
+            self._connect()
+            if not self._connected:
+                return False
+
         try:
             req = vnctptd.CThostFtdcInputOrderActionField()
             req.BrokerID = self._broker_id
@@ -231,6 +274,14 @@ class CTPExecutor(BaseExecutor):
 
     def get_positions(self) -> pd.DataFrame:
         """获取持仓"""
+        if not _CTP_AVAILABLE:
+            return pd.DataFrame()
+
+        if not self._connected:
+            self._connect()
+            if not self._connected:
+                return pd.DataFrame()
+
         self._positions_cache = []
         try:
             req = vnctptd.CThostFtdcQryInvestorPositionField()
@@ -245,6 +296,14 @@ class CTPExecutor(BaseExecutor):
 
     def get_account_info(self) -> Dict:
         """获取账户资金信息"""
+        if not _CTP_AVAILABLE:
+            return {}
+
+        if not self._connected:
+            self._connect()
+            if not self._connected:
+                return {}
+
         self._account_info = {}
         try:
             req = vnctptd.CThostFtdcQryTradingAccountField()
@@ -260,3 +319,15 @@ class CTPExecutor(BaseExecutor):
     def get_trading_day(self) -> str:
         """获取当前交易日"""
         return self._trading_day
+
+    def reconnect(self):
+        """重新连接"""
+        logger.info("CTP 交易主动重连中...")
+        self._connected = False
+        self._login_success = False
+        if self._api:
+            try:
+                self._api.Release()
+            except Exception:
+                pass
+        self._connect()

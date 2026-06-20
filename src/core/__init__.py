@@ -2,68 +2,28 @@
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/__init__.py
+
 """
 核心业务模块
+
+设计原则：
+1. 只导入纯净的核心基础模块（不依赖第三方数据源和交易接口）
+2. 业务模块（data、execution、strategy 等）通过懒加载函数按需导入
+3. 数据库初始化不加载任何第三方依赖
+4. 使用者无需手动 import 业务模块，调用懒加载函数即可自动加载
 """
 
-from src.core.account import AccountManager
-from src.core.data import *
-from src.core.execution import *
-from src.core.strategy import *
-from src.core.analysis import *
-from src.core.backtest import *
-from src.core.optimizer import *
-from src.core.ai import *
+# ==================== 核心基础模块（纯净，无第三方依赖） ====================
+from src.core.storage import db_manager
 from src.core.models import *
-from src.core.storage import *
 from src.core.utils import *
-from src.core.security import *
-from src.config import *
+from src.core.security import encryption_manager
+from src.core.account import AccountManager
 
+# ==================== 导出核心组件 ====================
 __all__ = [
-    # account
-    'AccountManager',
-    # data
-    'BaseDataSource',
-    'DataSourceFactory',
-    'DataSourceHealth',
-    # execution
-    'BaseExecutor',
-    'ExecutorFactory',
-    'OrderMonitor',
-    'BatchOrderExecutor',
-    # strategy
-    'FuturesSignalDetector',
-    'SignalConfirmer',
-    'RiskManager',
-    'DailyRiskManager',
-    'TradeEngine',
-    'AutoTrader',
-    'StrategyManager',
-    'StrategyParamManager',
-    'BaseStrategy',
-    'PluginManager',
-    'PluginLoader',
-    # analysis
-    'PortfolioManager',
-    'PerformanceAttribution',
-    'ReportGenerator',
-    # backtest
-    'VectorBTRunner',
-    'DynamicSlippageModel',
-    'BacktestCompare',
-    'BacktestDataLoader',
-    'EventDrivenEngine',
-    'EventBus',
-    'BarGenerator',
-    'OrderExecutor',
-    'PositionManager',
-    'BacktestResult',
-    # optimizer
-    'StrategyOptimizer',
-    # ai
-    'BaseAIModel',
-    'LSTMPredictor',
+    # storage
+    'db_manager',
     # models
     'Order',
     'OrderSide',
@@ -75,8 +35,6 @@ __all__ = [
     'AccountStatus',
     'TradingSignal',
     'SignalType',
-    # storage
-    'Database',
     # utils
     'logger',
     'SymbolManager',
@@ -90,12 +48,83 @@ __all__ = [
     'DEFAULT_STRATEGY_PARAMS',
     'TRADING_HOURS',
     # security
-    'EncryptionManager',
     'encryption_manager',
-    # config
-    'settings',
-    'TradingHours',
-    'ConfigCenter',
-    'FeeCalculator',
-    'FuturesConfigManager',
+    # account
+    'AccountManager',
+    # 懒加载函数
+    'get_data_source',
+    'get_executor',
+    'get_strategy_manager',
+    'get_plugin_manager',
+    'get_backtest_engine',
+    'get_optimizer',
+    'get_ai_predictor',
 ]
+
+# ==================== 懒加载辅助函数 ====================
+# 说明：以下函数在首次调用时会自动导入对应的业务模块
+# 使用者无需手动 import 业务模块，直接调用这些函数即可
+
+
+def get_data_source(symbol: str):
+    """
+    获取数据源实例（懒加载）
+    首次调用时自动导入 data 模块
+    """
+    from src.core.data.data_source_factory import data_source_factory
+    return data_source_factory.get_data_source(symbol)
+
+
+def get_executor(symbol: str):
+    """
+    获取交易执行器实例（懒加载）
+    首次调用时自动导入 execution 模块
+    """
+    from src.core.execution.executor_factory import executor_factory
+    return executor_factory.get_executor(symbol)
+
+
+def get_strategy_manager():
+    """
+    获取策略管理器实例（懒加载）
+    首次调用时自动导入 strategy 模块
+    """
+    from src.core.strategy.strategy_manager import StrategyManager
+    return StrategyManager()
+
+
+def get_plugin_manager():
+    """
+    获取策略插件管理器实例（懒加载）
+    首次调用时自动导入 strategy 模块
+    """
+    from src.core.strategy.plugin_manager import plugin_manager
+    return plugin_manager
+
+
+def get_backtest_engine():
+    """
+    获取回测引擎实例（懒加载）
+    首次调用时自动导入 backtest 模块
+    """
+    from src.core.backtest.event_driven_engine import EventDrivenEngine
+    return EventDrivenEngine()
+
+
+def get_optimizer():
+    """
+    获取优化器实例（懒加载）
+    首次调用时自动导入 optimizer 和 backtest 模块
+    """
+    from src.core.optimizer.strategy_optimizer import StrategyOptimizer
+    from src.core.backtest.vectorbt_runner import VectorBTRunner
+    return StrategyOptimizer(VectorBTRunner())
+
+
+def get_ai_predictor(model_path: str = None):
+    """
+    获取AI预测器实例（懒加载）
+    首次调用时自动导入 ai 模块
+    """
+    from src.core.ai.lstm_model import LSTMPredictor
+    return LSTMPredictor(model_path)

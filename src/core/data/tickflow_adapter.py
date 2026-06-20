@@ -3,32 +3,67 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/data/tickflow_adapter.py
 
+"""
+TickFlow 数据源适配器（Python SDK 版本）
+"""
+
 import pandas as pd
 from typing import Dict, List, Optional
-from tickflow import TickFlowClient
 from src.core.data.base_data_source import BaseDataSource
 from src.core.utils.logger import logger
 
+# ==================== 安全导入 tickflow ====================
+try:
+    from tickflow import TickFlowClient
+    _TICKFLOW_AVAILABLE = True
+except ImportError:
+    TickFlowClient = None
+    _TICKFLOW_AVAILABLE = False
+    logger.debug("tickflow 不可用，请安装: pip install tickflow")
+
 
 class TickFlowDataSource(BaseDataSource):
-    """TickFlow 数据源适配器（Python SDK 版本）"""
+    """TickFlow 数据源适配器"""
 
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key
-        self.client = TickFlowClient(api_key=api_key if api_key else None)
+        self._client = None
         self._is_free_mode = api_key is None or api_key == ""
-        if self._is_free_mode:
-            logger.info("TickFlow 适配器初始化（免费模式，仅支持历史 K 线查询）")
+        self._connected = False
+
+        if _TICKFLOW_AVAILABLE:
+            self._connect()
         else:
-            logger.info("TickFlow 适配器初始化（完整模式，含实时行情）")
+            logger.warning("tickflow 不可用，请安装: pip install tickflow")
+
+    def _connect(self):
+        """连接 TickFlow"""
+        if not _TICKFLOW_AVAILABLE:
+            return
+
+        try:
+            self._client = TickFlowClient(api_key=self.api_key if self.api_key else None)
+            self._connected = True
+            if self._is_free_mode:
+                logger.info("TickFlow 适配器初始化（免费模式，仅支持历史 K 线查询）")
+            else:
+                logger.info("TickFlow 适配器初始化（完整模式，含实时行情）")
+        except Exception as e:
+            logger.error(f"TickFlow 连接失败: {e}")
+            self._connected = False
 
     def get_history(self, symbol: str, frequency: str = "1d",
                    start_time: Optional[str] = None,
                    end_time: Optional[str] = None,
                    fields: Optional[List[str]] = None) -> pd.DataFrame:
         """获取历史 K 线数据（免费模式也支持）"""
+        if not self._connected:
+            self._connect()
+            if not self._connected:
+                return pd.DataFrame()
+
         try:
-            data = self.client.get_kline(
+            data = self._client.get_kline(
                 symbol=symbol,
                 period=frequency,
                 start_time=start_time,
@@ -63,10 +98,15 @@ class TickFlowDataSource(BaseDataSource):
             logger.warning("免费模式不支持实时行情")
             return {sym: None for sym in symbols}
 
+        if not self._connected:
+            self._connect()
+            if not self._connected:
+                return {sym: None for sym in symbols}
+
         result = {}
         for sym in symbols:
             try:
-                tick = self.client.get_quote(symbol)
+                tick = self._client.get_quote(sym)
                 if tick:
                     result[sym] = {
                         'symbol': sym,
@@ -89,12 +129,10 @@ class TickFlowDataSource(BaseDataSource):
 
     def check_health(self) -> bool:
         """健康检查"""
-        try:
-            self.client.get_kline(symbol="000001.SZ", period="1d", limit=1)
-            return True
-        except Exception:
-            return False
+        return self._connected
 
     def reconnect(self):
         """重新连接（无操作）"""
-        pass
+        logger.info("TickFlow 主动重连中...")
+        self._connected = False
+        self._connect()

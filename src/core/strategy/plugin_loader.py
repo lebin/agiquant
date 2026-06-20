@@ -3,41 +3,65 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/strategy/plugin_loader.py
 
-import importlib
-import inspect
+"""
+策略插件加载器 - 懒加载
+首次调用时扫描插件目录，动态加载策略类
+"""
+
+import importlib.util
 from pathlib import Path
-from typing import Dict, List, Optional, Type
+from typing import Dict, Type, Optional
 from src.core.strategy.base_strategy import BaseStrategy
 from src.core.utils.logger import logger
-from src.config.settings import settings
 
 
 class PluginLoader:
-    """策略插件加载器"""
+    """策略插件加载器（懒加载）"""
+
+    _instance = None
+    _loaded = False
+
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
 
     def __init__(self):
-        self._plugin_dir = settings.STRATEGY_PLUGIN_DIR
+        if PluginLoader._loaded:
+            return
+        self._plugins: Dict[str, Type[BaseStrategy]] = {}
+        self._plugin_dir: Optional[str] = None
+        # 不在 __init__ 中加载，等待首次调用 load_plugins()
 
     def load_plugins(self, plugin_dir: str = None) -> Dict[str, Type[BaseStrategy]]:
-        """加载策略插件"""
-        plugin_dir = plugin_dir or self._plugin_dir
-        plugins = {}
+        """
+        加载策略插件（懒加载）
+        首次调用时才会扫描目录加载策略
+        """
+        if PluginLoader._loaded:
+            return self._plugins
 
+        if plugin_dir is None:
+            from src.config.settings import settings
+            plugin_dir = settings.STRATEGY_PLUGIN_DIR
+
+        self._plugin_dir = plugin_dir
         plugin_path = Path(plugin_dir)
+
         if not plugin_path.exists():
             logger.warning(f"策略插件目录不存在: {plugin_dir}")
-            return plugins
+            PluginLoader._loaded = True
+            return self._plugins
 
-        # 遍历插件目录下的所有 Python 文件
+        logger.info(f"开始加载策略插件: {plugin_dir}")
+
         for py_file in plugin_path.glob("*.py"):
             if py_file.name.startswith("_"):
                 continue
 
-            module_name = py_file.stem
             try:
-                # 动态导入模块
                 spec = importlib.util.spec_from_file_location(
-                    f"src.core.strategy.plugins.{module_name}",
+                    f"src.core.strategy.plugins.{py_file.stem}",
                     py_file
                 )
                 if spec is None or spec.loader is None:
@@ -46,30 +70,49 @@ class PluginLoader:
                 module = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(module)
 
-                # 查找策略类
-                for name, obj in inspect.getmembers(module, inspect.isclass):
-                    if (issubclass(obj, BaseStrategy) and
+                for name, obj in module.__dict__.items():
+                    if (isinstance(obj, type) and
+                        issubclass(obj, BaseStrategy) and
                         obj is not BaseStrategy and
                         hasattr(obj, 'STRATEGY_ID')):
                         strategy_id = getattr(obj, 'STRATEGY_ID')
                         if strategy_id:
-                            plugins[strategy_id] = obj
+                            self._plugins[strategy_id] = obj
                             logger.info(f"加载策略插件: {strategy_id} ({obj.STRATEGY_NAME})")
 
             except Exception as e:
                 logger.error(f"加载策略插件失败 {py_file.name}: {e}")
 
-        return plugins
+        PluginLoader._loaded = True
+        logger.info(f"策略插件加载完成: {len(self._plugins)} 个")
+        return self._plugins
 
-    def list_plugins(self) -> List[Dict]:
-        """列出所有可用的策略插件信息"""
-        plugins = self.load_plugins()
-        result = []
-        for strategy_id, strategy_class in plugins.items():
-            result.append({
-                'id': strategy_id,
-                'name': getattr(strategy_class, 'STRATEGY_NAME', '未知'),
-                'version': getattr(strategy_class, 'STRATEGY_VERSION', '1.0'),
-                'author': getattr(strategy_class, 'STRATEGY_AUTHOR', ''),
-            })
-        return result
+    def get_strategy_class(self, strategy_id: str) -> Optional[Type[BaseStrategy]]:
+        """获取策略类（如果未加载则自动加载）"""
+        if not PluginLoader._loaded:
+            self.load_plugins()
+        return self._plugins.get(strategy_id)
+
+    def list_plugins(self) -> list:
+        """列出所有已加载的插件"""
+        if not PluginLoader._loaded:
+            self.load_plugins()
+        return [
+            {
+                'id': sid,
+                'name': cls.STRATEGY_NAME,
+                'version': getattr(cls, 'STRATEGY_VERSION', '1.0'),
+                'author': getattr(cls, 'STRATEGY_AUTHOR', ''),
+            }
+            for sid, cls in self._plugins.items()
+        ]
+
+    def reload(self, plugin_dir: str = None):
+        """重新加载所有插件"""
+        self._plugins.clear()
+        PluginLoader._loaded = False
+        self.load_plugins(plugin_dir)
+
+
+# 全局单例
+plugin_loader = PluginLoader()

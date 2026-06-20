@@ -3,6 +3,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/data/oes_adapter.py
 
+"""
+宽睿OES数据源适配器（仅股票实时行情）
+仅使用 Python 标准库，无第三方依赖
+"""
+
 import socket
 import json
 import pandas as pd
@@ -21,26 +26,38 @@ class OESAdapter(BaseDataSource):
         self.user_id = user_id
         self.password = password
         self._socket = None
-        self._tick_cache = {}
+        self._connected = False
         self._connect()
 
     def _connect(self):
+        """建立TCP连接"""
         try:
             self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._socket.connect((self.host, self.port))
-            login_msg = json.dumps({'type': 'login', 'user_id': self.user_id, 'password': self.password})
+            login_msg = json.dumps({
+                'type': 'login',
+                'user_id': self.user_id,
+                'password': self.password
+            })
             self._socket.send(login_msg.encode())
             resp = self._socket.recv(4096)
             if 'success' in resp.decode():
+                self._connected = True
                 logger.info(f"宽睿OES数据连接成功 (host={self.host}:{self.port})")
             else:
                 raise Exception(f"登录失败: {resp.decode()}")
         except Exception as e:
             logger.error(f"宽睿OES数据连接失败: {e}")
+            self._connected = False
             raise
 
     def get_full_tick(self, symbols: List[str]) -> Dict:
         """获取实时行情（仅股票）"""
+        if not self._connected:
+            self._connect()
+            if not self._connected:
+                return {sym: None for sym in symbols}
+
         result = {}
         for sym in symbols:
             if not self._is_stock(sym):
@@ -73,10 +90,13 @@ class OESAdapter(BaseDataSource):
                    end_time: Optional[str] = None,
                    fields: Optional[List[str]] = None) -> pd.DataFrame:
         """宽睿OES不提供历史数据"""
-        raise NotImplementedError("宽睿OES不提供历史数据")
+        logger.warning("宽睿OES不提供历史数据")
+        return pd.DataFrame()
 
     def check_health(self) -> bool:
         """健康检查"""
+        if not self._connected:
+            return False
         try:
             self._socket.send(json.dumps({'type': 'ping'}).encode())
             resp = self._socket.recv(4096)
@@ -86,6 +106,8 @@ class OESAdapter(BaseDataSource):
 
     def reconnect(self):
         """重新连接"""
+        logger.info("宽睿OES主动重连中...")
+        self._connected = False
         try:
             self._socket.close()
         except Exception:

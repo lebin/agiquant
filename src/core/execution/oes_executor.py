@@ -3,6 +3,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/execution/oes_executor.py
 
+"""
+宽睿OES交易执行器（股票 - 极速交易）
+仅使用 Python 标准库，无第三方依赖
+"""
+
 import socket
 import json
 from typing import Dict, Optional
@@ -13,7 +18,7 @@ from src.core.utils.logger import logger
 
 
 class OESExecutor(BaseExecutor):
-    """宽睿OES交易执行器（股票 - 极速交易）"""
+    """宽睿OES交易执行器（仅股票）"""
 
     def __init__(self, host: str, port: int, user_id: str, password: str, account_id: str):
         self.host = host
@@ -22,6 +27,7 @@ class OESExecutor(BaseExecutor):
         self.password = password
         self.account_id = account_id
         self._socket = None
+        self._connected = False
         self._connect()
 
     def _connect(self):
@@ -38,18 +44,25 @@ class OESExecutor(BaseExecutor):
             self._socket.send(login_msg.encode())
             resp = self._socket.recv(4096)
             if 'success' in resp.decode():
+                self._connected = True
                 logger.info(f"宽睿OES交易连接成功 (host={self.host}:{self.port})")
             else:
                 raise Exception(f"登录失败: {resp.decode()}")
         except Exception as e:
             logger.error(f"宽睿OES交易连接失败: {e}")
+            self._connected = False
             raise
 
     def order_stock(self, account: str, stock_code: str, order_type: str,
                    order_volume: int, price: float = 0) -> Dict:
         """下单（仅股票）"""
+        if not self._connected:
+            self._connect()
+            if not self._connected:
+                return {'status': 'failed', 'error': 'OES未连接'}
+
         if not self._is_stock(stock_code):
-            raise ValueError(f"宽睿OES不支持期货品种: {stock_code}")
+            return {'status': 'failed', 'error': f'OES不支持期货: {stock_code}'}
 
         try:
             order_msg = json.dumps({
@@ -73,29 +86,48 @@ class OESExecutor(BaseExecutor):
             }
         except Exception as e:
             logger.error(f"宽睿OES下单失败: {e}")
-            raise
+            return {'status': 'failed', 'error': str(e)}
 
     def cancel_order(self, order_id: str) -> bool:
         """撤单"""
+        if not self._connected:
+            return False
+
         try:
             cancel_msg = json.dumps({'type': 'cancel', 'order_id': order_id})
             self._socket.send(cancel_msg.encode())
             resp = self._socket.recv(4096)
             data = json.loads(resp.decode())
             return data.get('success', False)
-        except Exception:
+        except Exception as e:
+            logger.error(f"宽睿OES撤单失败: {e}")
             return False
 
     def get_positions(self) -> pd.DataFrame:
         """获取持仓"""
+        if not self._connected:
+            return pd.DataFrame()
+
         try:
             pos_msg = json.dumps({'type': 'positions', 'account': self.account_id})
             self._socket.send(pos_msg.encode())
             resp = self._socket.recv(4096)
             data = json.loads(resp.decode())
             return pd.DataFrame(data.get('positions', []))
-        except Exception:
+        except Exception as e:
+            logger.error(f"宽睿OES获取持仓失败: {e}")
             return pd.DataFrame()
+
+    def reconnect(self):
+        """重新连接"""
+        logger.info("宽睿OES主动重连中...")
+        self._connected = False
+        try:
+            self._socket.close()
+        except Exception:
+            pass
+        self._socket = None
+        self._connect()
 
     def _is_stock(self, symbol: str) -> bool:
         return '.' in symbol and symbol.split('.')[1].upper() in ['SH', 'SZ']

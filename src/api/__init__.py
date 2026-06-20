@@ -2,10 +2,12 @@
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/api/__init__.py
+
 """
-API 层
+API 层 - 按需导出
 """
 
+# ==================== API 路由 ====================
 from .v1_api import router as v1_router
 from .portfolio_api import router as portfolio_router
 from .strategy_api import router as strategy_router
@@ -19,7 +21,12 @@ from .fee_api import router as fee_router
 from .account_api import router as account_router
 from .third_party_config_api import router as third_party_config_router
 
+# ==================== 依赖注入 ====================
+from .dependencies import get_db_session, get_current_user
+
+# ==================== 导出列表 ====================
 __all__ = [
+    # 路由
     'v1_router',
     'portfolio_router',
     'strategy_router',
@@ -32,4 +39,7 @@ __all__ = [
     'fee_router',
     'account_router',
     'third_party_config_router',
+    # 依赖注入
+    'get_db_session',
+    'get_current_user',
 ]
