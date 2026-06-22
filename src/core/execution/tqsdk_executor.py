@@ -17,13 +17,13 @@ from src.core.utils.logger import logger
 try:
     from tqsdk import TqApi, TqAuth, TqSim, TqAccount
     _TQSDK_AVAILABLE = True
-except ImportError as e:
+except ImportError:
     TqApi = None
     TqAuth = None
     TqSim = None
     TqAccount = None
     _TQSDK_AVAILABLE = False
-    logger.debug(f"TqSdk 不可用: {e}")
+    logger.debug("TqSdk 不可用，请安装: pip install tqsdk")
 
 
 class TqSdkExecutor(BaseExecutor):

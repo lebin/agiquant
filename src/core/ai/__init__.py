@@ -2,8 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/ai/__init__.py
+
 """
-AI 模块 - 机器学习预测模型
+AI 模块 - 按需导出
 """
 
 from .base_ai_model import BaseAIModel
