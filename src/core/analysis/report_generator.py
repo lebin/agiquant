@@ -6,14 +6,14 @@
 import pandas as pd
 from datetime import datetime
 from typing import Dict, Optional
-from src.core.storage.database import Database
+from src.core.storage.database import DatabaseManager
 from src.core.utils.logger import logger
 
 
 class ReportGenerator:
     """策略报告生成器"""
 
-    def __init__(self, db: Database):
+    def __init__(self, db: DatabaseManager):
         self.db = db
 
     def generate_report(self, start_date: str, end_date: str,

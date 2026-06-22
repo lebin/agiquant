@@ -6,14 +6,14 @@
 import pandas as pd
 import numpy as np
 from typing import Dict, List, Optional
-from src.core.storage.database import Database
+from src.core.storage.database import DatabaseManager
 from src.core.utils.logger import logger
 
 
 class PerformanceAttribution:
     """绩效归因分析"""
 
-    def __init__(self, db: Database):
+    def __init__(self, db: DatabaseManager):
         self.db = db
         self.trades_df = None
         self.equity_df = None
