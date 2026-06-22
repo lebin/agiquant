@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/strategy/plugins/exhaustion_gap.py
+# File: src/core/strategy/plugins/s07_exhaustion_gap.py
 
 """
 衰竭缺口策略 (S07)
@@ -37,7 +37,7 @@ class ExhaustionGapStrategy(BaseStrategy):
     """
 
     # ===== 策略元信息 =====
-    STRATEGY_ID = "exhaustion_gap"
+    STRATEGY_ID = "s07_exhaustion_gap"
     STRATEGY_NAME = "衰竭缺口策略"
     STRATEGY_VERSION = "1.0.0"
     STRATEGY_AUTHOR = "Zheng Lie Bin"
@@ -49,16 +49,7 @@ class ExhaustionGapStrategy(BaseStrategy):
         self._position: Optional[str] = None
 
     def get_default_params(self) -> dict:
-        """
-        策略参数定义
-
-        参数说明：
-        - trend_bars: 趋势持续K线数（判断长期上涨/下跌）
-        - min_bars: 最小K线数量
-        - stop_loss_pct: 止损比例
-        - take_profit_pct: 止盈比例
-        - min_confidence: 最小置信度
-        """
+        """策略参数定义"""
         return {
             "trend_bars": 10,
             "min_bars": 15,
@@ -76,30 +67,19 @@ class ExhaustionGapStrategy(BaseStrategy):
 
     def on_bar(self, bar: Bar) -> Optional[TradingSignal]:
         """K线事件处理"""
-        # 1. 缓存数据
         self._bars.append(bar)
 
-        # 2. 检查数据是否充足
         if len(self._bars) < self.params["min_bars"] + 1:
             return None
 
-        # 3. 检测跳空缺口
         gap_up, gap_down = self._detect_gap(bar)
 
-        # 4. 向上的衰竭缺口
         if gap_up and self._is_exhaustion_gap_up(bar):
-            logger.info(
-                f"{self.STRATEGY_ID}: 向上衰竭缺口检测到, "
-                f"{bar.symbol} @ {bar.close}"
-            )
+            logger.info(f"{self.STRATEGY_ID}: 向上衰竭缺口检测到, {bar.symbol} @ {bar.close}")
             return self._create_signal(bar, "sell", 0.85)
 
-        # 5. 向下的衰竭缺口
         if gap_down and self._is_exhaustion_gap_down(bar):
-            logger.info(
-                f"{self.STRATEGY_ID}: 向下衰竭缺口检测到, "
-                f"{bar.symbol} @ {bar.close}"
-            )
+            logger.info(f"{self.STRATEGY_ID}: 向下衰竭缺口检测到, {bar.symbol} @ {bar.close}")
             return self._create_signal(bar, "buy", 0.85)
 
         return None
@@ -121,7 +101,6 @@ class ExhaustionGapStrategy(BaseStrategy):
         if len(self._bars) < self.params["trend_bars"] + 2:
             return False
 
-        # 检查是否持续上涨
         trend_bars = self.params["trend_bars"]
         recent_closes = [b.close for b in self._bars[-trend_bars:]]
         is_uptrend = all(recent_closes[i] > recent_closes[i-1]
@@ -130,18 +109,14 @@ class ExhaustionGapStrategy(BaseStrategy):
         if not is_uptrend:
             return False
 
-        # 检查缺口回补
         yesterday = self._bars[-2]
-        today = bar
-
-        return today.low <= yesterday.high
+        return bar.low <= yesterday.high
 
     def _is_exhaustion_gap_down(self, bar: Bar) -> bool:
         """判断是否为向下的衰竭缺口"""
         if len(self._bars) < self.params["trend_bars"] + 2:
             return False
 
-        # 检查是否持续下跌
         trend_bars = self.params["trend_bars"]
         recent_closes = [b.close for b in self._bars[-trend_bars:]]
         is_downtrend = all(recent_closes[i] < recent_closes[i-1]
@@ -150,14 +125,10 @@ class ExhaustionGapStrategy(BaseStrategy):
         if not is_downtrend:
             return False
 
-        # 检查缺口回补
         yesterday = self._bars[-2]
-        today = bar
-
-        return today.high >= yesterday.low
+        return bar.high >= yesterday.low
 
     def _create_signal(self, bar: Bar, direction: str, confidence: float) -> TradingSignal:
-        """创建交易信号"""
         price = bar.close
         action = SignalAction.SELL if direction == "sell" else SignalAction.BUY
 
@@ -182,13 +153,10 @@ class ExhaustionGapStrategy(BaseStrategy):
                 "gap_type": "up" if direction == "sell" else "down",
                 "gap_open": bar.open,
                 "gap_close": bar.close,
-                "prev_high": self._bars[-2].high if len(self._bars) > 1 else None,
-                "prev_low": self._bars[-2].low if len(self._bars) > 1 else None,
             }
         )
 
     def info(self) -> dict:
-        """获取策略信息"""
         info = super().info()
         info["position"] = self._position
         return info

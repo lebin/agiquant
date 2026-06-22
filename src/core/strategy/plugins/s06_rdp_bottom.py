@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/strategy/plugins/rdp_bottom.py
+# File: src/core/strategy/plugins/s06_rdp_bottom.py
 
 """
 底部反转策略 (S06)
@@ -39,7 +39,7 @@ class RDPBottomStrategy(BaseStrategy):
     """
 
     # ===== 策略元信息 =====
-    STRATEGY_ID = "rdp_bottom"
+    STRATEGY_ID = "s06_rdp_bottom"
     STRATEGY_NAME = "底部反转策略"
     STRATEGY_VERSION = "1.0.0"
     STRATEGY_AUTHOR = "Zheng Lie Bin"
@@ -52,16 +52,7 @@ class RDPBottomStrategy(BaseStrategy):
         self._position: Optional[str] = None
 
     def get_default_params(self) -> dict:
-        """
-        策略参数定义
-
-        参数说明：
-        - confirmation_bars: 信号确认K线数（默认1）
-        - min_bars: 最小K线数量
-        - stop_loss_pct: 止损比例
-        - take_profit_pct: 止盈比例
-        - min_confidence: 最小置信度
-        """
+        """策略参数定义"""
         return {
             "confirmation_bars": 1,
             "min_bars": 5,
@@ -80,14 +71,11 @@ class RDPBottomStrategy(BaseStrategy):
 
     def on_bar(self, bar: Bar) -> Optional[TradingSignal]:
         """K线事件处理"""
-        # 1. 缓存数据
         self._bars.append(bar)
 
-        # 2. 检查数据是否充足
         if len(self._bars) < self.params["min_bars"]:
             return None
 
-        # 3. 检测底部反转信号日
         if self._is_rdp_bottom(bar):
             key = f"{bar.symbol}_rdp_bottom"
             self._signal_counter[key] += 1
@@ -95,11 +83,7 @@ class RDPBottomStrategy(BaseStrategy):
             if self._signal_counter[key] >= self.params["confirmation_bars"]:
                 self._signal_counter[key] = 0
 
-                logger.info(
-                    f"{self.STRATEGY_ID}: 底部反转信号日确认, "
-                    f"{bar.symbol} @ {bar.close}"
-                )
-
+                logger.info(f"{self.STRATEGY_ID}: 底部反转信号日确认, {bar.symbol} @ {bar.close}")
                 return self._create_signal(bar, "buy", 0.90)
         else:
             key = f"{bar.symbol}_rdp_bottom"
@@ -121,7 +105,6 @@ class RDPBottomStrategy(BaseStrategy):
         )
 
     def _create_signal(self, bar: Bar, direction: str, confidence: float) -> TradingSignal:
-        """创建交易信号"""
         price = bar.close
         action = SignalAction.BUY if direction == "buy" else SignalAction.SELL
 
@@ -154,7 +137,6 @@ class RDPBottomStrategy(BaseStrategy):
         )
 
     def info(self) -> dict:
-        """获取策略信息"""
         info = super().info()
         info["position"] = self._position
         info["signal_counts"] = dict(self._signal_counter)

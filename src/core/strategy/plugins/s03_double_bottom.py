@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/strategy/plugins/double_bottom.py
+# File: src/core/strategy/plugins/s03_double_bottom.py
 
 """
 双底交易策略 (S03)
@@ -36,7 +36,7 @@ class DoubleBottomStrategy(BaseStrategy):
     """
 
     # ===== 策略元信息 =====
-    STRATEGY_ID = "double_bottom"
+    STRATEGY_ID = "s03_double_bottom"
     STRATEGY_NAME = "双底交易策略"
     STRATEGY_VERSION = "1.0.0"
     STRATEGY_AUTHOR = "Zheng Lie Bin"
@@ -50,18 +50,7 @@ class DoubleBottomStrategy(BaseStrategy):
         self._pattern_confirmed: bool = False
 
     def get_default_params(self) -> dict:
-        """
-        策略参数定义
-
-        参数说明：
-        - lookback: 回看窗口（默认20根K线）
-        - bottom_tolerance: 底部容差（第二个底 > 第一个底 × 98%）
-        - volume_confirm: 是否要求成交量确认
-        - min_bars: 最小K线数量
-        - stop_loss_pct: 止损比例
-        - take_profit_pct: 止盈比例
-        - min_confidence: 最小置信度
-        """
+        """策略参数定义"""
         return {
             "lookback": 20,
             "bottom_tolerance": 0.98,
@@ -83,24 +72,19 @@ class DoubleBottomStrategy(BaseStrategy):
 
     def on_bar(self, bar: Bar) -> Optional[TradingSignal]:
         """K线事件处理"""
-        # 1. 缓存数据
         self._bars.append(bar)
 
-        # 2. 检查数据是否充足
         if len(self._bars) < self.params["min_bars"]:
             return None
 
-        # 3. 识别底部
         self._identify_bottoms()
 
         if len(self._bottoms) < 2:
             return None
 
-        # 4. 检测双底形态
         if not self._detect_double_bottom():
             return None
 
-        # 5. 计算颈线并检测突破
         price = bar.close
         neckline = self._calc_neckline()
 
@@ -190,9 +174,10 @@ class DoubleBottomStrategy(BaseStrategy):
         return bar.volume > avg_volume * 1.2
 
     def info(self) -> dict:
-        """获取策略信息"""
         info = super().info()
-        info["pattern_confirmed"] = self._pattern_confirmed
-        info["bottoms_count"] = len(self._bottoms)
-        info["neckline"] = self._neckline
+        info.update({
+            "pattern_confirmed": self._pattern_confirmed,
+            "bottoms_count": len(self._bottoms),
+            "neckline": self._neckline,
+        })
         return info

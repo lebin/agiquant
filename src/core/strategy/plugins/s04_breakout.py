@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/strategy/plugins/breakout.py
+# File: src/core/strategy/plugins/s04_breakout.py
 
 """
 突破策略 (S04)
@@ -36,7 +36,7 @@ class BreakoutStrategy(BaseStrategy):
     """
 
     # ===== 策略元信息 =====
-    STRATEGY_ID = "breakout"
+    STRATEGY_ID = "s04_breakout"
     STRATEGY_NAME = "突破策略"
     STRATEGY_VERSION = "1.0.0"
     STRATEGY_AUTHOR = "Zheng Lie Bin"
@@ -49,19 +49,7 @@ class BreakoutStrategy(BaseStrategy):
         self._last_breakout_low: Optional[float] = None
 
     def get_default_params(self) -> dict:
-        """
-        策略参数定义
-
-        参数说明：
-        - lookback: 回看窗口（默认50根K线）
-        - breakout_threshold: 突破阈值（1%）
-        - volume_confirm: 是否要求成交量确认
-        - volume_multiplier: 成交量倍数（1.5倍）
-        - min_bars: 最小K线数量
-        - stop_loss_pct: 止损比例
-        - take_profit_pct: 止盈比例
-        - min_confidence: 最小置信度
-        """
+        """策略参数定义"""
         return {
             "lookback": 50,
             "breakout_threshold": 0.01,
@@ -83,24 +71,19 @@ class BreakoutStrategy(BaseStrategy):
 
     def on_bar(self, bar: Bar) -> Optional[TradingSignal]:
         """K线事件处理"""
-        # 1. 缓存数据
         self._bars.append(bar)
 
-        # 2. 检查数据是否充足
         if len(self._bars) < self.params["min_bars"]:
             return None
 
         lookback = self.params["lookback"]
         threshold = self.params["breakout_threshold"]
 
-        # 3. 计算近期高低点
         recent_high = max([b.high for b in self._bars[-lookback:-1]])
         recent_low = min([b.low for b in self._bars[-lookback:-1]])
 
         price = bar.close
 
-        # 4. 检测突破
-        # 向上突破
         if price > recent_high * (1 + threshold):
             if self.params["volume_confirm"]:
                 if not self._volume_confirm(bar):
@@ -110,8 +93,7 @@ class BreakoutStrategy(BaseStrategy):
             self._last_breakout_high = price
 
             logger.info(
-                f"{self.STRATEGY_ID}: 向上突破 {recent_high:.2f} -> {price:.2f}, "
-                f"{bar.symbol}"
+                f"{self.STRATEGY_ID}: 向上突破 {recent_high:.2f} -> {price:.2f}, {bar.symbol}"
             )
 
             return self.create_signal(
@@ -122,14 +104,9 @@ class BreakoutStrategy(BaseStrategy):
                 stop_loss=price * (1 - self.params["stop_loss_pct"]),
                 target_price=price * (1 + self.params["take_profit_pct"]),
                 signal_type=SignalType.BREAKOUT,
-                data={
-                    "breakout_type": "high",
-                    "breakout_level": recent_high,
-                    "lookback": lookback,
-                }
+                data={"breakout_type": "high", "breakout_level": recent_high, "lookback": lookback}
             )
 
-        # 向下突破
         if price < recent_low * (1 - threshold):
             if self.params["volume_confirm"]:
                 if not self._volume_confirm(bar):
@@ -139,8 +116,7 @@ class BreakoutStrategy(BaseStrategy):
             self._last_breakout_low = price
 
             logger.info(
-                f"{self.STRATEGY_ID}: 向下突破 {recent_low:.2f} -> {price:.2f}, "
-                f"{bar.symbol}"
+                f"{self.STRATEGY_ID}: 向下突破 {recent_low:.2f} -> {price:.2f}, {bar.symbol}"
             )
 
             return self.create_signal(
@@ -151,11 +127,7 @@ class BreakoutStrategy(BaseStrategy):
                 stop_loss=price * (1 + self.params["stop_loss_pct"]),
                 target_price=price * (1 - self.params["take_profit_pct"]),
                 signal_type=SignalType.BREAKOUT,
-                data={
-                    "breakout_type": "low",
-                    "breakout_level": recent_low,
-                    "lookback": lookback,
-                }
+                data={"breakout_type": "low", "breakout_level": recent_low, "lookback": lookback}
             )
 
         return None
@@ -169,7 +141,6 @@ class BreakoutStrategy(BaseStrategy):
         return bar.volume > avg_volume * self.params["volume_multiplier"]
 
     def info(self) -> dict:
-        """获取策略信息"""
         info = super().info()
         info["last_breakout_high"] = self._last_breakout_high
         info["last_breakout_low"] = self._last_breakout_low
