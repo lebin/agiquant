@@ -4,7 +4,9 @@
 # File: src/core/data/myquant_adapter.py
 
 """
-MyQuant 数据源适配器（股票/基金）
+MyQuant (掘金量化 gm) 数据源适配器（股票/基金/期货/期权）
+认证方式: token
+支持市场: 股票、基金、期货、期权
 """
 
 import pandas as pd
@@ -12,41 +14,45 @@ from typing import Dict, List, Optional
 from src.core.data.base_data_source import BaseDataSource
 from src.core.utils.logger import logger
 
-# ==================== 安全导入 myquant ====================
+# ==================== 安全导入 gm (掘金量化) ====================
 try:
-    import myquant as mq
+    import gm
     _MYQUANT_AVAILABLE = True
 except ImportError:
-    mq = None
+    gm = None
     _MYQUANT_AVAILABLE = False
-    logger.debug("myquant 不可用，请安装: pip install myquant")
+    logger.debug("gm (掘金量化) 不可用，请安装: pip install gm")
 
 
 class MyQuantDataSource(BaseDataSource):
-    """MyQuant 数据源适配器"""
+    """MyQuant (掘金量化) 数据源适配器"""
 
-    def __init__(self, username: str, password: str, account_id: str):
-        self.username = username
-        self.password = password
-        self.account_id = account_id
+    def __init__(self, token: str):
+        """
+        初始化掘金量化数据源
+        
+        Args:
+            token: 掘金量化 API Token
+        """
+        self.token = token
         self._connected = False
 
         if _MYQUANT_AVAILABLE:
             self._connect()
         else:
-            logger.warning("myquant 不可用，请安装: pip install myquant")
+            logger.warning("gm (掘金量化) 不可用，请安装: pip install gm")
 
     def _connect(self):
-        """连接 MyQuant"""
+        """连接掘金量化（使用 token 认证）"""
         if not _MYQUANT_AVAILABLE:
             return
 
         try:
-            mq.login(self.username, self.password)
+            gm.set_token(self.token)
             self._connected = True
-            logger.info(f"MyQuant 连接成功 (account={self.account_id})")
+            logger.info(f"掘金量化连接成功 (token={self.token[:8]}...)")
         except Exception as e:
-            logger.error(f"MyQuant 连接失败: {e}")
+            logger.error(f"掘金量化连接失败: {e}")
             self._connected = False
 
     def get_history(self, symbol: str, frequency: str = "1d",
@@ -60,12 +66,45 @@ class MyQuantDataSource(BaseDataSource):
                 return pd.DataFrame()
 
         try:
-            df = mq.get_history(symbol, frequency, start_time, end_time)
+            freq_map = {
+                '1m': '1min',
+                '5m': '5min',
+                '15m': '15min',
+                '30m': '30min',
+                '1h': '60min',
+                '1d': '1d',
+                '1w': '1w',
+                '1M': '1M'
+            }
+            freq = freq_map.get(frequency, '1d')
+            
+            df = gm.get_history(
+                symbol=symbol,
+                frequency=freq,
+                start_time=start_time,
+                end_time=end_time
+            )
+            
+            if df.empty:
+                return pd.DataFrame()
+
+            df.rename(columns={
+                'open': 'open', 'high': 'high', 'low': 'low',
+                'close': 'close', 'volume': 'volume',
+                'time': 'datetime'
+            }, inplace=True)
+            
+            if 'datetime' in df.columns:
+                df['datetime'] = pd.to_datetime(df['datetime'])
+                df.set_index('datetime', inplace=True)
+
             if fields:
-                df = df[fields]
+                df = df[[f for f in fields if f in df.columns]]
+            
             return df
+
         except Exception as e:
-            logger.error(f"MyQuant 获取历史数据失败: {e}")
+            logger.error(f"掘金量化获取历史数据失败: {e}")
             return pd.DataFrame()
 
     def get_full_tick(self, symbols: List[str]) -> Dict:
@@ -75,30 +114,29 @@ class MyQuantDataSource(BaseDataSource):
             if not self._connected:
                 return {sym: None for sym in symbols}
 
-        try:
-            tick_data = mq.get_quote(symbols)
-            result = {}
-            for sym in symbols:
-                if sym in tick_data:
-                    data = tick_data[sym]
-                    result[sym] = {
-                        'symbol': sym,
-                        'last_price': data.get('last_price', 0),
-                        'bid_price': data.get('bid_price', 0),
-                        'ask_price': data.get('ask_price', 0),
-                        'volume': data.get('volume', 0),
-                        'high': data.get('high', 0),
-                        'low': data.get('low', 0),
-                        'open': data.get('open', 0),
-                        'close': data.get('close', 0),
-                        'timestamp': data.get('time', '')
+        result = {}
+        for symbol in symbols:
+            try:
+                quote = gm.get_current_tick(symbol)
+                if quote is not None:
+                    result[symbol] = {
+                        'symbol': symbol,
+                        'last_price': quote.get('price', 0),
+                        'bid_price': quote.get('bid_price', 0),
+                        'ask_price': quote.get('ask_price', 0),
+                        'volume': quote.get('volume', 0),
+                        'high': quote.get('high', 0),
+                        'low': quote.get('low', 0),
+                        'open': quote.get('open', 0),
+                        'close': quote.get('pre_close', 0),
+                        'timestamp': quote.get('time', '')
                     }
                 else:
-                    result[sym] = None
-            return result
-        except Exception as e:
-            logger.error(f"MyQuant 获取实时行情失败: {e}")
-            return {sym: None for sym in symbols}
+                    result[symbol] = None
+            except Exception as e:
+                logger.error(f"掘金量化获取行情失败 {symbol}: {e}")
+                result[symbol] = None
+        return result
 
     def check_health(self) -> bool:
         """健康检查"""
@@ -106,11 +144,6 @@ class MyQuantDataSource(BaseDataSource):
 
     def reconnect(self):
         """重新连接"""
-        logger.info("MyQuant 主动重连中...")
+        logger.info("掘金量化主动重连中...")
         self._connected = False
-        if _MYQUANT_AVAILABLE:
-            try:
-                mq.logout()
-            except Exception:
-                pass
         self._connect()

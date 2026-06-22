@@ -32,7 +32,7 @@ loguru>=0.7.2
 # ==================== 数据源 ====================
 tqsdk>=3.10.1                          # 天勤量化（期货）
 xtquant>=250516.1.1                   # miniQMT
-gm>=3.0.184                        # 掘金量化
+gm>=3.0.184,<4.0.0                    # 掘金量化（protobuf<4.0）
 jqdatasdk>=1.9.8                      # JoinQuant
 rqsdk>=1.7.2                      # RiceQuant
 tushare>=1.4.0                        # Tushare
@@ -54,9 +54,17 @@ vectorbt>=0.25.0
 optuna>=3.6.0
 scikit-learn>=1.5.0
 
-# ==================== AI 模型 ====================
-tensorflow>=2.21.0
-keras>=3.14.1
+# ==================== AI 模型（使用 PyTorch，与 gm protobuf 兼容）====================
+# PyTorch 2.6.x 使用 protobuf < 5.0，与 gm 的 protobuf < 4.0 兼容
+torch>=2.6.0,<2.7.0
+torchvision>=0.21.0,<0.22.0
+torchaudio>=2.6.0,<2.7.0
+transformers>=4.45.0                  # HuggingFace 模型库
+
+# ==================== 可选依赖（TensorFlow）====================
+# 注意：TensorFlow 2.21.x 需要 protobuf >= 6.31.1，与 gm/futu-api/tigeropen 冲突
+# 如果需要使用 TensorFlow，请使用虚拟环境单独安装
+# pip install tensorflow>=2.19.0 keras>=3.6.0
 
 # ==================== Web 控制台 ====================
 jinja2>=3.1.4
