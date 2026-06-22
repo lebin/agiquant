@@ -45,9 +45,17 @@ class Settings(BaseSettings):
     XT_PASSWORD: str = ""          # miniQMT 密码
 
     # ==================== AI 配置 ====================
+    # USE_AI_CONFIRM: 是否使用 AI 模型确认信号
     USE_AI_CONFIRM: bool = Field(default=False, env="USE_AI_CONFIRM")
+
+    # AI_MODEL_TYPE: 模型类型 (sklearn / lstm)
     AI_MODEL_TYPE: str = Field(default="sklearn", env="AI_MODEL_TYPE")
+
+    # AI_CLASSIFIER_TYPE: sklearn 分类器类型
+    # 可选值: random_forest, gradient_boosting, logistic
     AI_CLASSIFIER_TYPE: str = Field(default="random_forest", env="AI_CLASSIFIER_TYPE")
+
+    # AI_MODEL_PATH: 预训练模型路径（可选）
     AI_MODEL_PATH: str = Field(default="", env="AI_MODEL_PATH")
 
     # ==================== 主加密密钥 ====================
@@ -94,8 +102,12 @@ class Settings(BaseSettings):
         env="DATA_ROOT"
     )
     AUTO_SAVE_CSV: bool = Field(default=True, env="AUTO_SAVE_CSV")
+
+    # ★ STRATEGY_PLUGIN_DIR: 策略插件目录
+    # 系统启动时会扫描此目录下的 Python 文件，自动加载策略插件
+    # 策略与核心框架分离，便于用户自定义扩展
     STRATEGY_PLUGIN_DIR: str = Field(
-        default="src/core/strategy/plugins",
+        default="src/strategies",
         env="STRATEGY_PLUGIN_DIR"
     )
 

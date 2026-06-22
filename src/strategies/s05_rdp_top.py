@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/strategy/plugins/s05_rdp_top.py
+# File: src/strategies/s05_rdp_top.py
 
 """
 顶部反转策略 (S05)

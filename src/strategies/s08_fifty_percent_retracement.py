@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/strategy/plugins/s14_percentage_retracement.py
+# File: src/strategies/s08_fifty_percent_retracement.py
 
 """
-百分比买卖策略 (S14)
+50%回调策略 (S08)
 
-核心思想（基于《交易规则白皮书》2.10）：
-1. 价格回调到前一波动的 50%、63%、100% 位置时是最重要的买卖点
-2. 50% 回调是最安全的入场点
-3. 63% 回调是次重要的入场点
-4. 100% 回调（完全回撤）是极端情况下的买卖点
+核心思想（基于《交易规则白皮书》2.5.3）：
+1. 计算最近 20 根 K 线的最高价和最低价
+2. 当价格位于中点 ± 2% 范围内且成交量萎缩时，触发入场信号
 
 策略逻辑：
-1. 计算前一波动的高低点
-2. 计算50%、63%、100%回撤位
-3. 检测价格到达这些位置
-4. 结合成交量确认生成信号
+1. 计算近期高低点
+2. 计算50%回调位
+3. 检测价格是否在50%位附近
+4. 成交量确认
+5. 生成信号
 
 适用市场：期货、股票
 触发频率：每日检查
@@ -29,16 +28,16 @@ from src.core.backtest.bar_generator import Bar
 from src.core.utils.logger import logger
 
 
-class PercentageRetracementStrategy(BaseStrategy):
+class FiftyPercentRetracementStrategy(BaseStrategy):
     """
-    百分比买卖策略 (S14)
+    50%回调策略 (S08)
 
-    在50%、63%、100%回撤位结合成交量确认生成交易信号。
+    在价格回调到50%位置时结合成交量确认生成交易信号。
     """
 
     # ===== 策略元信息 =====
-    STRATEGY_ID = "s14_percentage_retracement"
-    STRATEGY_NAME = "百分比买卖策略"
+    STRATEGY_ID = "s08_fifty_percent_retracement"
+    STRATEGY_NAME = "50%回调策略"
     STRATEGY_VERSION = "1.0.0"
     STRATEGY_AUTHOR = "Zheng Lie Bin"
 
@@ -52,7 +51,7 @@ class PercentageRetracementStrategy(BaseStrategy):
         """策略参数定义"""
         return {
             "lookback": 20,
-            "retracement_levels": [0.50, 0.63, 1.00],
+            "retracement_level": 0.50,
             "tolerance_pct": 0.02,
             "volume_confirm": True,
             "volume_multiplier": 0.8,
@@ -82,55 +81,52 @@ class PercentageRetracementStrategy(BaseStrategy):
         recent_low = min([b.low for b in self._bars[-lookback:]])
 
         price = bar.close
-        range_price = recent_high - recent_low
 
-        if range_price == 0:
+        midpoint = recent_high - (recent_high - recent_low) * self.params["retracement_level"]
+        tolerance = self.params["tolerance_pct"] * midpoint
+
+        if abs(price - midpoint) > tolerance:
             return None
 
-        # 判断趋势方向
+        if len(self._bars) < 30:
+            return None
+
         fast_ma = sum([b.close for b in self._bars[-10:]]) / 10
         slow_ma = sum([b.close for b in self._bars[-30:]]) / 30
+
         trend_up = fast_ma > slow_ma
         trend_down = fast_ma < slow_ma
 
-        for level in self.params["retracement_levels"]:
-            target_price = recent_high - range_price * level
+        if self.params["volume_confirm"]:
+            if not self._volume_confirm(bar):
+                logger.debug(f"{self.STRATEGY_ID}: 成交量确认未通过")
+                return None
 
-            if abs(price - target_price) / max(price, 1) <= self.params["tolerance_pct"]:
+        if trend_up:
+            logger.info(
+                f"{self.STRATEGY_ID}: 上涨趋势中回调到50%位 "
+                f"{midpoint:.2f} (实际 {price:.2f}), {bar.symbol}"
+            )
+            return self._create_signal(bar, "buy", 0.70)
 
-                if self.params["volume_confirm"]:
-                    if not self._volume_confirm(bar):
-                        logger.debug(f"{self.STRATEGY_ID}: 成交量确认未通过")
-                        continue
-
-                confidence = 0.70 if level == 0.50 else (0.65 if level == 0.63 else 0.55)
-
-                if trend_up and price <= target_price:
-                    logger.info(
-                        f"{self.STRATEGY_ID}: {level*100:.0f}% 回撤位买入信号, "
-                        f"{bar.symbol} @ {price}"
-                    )
-                    return self._create_signal(bar, "buy", confidence, level)
-
-                if trend_down and price >= target_price:
-                    logger.info(
-                        f"{self.STRATEGY_ID}: {level*100:.0f}% 反弹位卖出信号, "
-                        f"{bar.symbol} @ {price}"
-                    )
-                    return self._create_signal(bar, "sell", confidence, level)
+        elif trend_down:
+            logger.info(
+                f"{self.STRATEGY_ID}: 下跌趋势中反弹到50%位 "
+                f"{midpoint:.2f} (实际 {price:.2f}), {bar.symbol}"
+            )
+            return self._create_signal(bar, "sell", 0.70)
 
         return None
 
     def _volume_confirm(self, bar: Bar) -> bool:
-        """成交量确认"""
+        """成交量确认（回调时成交量应萎缩）"""
         if len(self._bars) < 20:
             return True
 
-        avg_volume = sum([b.volume for b in self._bars[-20:]]) / 20
+        avg_volume = sum([b.volume for b in self._bars[-20:-1]]) / 20
         return bar.volume < avg_volume * self.params["volume_multiplier"]
 
-    def _create_signal(self, bar: Bar, direction: str,
-                       confidence: float, level: float) -> TradingSignal:
+    def _create_signal(self, bar: Bar, direction: str, confidence: float) -> TradingSignal:
         price = bar.close
         action = SignalAction.BUY if direction == "buy" else SignalAction.SELL
 
@@ -150,8 +146,8 @@ class PercentageRetracementStrategy(BaseStrategy):
             confidence=confidence,
             stop_loss=stop_loss,
             target_price=target,
-            signal_type=SignalType.FIFTY_PERCENT if level == 0.50 else SignalType.RETRACEMENT,
-            data={"retracement_level": level}
+            signal_type=SignalType.FIFTY_PERCENT,
+            data={"retracement_level": self.params["retracement_level"], "midpoint": price}
         )
 
     def info(self) -> dict:

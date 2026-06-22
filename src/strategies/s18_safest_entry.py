@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/strategy/plugins/s18_safest_entry.py
+# File: src/strategies/s18_safest_entry.py
 
 """
 最安全买卖点策略 (S18)

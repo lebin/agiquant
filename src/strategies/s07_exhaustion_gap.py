@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/strategy/plugins/s07_exhaustion_gap.py
+# File: src/strategies/s07_exhaustion_gap.py
 
 """
 衰竭缺口策略 (S07)

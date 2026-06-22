@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/strategy/plugins/s10_gann_time_cycle.py
+# File: src/strategies/s10_gann_time_cycle.py
 
 """
 江恩时间周期策略 (S10)

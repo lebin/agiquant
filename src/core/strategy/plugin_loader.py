@@ -7,9 +7,11 @@
 策略插件加载器 - 懒加载
 
 设计原则（核心）：
-1. 首次调用时才会扫描插件目录加载策略
+1. 首次调用时才会扫描策略目录加载策略
 2. 启动时不加载任何策略插件
 3. 支持重新加载插件
+
+策略目录：由 STRATEGY_PLUGIN_DIR 配置指定（默认 src/strategies）
 
 懒加载机制：
 - _loaded: 标记是否已加载
@@ -77,7 +79,7 @@ class PluginLoader:
 
             try:
                 spec = importlib.util.spec_from_file_location(
-                    f"src.core.strategy.plugins.{py_file.stem}",
+                    f"src.strategies.{py_file.stem}",
                     py_file
                 )
                 if spec is None or spec.loader is None:

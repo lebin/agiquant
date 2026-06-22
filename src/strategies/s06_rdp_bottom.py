@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/strategy/plugins/s06_rdp_bottom.py
+# File: src/strategies/s06_rdp_bottom.py
 
 """
 底部反转策略 (S06)
