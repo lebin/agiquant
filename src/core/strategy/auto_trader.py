@@ -3,6 +3,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/strategy/auto_trader.py
 
+"""
+策略自动开仓引擎
+
+功能：
+1. 策略生命周期管理（启动/停止/暂停/恢复）
+2. K线事件处理
+3. 信号检测和确认
+4. 仓位计算和下单
+
+设计原则：
+- 依赖数据源工厂和执行器工厂（懒加载）
+- 启动时不做任何认证
+"""
+
 from datetime import datetime
 from typing import Dict, Optional
 from src.core.strategy.signals import FuturesSignalDetector
@@ -19,6 +33,12 @@ class AutoTrader:
     """策略自动开仓引擎"""
 
     def __init__(self, config):
+        """
+        初始化自动交易引擎
+
+        Args:
+            config: 策略配置
+        """
         self.config = config
         self.strategy_id = config.get('STRATEGY_ID', 'default')
         self.status = 'stopped'
@@ -63,12 +83,15 @@ class AutoTrader:
         if self.status != 'running':
             return
 
+        # 懒加载数据源（首次调用时初始化）
         data_source = self.data_source_factory.get_data_source(symbol)
         df = data_source.get_history(symbol, frequency='1d', limit=100)
+
         if df.empty:
             return
 
         signal = self.signal_detector.analyze(symbol, df)
+
         if not self.signal_confirmer.confirm(signal, symbol):
             return
 
@@ -78,14 +101,16 @@ class AutoTrader:
         price = bar_data.get('close', df['close'].iloc[-1])
         stop_loss = price - self.config.STOP_LOSS_POINTS if signal['type'] == 'buy' else price + self.config.STOP_LOSS_POINTS
         qty = self.risk_manager.calculate_position_size(price, stop_loss)
+
         if qty <= 0:
             return
 
+        # 懒加载执行器（首次调用时初始化）
         executor = self.executor_factory.get_executor(symbol)
         direction = 'buy' if signal['type'] == 'buy' else 'sell'
 
         order = executor.order_stock(
-            account=self.config.XT_ACCOUNT_ID,
+            account=self.config.get('XT_ACCOUNT_ID', ''),
             stock_code=symbol,
             order_type='limit',
             order_volume=qty,

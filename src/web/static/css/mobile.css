@@ -1,16 +1,52 @@
 /* File: src/web/static/css/mobile.css */
+
+/* 移动端适配 */
 @media (max-width: 768px) {
-    .navbar-brand { font-size: 1.2rem; }
-    .card-body { padding: 1rem; }
-    .card-header { font-size: 1rem; }
-    .table { font-size: 0.85rem; }
-    .btn { font-size: 0.85rem; padding: 5px 10px; }
-    #equity-chart { min-height: 250px; }
-    .row > .col-md-3 { margin-bottom: 1rem; }
+    .navbar-brand {
+        font-size: 1.2rem;
+    }
+
+    .card-body {
+        padding: 1rem;
+    }
+
+    .card-header {
+        font-size: 1rem;
+    }
+
+    .table {
+        font-size: 0.85rem;
+    }
+
+    .btn {
+        font-size: 0.85rem;
+        padding: 5px 10px;
+    }
+
+    #equity-chart {
+        min-height: 250px;
+    }
+
+    .row > .col-md-3 {
+        margin-bottom: 1rem;
+    }
 }
+
 @media (max-width: 480px) {
-    .navbar-brand { font-size: 1rem; }
-    .card-header { font-size: 0.9rem; }
-    .table { font-size: 0.75rem; }
-    .btn { font-size: 0.75rem; padding: 4px 8px; }
+    .navbar-brand {
+        font-size: 1rem;
+    }
+
+    .card-header {
+        font-size: 0.9rem;
+    }
+
+    .table {
+        font-size: 0.75rem;
+    }
+
+    .btn {
+        font-size: 0.75rem;
+        padding: 4px 8px;
+    }
 }

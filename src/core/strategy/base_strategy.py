@@ -5,7 +5,11 @@
 
 """
 策略基类 - 所有策略插件必须继承此类
-无第三方依赖，可安全导入
+
+设计原则：
+- 无第三方依赖，可安全导入
+- 所有策略必须实现 on_bar() 方法
+- 策略元信息（STRATEGY_ID, STRATEGY_NAME 等）由子类覆盖
 """
 
 from abc import ABC, abstractmethod
@@ -17,7 +21,7 @@ from src.core.backtest.bar_generator import Bar
 class BaseStrategy(ABC):
     """策略基类 - 所有策略必须继承此类"""
 
-    # 策略元信息（子类必须覆盖）
+    # ===== 策略元信息（子类必须覆盖） =====
     STRATEGY_ID: str = "base_strategy"
     STRATEGY_NAME: str = "基础策略"
     STRATEGY_VERSION: str = "1.0.0"
@@ -26,7 +30,9 @@ class BaseStrategy(ABC):
     def __init__(self, config: Dict[str, Any] = None):
         """
         初始化策略
-        config: 策略配置参数
+
+        Args:
+            config: 策略配置参数
         """
         self.config = config or {}
         self.params = self.get_default_params()
@@ -44,7 +50,12 @@ class BaseStrategy(ABC):
     def on_bar(self, bar: Bar) -> Optional[TradingSignal]:
         """
         K线事件处理 - 子类必须实现
-        返回 TradingSignal 或 None
+
+        Args:
+            bar: 当前K线数据
+
+        Returns:
+            TradingSignal 或 None
         """
         pass
 

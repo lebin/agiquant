@@ -5,6 +5,9 @@
 
 """
 API 版本 v1 路由聚合
+
+所有 API 路由统一注册到此文件，
+由 main.py 挂载到 /api/v1 前缀下。
 """
 
 from fastapi import APIRouter

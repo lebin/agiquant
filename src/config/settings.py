@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     XT_ACCOUNT_ID: str = ""        # miniQMT 资金账号
     XT_PASSWORD: str = ""          # miniQMT 密码
 
+    # ==================== AI 配置 ====================
+    USE_AI_CONFIRM: bool = Field(default=False, env="USE_AI_CONFIRM")
+    AI_MODEL_TYPE: str = Field(default="sklearn", env="AI_MODEL_TYPE")
+    AI_CLASSIFIER_TYPE: str = Field(default="random_forest", env="AI_CLASSIFIER_TYPE")
+    AI_MODEL_PATH: str = Field(default="", env="AI_MODEL_PATH")
+
     # ==================== 主加密密钥 ====================
     # 用于 AES-256-GCM 加密敏感数据（如第三方配置、账户密码）
     AITRADING_MASTER_KEY: str = Field(..., env="AITRADING_MASTER_KEY")

@@ -4,40 +4,20 @@
 # File: src/core/strategy/plugins/__init__.py
 
 """
-策略插件模块 - 包含所有基于江恩理论实现的量化策略
+策略插件包
+
+此目录下的所有策略插件由 PluginLoader 在系统启动时自动加载。
+新增策略插件时，只需在此目录下创建新的 Python 文件即可。
+
+可用策略：
+- gann_time_cycle: 江恩时间周期策略
+- gann_angles: 江恩角度线策略
+- trend_follow: 趋势跟随策略
+
+使用方式：
+1. 将策略文件放入此目录
+2. 重启服务，系统自动加载
+3. 在 Web 控制台或 strategies.yaml 中配置策略实例
 """
 
-from .trend_follow import TrendFollowStrategy
-from .trend_reversal import TrendReversalStrategy
-from .double_bottom import DoubleBottomStrategy
-from .breakout import BreakoutStrategy
-from .rdp_top import RDPTopStrategy
-from .rdp_bottom import RDPBottomStrategy
-from .exhaustion_gap import ExhaustionGapStrategy
-from .fifty_percent import FiftyPercentRetracementStrategy
-from .volume_confirmation import VolumeConfirmationStrategy
-
-STRATEGY_REGISTRY = {
-    'S01': TrendFollowStrategy,
-    'S02': TrendReversalStrategy,
-    'S03': DoubleBottomStrategy,
-    'S04': BreakoutStrategy,
-    'S05': RDPTopStrategy,
-    'S06': RDPBottomStrategy,
-    'S07': ExhaustionGapStrategy,
-    'S08': FiftyPercentRetracementStrategy,
-    'S09': VolumeConfirmationStrategy,
-}
-
-__all__ = [
-    'TrendFollowStrategy',
-    'TrendReversalStrategy',
-    'DoubleBottomStrategy',
-    'BreakoutStrategy',
-    'RDPTopStrategy',
-    'RDPBottomStrategy',
-    'ExhaustionGapStrategy',
-    'FiftyPercentRetracementStrategy',
-    'VolumeConfirmationStrategy',
-    'STRATEGY_REGISTRY',
-]
+# 使 plugins 成为 Python 包

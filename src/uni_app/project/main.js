@@ -15,13 +15,13 @@ Vue.config.productionTip = false
 App.mpType = 'app'
 
 const app = new Vue({
-  store,
-  ...App
+    store,
+    ...App
 })
 
 app.$mount()
 
 // 全局错误处理
 Vue.config.errorHandler = function(err, vm, info) {
-  console.error('Vue Error:', err, info)
+    console.error('Vue Error:', err, info)
 }

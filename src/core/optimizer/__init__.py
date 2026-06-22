@@ -5,6 +5,18 @@
 
 """
 参数优化模块 - 按需导出
+
+功能：
+1. 策略参数自动优化（基于 Optuna）
+2. 多目标优化支持
+
+依赖：
+    optuna>=3.6.0
+
+设计原则：
+- 使用 Optuna 进行贝叶斯优化
+- 支持自定义目标函数
+- 优化历史记录
 """
 
 from .strategy_optimizer import StrategyOptimizer

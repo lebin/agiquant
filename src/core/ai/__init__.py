@@ -4,13 +4,54 @@
 # File: src/core/ai/__init__.py
 
 """
-AI 模块 - 按需导出
+AI 模块
+
+设计原则：
+1. 默认使用 scikit-learn 作为轻量级 ML 引擎（已在回测与优化中包含）
+2. PyTorch 为可选依赖，需要深度学习时按需安装
+3. 模块导入时自动检测可用框架
+
+依赖说明：
+- scikit-learn: 已在 requirements.txt 的回测与优化部分包含
+- PyTorch: 可选，需要时手动安装 (pip install torch>=2.6.0)
+
+使用示例：
+    # 使用 scikit-learn（默认）
+    from src.core.ai import SklearnPredictor
+    model = SklearnPredictor(classifier_type='random_forest')
+    model.train(df)
+
+    # 使用 PyTorch LSTM（需要安装 torch）
+    from src.core.ai import LSTMPredictor
+    model = LSTMPredictor(lookback=20)
+    model.train(df)
 """
 
 from .base_ai_model import BaseAIModel
-from .lstm_model import LSTMPredictor
 
+# ==================== 尝试导入 scikit-learn 模型 ====================
+try:
+    from .sklearn_model import SklearnPredictor
+    _SKLEARN_AVAILABLE = True
+except ImportError:
+    SklearnPredictor = None
+    _SKLEARN_AVAILABLE = False
+
+# ==================== 尝试导入 PyTorch LSTM 模型（可选） ====================
+try:
+    from .lstm_model import LSTMPredictor
+    _LSTM_AVAILABLE = True
+except ImportError:
+    LSTMPredictor = None
+    _LSTM_AVAILABLE = False
+
+# ==================== 导出列表 ====================
 __all__ = [
     'BaseAIModel',
-    'LSTMPredictor',
 ]
+
+if _SKLEARN_AVAILABLE:
+    __all__.append('SklearnPredictor')
+
+if _LSTM_AVAILABLE:
+    __all__.append('LSTMPredictor')

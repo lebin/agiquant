@@ -3,6 +3,23 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/backtest/vectorbt_runner.py
 
+"""
+VectorBT 回测执行器
+
+功能：
+1. 基于 VectorBT 的向量化回测
+2. 支持大规模参数扫描
+3. 自动计算回测指标
+
+依赖：
+    vectorbt>=0.25.0
+    scikit-learn>=1.5.0
+
+设计原则：
+- 使用向量化操作，回测速度快
+- 支持自定义策略函数
+"""
+
 import pandas as pd
 import numpy as np
 from typing import Dict, Optional, Callable
@@ -15,11 +32,23 @@ class VectorBTRunner:
     """VectorBT 回测执行器"""
 
     def __init__(self):
+        """初始化 VectorBT 回测执行器"""
         self.fee_calculator = FeeCalculator()
 
     def run_backtest(self, df: pd.DataFrame, symbol: str,
                      strategy_func: Callable, params: Optional[Dict] = None) -> Dict:
-        """执行回测"""
+        """
+        执行回测
+
+        Args:
+            df: K线数据
+            symbol: 品种代码
+            strategy_func: 策略函数，接收 df 和 params，返回信号字典
+            params: 策略参数
+
+        Returns:
+            回测结果字典
+        """
         if df.empty:
             logger.warning(f"回测数据为空: {symbol}")
             return {}
@@ -61,6 +90,7 @@ class VectorBTRunner:
                 'equity_curve': pf.cash().to_dict(),
                 'returns': pf.returns().to_dict()
             }
+
         except Exception as e:
             logger.error(f"VectorBT 回测失败: {e}")
             return {'symbol': symbol, 'error': str(e)}

@@ -7,10 +7,10 @@ import portfolio from './modules/portfolio'
 Vue.use(Vuex)
 
 const store = new Vuex.Store({
-  modules: {
-    user,
-    portfolio
-  }
+    modules: {
+        user,
+        portfolio
+    }
 })
 
 export default store

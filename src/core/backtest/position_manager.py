@@ -3,6 +3,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/backtest/position_manager.py
 
+"""
+模拟持仓管理器（回测用）
+
+功能：
+1. 持仓更新（开仓/平仓）
+2. 持仓价格更新
+3. 总权益计算
+
+设计原则：
+- 支持多头和空头
+- 手续费自动计算
+- 保证金计算（简化）
+"""
+
 from typing import Dict, Optional, Tuple
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -20,9 +34,15 @@ class SimPosition:
 
 
 class PositionManager:
-    """持仓管理器（回测模拟）"""
+    """模拟持仓管理器（回测用）"""
 
     def __init__(self, initial_capital: float = 100000.0):
+        """
+        初始化持仓管理器
+
+        Args:
+            initial_capital: 初始资金
+        """
         self.initial_capital = initial_capital
         self.cash = initial_capital
         self.positions: Dict[str, SimPosition] = {}
@@ -30,7 +50,15 @@ class PositionManager:
     def update(self, symbol: str, side: str, quantity: float, price: float) -> Tuple[float, float]:
         """
         更新持仓
-        返回: (pnl, commission)
+
+        Args:
+            symbol: 品种代码
+            side: 方向（'buy' 或 'sell'）
+            quantity: 数量
+            price: 价格
+
+        Returns:
+            (pnl, commission) 盈亏和手续费
         """
         commission = quantity * price * 0.0001  # 简化手续费
 
@@ -53,13 +81,16 @@ class PositionManager:
         else:  # sell
             if symbol not in self.positions or self.positions[symbol].quantity < quantity:
                 return 0, commission
+
             pos = self.positions[symbol]
             pnl = (price - pos.avg_price) * quantity
             pos.quantity -= quantity
             pos.realized_pnl += pnl
             self.cash += price * quantity - commission
+
             if pos.quantity <= 0:
                 del self.positions[symbol]
+
             return pnl, commission
 
     def update_price(self, symbol: str, current_price: float) -> None:
@@ -78,4 +109,5 @@ class PositionManager:
         return self.cash + market_value
 
     def get_positions(self) -> Dict[str, SimPosition]:
+        """获取所有持仓"""
         return self.positions

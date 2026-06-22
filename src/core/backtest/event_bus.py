@@ -3,6 +3,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/backtest/event_bus.py
 
+"""
+事件总线 - 用于事件驱动回测
+
+功能：
+1. 事件定义和分类
+2. 事件订阅/取消订阅
+3. 事件发布（立即处理/延迟处理）
+
+设计原则：
+- 支持多种事件类型（K线、订单、成交、持仓、信号、时间）
+- 发布-订阅模式
+- 支持事件队列
+"""
+
 from enum import Enum
 from dataclasses import dataclass, field
 from typing import Dict, List, Callable, Any, Optional
@@ -11,12 +25,12 @@ from datetime import datetime
 
 class EventType(str, Enum):
     """事件类型"""
-    BAR = "bar"
-    ORDER = "order"
-    FILL = "fill"
-    POSITION = "position"
-    SIGNAL = "signal"
-    TIME = "time"
+    BAR = "bar"              # K线事件
+    ORDER = "order"          # 订单事件
+    FILL = "fill"            # 成交事件
+    POSITION = "position"    # 持仓事件
+    SIGNAL = "signal"        # 信号事件
+    TIME = "time"            # 时间事件
 
 
 @dataclass

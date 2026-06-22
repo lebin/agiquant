@@ -3,6 +3,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/backtest/bar_generator.py
 
+"""
+K线生成器
+
+功能：
+1. 从 DataFrame 生成 Bar 对象列表
+2. 数据重采样（分钟/日线转换）
+
+设计原则：
+- 支持多种周期（1m, 5m, 15m, 30m, 60m, 1d）
+- 使用 dataclass 定义 Bar 对象
+"""
+
 import pandas as pd
 from typing import List, Dict, Optional
 from dataclasses import dataclass
@@ -22,7 +34,7 @@ class Bar:
 
 
 class BarGenerator:
-    """K线生成器（分钟/日线）"""
+    """K线生成器"""
 
     FREQUENCY_MAP = {
         '1m': 1,
@@ -34,12 +46,27 @@ class BarGenerator:
     }
 
     def __init__(self, frequency: str = '1d'):
+        """
+        初始化 K线生成器
+
+        Args:
+            frequency: K线周期
+        """
         if frequency not in self.FREQUENCY_MAP:
             raise ValueError(f"不支持的周期: {frequency}")
         self.frequency = frequency
 
     def generate(self, df: pd.DataFrame, symbol: str) -> List[Bar]:
-        """生成K线列表"""
+        """
+        生成K线列表
+
+        Args:
+            df: K线数据 DataFrame
+            symbol: 品种代码
+
+        Returns:
+            Bar 对象列表
+        """
         bars = []
         for idx, row in df.iterrows():
             bar = Bar(
@@ -56,7 +83,16 @@ class BarGenerator:
         return bars
 
     def resample(self, df: pd.DataFrame, target_frequency: str) -> pd.DataFrame:
-        """将数据重采样到目标周期"""
+        """
+        将数据重采样到目标周期
+
+        Args:
+            df: 原始数据
+            target_frequency: 目标周期
+
+        Returns:
+            重采样后的 DataFrame
+        """
         if target_frequency not in self.FREQUENCY_MAP:
             raise ValueError(f"不支持的周期: {target_frequency}")
 
@@ -68,4 +104,5 @@ class BarGenerator:
             'volume': 'sum',
             'open_interest': 'last'
         }).dropna()
+
         return resampled

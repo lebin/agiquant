@@ -5,7 +5,15 @@
 
 """
 策略插件管理器 - 懒加载
-提供策略插件的获取、创建和列表功能
+
+功能：
+1. 获取策略插件类
+2. 创建策略实例（单例/新实例）
+3. 列出所有已加载的插件
+
+设计原则：
+- 策略实例缓存（单例模式）
+- 支持创建新的独立实例
 """
 
 from typing import Dict, Optional, Type
@@ -40,7 +48,15 @@ class PluginManager:
     def get_strategy(self, strategy_id: str, config: Dict = None) -> Optional[BaseStrategy]:
         """
         获取策略实例（单例）
-        如果策略尚未实例化，则创建并缓存
+
+        如果策略尚未实例化，则创建并缓存。
+
+        Args:
+            strategy_id: 策略ID
+            config: 策略配置
+
+        Returns:
+            策略实例
         """
         self._ensure_loaded()
 
@@ -59,7 +75,15 @@ class PluginManager:
     def create_strategy(self, strategy_id: str, config: Dict = None) -> Optional[BaseStrategy]:
         """
         创建新的策略实例（非单例）
-        每次调用都会创建新实例
+
+        每次调用都会创建新实例。
+
+        Args:
+            strategy_id: 策略ID
+            config: 策略配置
+
+        Returns:
+            新的策略实例
         """
         self._ensure_loaded()
 

@@ -3,6 +3,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/backtest/event_driven_engine.py
 
+"""
+事件驱动回测引擎
+
+功能：
+1. 逐K线事件驱动回测
+2. 策略与回测引擎解耦
+3. 完整的订单和持仓管理
+
+设计原则：
+- 事件驱动架构
+- 支持自定义策略
+- 完整的回测结果输出
+"""
+
 from typing import Dict, Any, List, Callable, Optional
 import pandas as pd
 from src.core.backtest.event_bus import EventBus, Event, EventType
@@ -16,6 +30,13 @@ class EventDrivenEngine:
     """事件驱动回测引擎"""
 
     def __init__(self, initial_capital: float = 100000.0, slippage: float = 0.001):
+        """
+        初始化事件驱动回测引擎
+
+        Args:
+            initial_capital: 初始资金
+            slippage: 滑点比例
+        """
         self.event_bus = EventBus()
         self.bar_generator = BarGenerator()
         self.order_executor = OrderExecutor(slippage)
@@ -67,11 +88,9 @@ class EventDrivenEngine:
             order = self.order_executor.place_order(
                 bar.symbol, side, quantity, signal.price, bar.close
             )
-            # 更新持仓
             pnl, commission = self.position_manager.update(
                 bar.symbol, 'buy', quantity, order.filled_price
             )
-            # 发布成交事件
             self.event_bus.publish(Event(
                 type=EventType.FILL,
                 data={'order': order, 'pnl': pnl, 'commission': commission}
@@ -103,7 +122,17 @@ class EventDrivenEngine:
         ))
 
     def run(self, df: pd.DataFrame, symbol: str, frequency: str = '1d') -> Dict:
-        """执行回测"""
+        """
+        执行回测
+
+        Args:
+            df: K线数据
+            symbol: 品种代码
+            frequency: K线周期
+
+        Returns:
+            回测结果字典
+        """
         self._symbol = symbol
         self._bars = self.bar_generator.generate(df, symbol)
 

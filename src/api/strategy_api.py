@@ -3,21 +3,44 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/api/strategy_api.py
 
+"""
+策略管理 API
+
+功能：
+1. 获取所有策略列表
+2. 获取策略状态
+3. 启动/停止/暂停/恢复策略
+4. 切换策略模式
+5. 获取/更新策略参数
+6. 获取策略插件列表
+
+设计原则：
+- 不依赖任何第三方数据源 SDK
+- 使用 StrategyManager 和 PluginManager 进行业务逻辑处理
+"""
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Dict, Optional
 from src.core.strategy.strategy_manager import StrategyManager
 from src.core.strategy.strategy_params import StrategyParamManager
-from src.core.strategy.plugin_manager import PluginManager
+from src.core.strategy.plugin_manager import plugin_manager
+from src.core.utils.logger import logger
 
 router = APIRouter()
 strategy_manager = StrategyManager()
 param_manager = StrategyParamManager()
-plugin_manager = PluginManager()
 
 
 class ModeSwitchRequest(BaseModel):
+    """模式切换请求"""
     mode: str
+
+
+class ParamUpdateRequest(BaseModel):
+    """参数更新请求"""
+    mode: str
+    params: Dict
 
 
 @router.get("/list")
@@ -90,10 +113,10 @@ async def get_strategy_params(strategy_id: str, mode: str = 'sim'):
 
 
 @router.post("/{strategy_id}/params")
-async def update_strategy_params(strategy_id: str, mode: str, params: Dict):
+async def update_strategy_params(strategy_id: str, request: ParamUpdateRequest):
     """更新策略参数"""
-    if param_manager.update_params(strategy_id, mode, params):
-        return {'status': 'success', 'strategy_id': strategy_id, 'mode': mode}
+    if param_manager.update_params(strategy_id, request.mode, request.params):
+        return {'status': 'success', 'strategy_id': strategy_id, 'mode': request.mode}
     raise HTTPException(404, f"策略不存在: {strategy_id}")
 
 

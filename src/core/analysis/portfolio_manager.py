@@ -3,6 +3,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/analysis/portfolio_manager.py
 
+"""
+投资组合管理器
+
+功能：
+1. 持仓管理（更新/查询）
+2. 盈亏计算（浮动/已实现）
+3. 权益曲线生成
+4. 每日快照
+
+设计原则：
+- 不依赖任何第三方数据源 SDK
+- 使用数据库存储历史数据
+"""
+
 import pandas as pd
 from datetime import datetime
 from typing import Dict, List, Optional
@@ -11,9 +25,15 @@ from src.core.utils.logger import logger
 
 
 class PortfolioManager:
-    """持仓与盈亏管理"""
+    """投资组合管理器"""
 
     def __init__(self, initial_capital: float = 100000.0):
+        """
+        初始化投资组合管理器
+
+        Args:
+            initial_capital: 初始资金
+        """
         self.initial_capital = initial_capital
         self.current_cash = initial_capital
         self.positions: Dict[str, Dict] = {}
@@ -33,13 +53,22 @@ class PortfolioManager:
                 }
 
     def update_position(self, symbol: str, qty: float, price: float, side: str = None):
-        """更新持仓"""
+        """
+        更新持仓
+
+        Args:
+            symbol: 品种代码
+            qty: 数量
+            price: 价格
+            side: 方向（'buy' 或 'sell'）
+        """
         if qty == 0:
             if symbol in self.positions:
                 pos = self.positions[symbol]
                 pnl = (price - pos['avg_price']) * abs(pos['qty'])
                 self.current_cash += price * abs(pos['qty'])
                 del self.positions[symbol]
+
                 self.db.save_trade({
                     'timestamp': datetime.now().isoformat(),
                     'symbol': symbol,
@@ -61,7 +90,9 @@ class PortfolioManager:
                     'current_price': price,
                     'unrealized_pnl': 0
                 }
+
             self.current_cash -= price * qty
+
             self.db.save_trade({
                 'timestamp': datetime.now().isoformat(),
                 'symbol': symbol,

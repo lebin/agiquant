@@ -3,15 +3,30 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/api/config_api.py
 
+"""
+配置管理 API
+
+功能：
+1. 获取所有数据源/交易接口信息
+2. 获取/设置品种的数据源
+3. 获取/设置品种的交易接口
+
+设计原则：
+- 不依赖任何第三方数据源 SDK
+- 使用 ConfigCenter 进行配置管理
+"""
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from src.config.config_center import ConfigCenter
+from src.core.utils.logger import logger
 
 router = APIRouter()
 config = ConfigCenter()
 
 
 class SourceUpdateRequest(BaseModel):
+    """数据源/交易接口更新请求"""
     source_name: str
 
 

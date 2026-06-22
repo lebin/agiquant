@@ -3,6 +3,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/strategy/trade_engine.py
 
+"""
+交易引擎 - 负责订单执行、持仓管理、交易记录
+
+功能：
+1. 下单
+2. 撤单
+3. 持仓管理（更新/查询）
+4. 价格更新
+
+设计原则：
+- 与具体交易执行器解耦
+- 使用模型对象（Order, Position）
+- 记录所有交易到数据库
+"""
+
 import uuid
 from datetime import datetime
 from typing import Dict, Optional, List
@@ -13,13 +28,19 @@ from src.core.utils.logger import logger
 
 
 class TradeEngine:
-    """交易引擎 - 负责订单执行、持仓管理、交易记录"""
+    """交易引擎"""
 
     def __init__(self, config):
+        """
+        初始化交易引擎
+
+        Args:
+            config: 配置对象
+        """
         self.config = config
         self.db = db_manager
-        self.orders = {}
-        self.positions = {}
+        self.orders: Dict[str, Order] = {}
+        self.positions: Dict[str, Position] = {}
         self._load_positions()
 
     def _load_positions(self):
@@ -30,8 +51,10 @@ class TradeEngine:
                 self.positions[pos_data['symbol']] = Position(**pos_data)
 
     def place_order(self, symbol: str, side: OrderSide, quantity: float,
-                   price: Optional[float] = None, order_type: OrderType = OrderType.LIMIT,
-                   strategy_id: Optional[str] = None, signal_type: Optional[str] = None) -> Order:
+                   price: Optional[float] = None,
+                   order_type: OrderType = OrderType.LIMIT,
+                   strategy_id: Optional[str] = None,
+                   signal_type: Optional[str] = None) -> Order:
         """下单"""
         order = Order(
             id=str(uuid.uuid4()),
@@ -47,7 +70,7 @@ class TradeEngine:
         )
 
         self.orders[order.id] = order
-        self.db.save_order(order.dict())
+        self.db.save_order(order.model_dump())
         logger.info(f"下单: {symbol} {side.value} {quantity} @ {price or '市价'}")
 
         if order_type == OrderType.MARKET:

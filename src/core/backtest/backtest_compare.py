@@ -3,6 +3,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/backtest/backtest_compare.py
 
+"""
+回测对比器
+
+功能：
+1. 对比多组参数的回测结果
+2. 生成对比报告
+3. 可视化权益曲线
+
+设计原则：
+- 支持多组参数同时回测
+- 自动汇总对比指标
+"""
+
 import pandas as pd
 from typing import Dict, List, Callable
 from src.core.backtest.vectorbt_runner import VectorBTRunner
@@ -13,13 +26,22 @@ class BacktestCompare:
     """回测对比器"""
 
     def __init__(self):
+        """初始化回测对比器"""
         self.runner = VectorBTRunner()
 
     def compare(self, df: pd.DataFrame, symbol: str,
                 param_groups: List[Dict], strategy_func: Callable) -> Dict:
         """
         对比多组参数的回测结果
-        param_groups: [{'id': 'group1', 'params': {...}}, {...}]
+
+        Args:
+            df: K线数据
+            symbol: 品种代码
+            param_groups: 参数组列表 [{'id': 'group1', 'params': {...}}, ...]
+            strategy_func: 策略函数
+
+        Returns:
+            对比结果字典
         """
         results = []
         equity_curves = {}

@@ -35,7 +35,12 @@ async function loadConfig() {
         const data = await r.json();
         const tr = document.createElement('tr');
         tr.innerHTML = `<td>${symbol}</td><td><span class="badge bg-info">${data.source}</span></td>
-            <td><select onchange="updateDataSource('${symbol}', this.value)"><option value="builtin">内置</option><option value="tqsdk">TqSdk</option><option value="tushare">Tushare</option></select></td>`;
+            <td><select onchange="updateDataSource('${symbol}', this.value)">
+                <option value="builtin">内置</option>
+                <option value="tqsdk">TqSdk</option>
+                <option value="myquant">MyQuant</option>
+                <option value="tushare">Tushare</option>
+            </select></td>`;
         dsBody.appendChild(tr);
     }
     // 交易接口
@@ -46,7 +51,12 @@ async function loadConfig() {
         const data = await r.json();
         const tr = document.createElement('tr');
         tr.innerHTML = `<td>${symbol}</td><td><span class="badge bg-success">${data.source}</span></td>
-            <td><select onchange="updateTradingSource('${symbol}', this.value)"><option value="builtin">内置</option><option value="tqsdk">TqSdk</option><option value="ctp">CTP</option></select></td>`;
+            <td><select onchange="updateTradingSource('${symbol}', this.value)">
+                <option value="builtin">内置</option>
+                <option value="tqsdk">TqSdk</option>
+                <option value="ctp">CTP</option>
+                <option value="myquant">MyQuant</option>
+            </select></td>`;
         trBody.appendChild(tr);
     }
 }

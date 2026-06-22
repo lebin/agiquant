@@ -32,7 +32,7 @@ async function convertSymbol() {
     const target = document.getElementById('convert-target').value;
     const r = await fetch(`/api/v1/symbol/convert?internal_symbol=${internal}&target=${target}`);
     const data = await r.json();
-    document.getElementById('convert-result').textContent = data.converted;
+    document.getElementById('convert-result').textContent = data.converted || data.error;
 }
 async function loadSymbols() {
     const r = await fetch('/api/v1/symbol/list');

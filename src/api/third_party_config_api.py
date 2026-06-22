@@ -5,7 +5,20 @@
 
 """
 第三方服务配置 API
-仅支持修改和验证，不支持创建和删除
+
+功能：
+1. 获取配置模板
+2. 列出所有配置
+3. 获取指定配置
+4. 更新配置
+5. 验证配置有效性
+
+★ 关键：myquant（掘金量化）使用 token 认证
+
+设计原则：
+- 不依赖任何第三方数据源 SDK
+- 配置数据加密存储
+- 验证功能仅模拟，不实际连接第三方
 """
 
 import json
@@ -19,8 +32,13 @@ from src.core.utils.logger import logger
 router = APIRouter()
 encryption_manager = EncryptionManager()
 
-# 预置配置模板
+# ★ 预置配置模板（包含 myquant token 认证）
 DEFAULT_CONFIG_TEMPLATES = {
+    # ★ myquant = 掘金量化 (gm)，使用 token 认证
+    "myquant": {
+        "auth_type": "token",
+        "token": "YOUR_GM_TOKEN"
+    },
     "tqsdk": {
         "auth_type": "username+password",
         "username": "YOUR_TQ_USERNAME",
@@ -31,12 +49,6 @@ DEFAULT_CONFIG_TEMPLATES = {
         "auth_type": "account+password",
         "account_id": "YOUR_XT_ACCOUNT_ID",
         "password": "YOUR_XT_PASSWORD"
-    },
-    "myquant": {
-        "auth_type": "username+password",
-        "username": "YOUR_MYQUANT_USERNAME",
-        "password": "YOUR_MYQUANT_PASSWORD",
-        "account_id": "YOUR_MYQUANT_ACCOUNT_ID"
     },
     "joinquant": {
         "auth_type": "username+password",
@@ -93,31 +105,12 @@ DEFAULT_CONFIG_TEMPLATES = {
         "user_id": "YOUR_OES_USER_ID",
         "password": "YOUR_OES_PASSWORD",
         "account_id": "YOUR_OES_ACCOUNT_ID"
-    },
-    "wechat": {
-        "auth_type": "appid+secret",
-        "appid": "YOUR_WECHAT_APPID",
-        "secret": "YOUR_WECHAT_SECRET"
-    },
-    "alipay": {
-        "auth_type": "appid+private_key",
-        "appid": "YOUR_ALIPAY_APPID",
-        "private_key": "YOUR_ALIPAY_PRIVATE_KEY"
-    },
-    "toutiao": {
-        "auth_type": "appid+secret",
-        "appid": "YOUR_TOUTIAO_APPID",
-        "secret": "YOUR_TOUTIAO_SECRET"
-    },
-    "lark": {
-        "auth_type": "appid+secret",
-        "appid": "YOUR_LARK_APPID",
-        "secret": "YOUR_LARK_SECRET"
     }
 }
 
 
 class ConfigRequest(BaseModel):
+    """配置更新请求"""
     source_type: str
     config_name: str
     config_data: Dict
@@ -198,19 +191,23 @@ async def verify_config(source_type: str, config_data: Dict):
     """验证指定服务类型的配置有效性"""
     # 根据服务类型动态创建适配器并检查健康状态
     try:
-        # 模拟验证逻辑，实际应创建对应的数据源适配器进行连接测试
-        if source_type == 'tqsdk':
-            # 验证 TqSdk 配置
+        if source_type == 'myquant':
+            # ★ myquant（掘金量化）token 认证验证
+            token = config_data.get('token')
+            if not token:
+                return {'status': 'failed', 'message': 'Token 不能为空'}
+            logger.info("myquant (掘金量化) 配置验证通过（模拟）")
+            return {'status': 'success', 'message': 'myquant 配置验证通过（模拟）'}
+
+        elif source_type == 'tqsdk':
             username = config_data.get('username')
             password = config_data.get('password')
             if not username or not password:
                 return {'status': 'failed', 'message': '用户名和密码不能为空'}
-            # 实际验证逻辑需调用 TqSdk API
             logger.info(f"TqSdk 配置验证成功: {username}")
             return {'status': 'success', 'message': 'TqSdk 配置验证通过（模拟）'}
 
         elif source_type == 'ctp':
-            # 验证 CTP 配置
             required = ['user_id', 'password', 'broker_id', 'td_address', 'md_address']
             for field in required:
                 if not config_data.get(field):
@@ -227,7 +224,6 @@ async def verify_config(source_type: str, config_data: Dict):
 
         elif source_type == 'xtquant':
             account_id = config_data.get('account_id')
-            password = config_data.get('password')
             if not account_id:
                 return {'status': 'failed', 'message': '资金账号不能为空'}
             logger.info(f"miniQMT 配置验证成功: {account_id}")

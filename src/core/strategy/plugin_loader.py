@@ -5,7 +5,16 @@
 
 """
 策略插件加载器 - 懒加载
-首次调用时扫描插件目录，动态加载策略类
+
+设计原则（核心）：
+1. 首次调用时才会扫描插件目录加载策略
+2. 启动时不加载任何策略插件
+3. 支持重新加载插件
+
+懒加载机制：
+- _loaded: 标记是否已加载
+- load_plugins(): 首次调用时扫描目录
+- 使用 importlib 动态加载 .py 文件
 """
 
 import importlib.util
@@ -36,7 +45,14 @@ class PluginLoader:
     def load_plugins(self, plugin_dir: str = None) -> Dict[str, Type[BaseStrategy]]:
         """
         加载策略插件（懒加载）
-        首次调用时才会扫描目录加载策略
+
+        首次调用时才会扫描目录加载策略。
+
+        Args:
+            plugin_dir: 插件目录路径
+
+        Returns:
+            策略类字典 {STRATEGY_ID: StrategyClass}
         """
         if PluginLoader._loaded:
             return self._plugins

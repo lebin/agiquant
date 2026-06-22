@@ -3,6 +3,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/strategy/strategy_manager.py
 
+"""
+多策略管理器
+
+功能：
+1. 加载策略配置
+2. 管理多个策略实例
+3. 启动/停止所有策略
+4. 获取策略状态
+
+设计原则：
+- 从 YAML 配置文件加载策略配置
+- 支持策略的动态启用/禁用
+"""
+
 from typing import Dict, List, Optional
 import yaml
 from pathlib import Path
@@ -14,8 +28,14 @@ class StrategyManager:
     """多策略管理器"""
 
     def __init__(self, config_file: str = "src/config/strategies.yaml"):
+        """
+        初始化策略管理器
+
+        Args:
+            config_file: 策略配置文件路径
+        """
         self.config_file = Path(config_file)
-        self.strategies = {}
+        self.strategies: Dict[str, AutoTrader] = {}
         self._load_strategies()
 
     def _load_strategies(self):
@@ -32,6 +52,7 @@ class StrategyManager:
                 if strategy_config.get('enabled', False):
                     self.strategies[strategy_id] = AutoTrader(strategy_config)
                     logger.info(f"策略加载: {strategy_id}")
+
         except Exception as e:
             logger.error(f"加载策略配置失败: {e}")
 
