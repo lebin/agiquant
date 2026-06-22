@@ -4,8 +4,8 @@
 # File: src/core/data/ctp_adapter.py
 
 """
-CTP 数据源适配器 - 仅依赖 vnpy_ctp
-使用 vnpy_ctp.api 底层接口实现行情获取
+CTP 数据源适配器 - 使用 vnpy_ctp
+vnpy_ctp 是 vnpy 官方的 CTP 接口封装
 """
 
 import time
@@ -103,7 +103,7 @@ if _CTP_AVAILABLE and vnctpmd:
 
 
 class CTPDataSource(BaseDataSource):
-    """CTP 数据源适配器 - 使用 vnpy_ctp.api"""
+    """CTP 数据源适配器 - 使用 vnpy_ctp"""
 
     def __init__(self, config: Dict = None):
         """

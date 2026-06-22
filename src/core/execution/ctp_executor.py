@@ -5,7 +5,8 @@
 
 """
 CTP 交易执行器（期货 - 穿透式监管）
-使用 vnpy_ctp.api 底层接口实现交易功能
+使用 vnpy_ctp 实现交易功能
+vnpy_ctp 是 vnpy 官方的 CTP 接口封装
 """
 
 import threading
@@ -123,7 +124,7 @@ if _CTP_AVAILABLE and vnctptd:
 
 
 class CTPExecutor(BaseExecutor):
-    """CTP 交易执行器（期货 - 穿透式监管）"""
+    """CTP 交易执行器（期货 - 穿透式监管）- 使用 vnpy_ctp"""
 
     def __init__(self, config: Dict):
         """
@@ -159,7 +160,7 @@ class CTPExecutor(BaseExecutor):
         if _CTP_AVAILABLE:
             self._connect()
         else:
-            logger.warning("vnpy_ctp 不可用，请安装: pip install vnpy_ctp")
+            logger.warning("vnpy_ctp 不可用，请安装: pip install vnpy-ctp")
 
     def _connect(self):
         """建立交易连接"""

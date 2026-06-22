@@ -34,7 +34,7 @@ tqsdk>=3.10.1                          # 天勤量化（期货）
 xtquant>=250516.1.1                   # miniQMT
 gm>=3.0.184,<4.0.0                    # 掘金量化（protobuf<4.0）
 jqdatasdk>=1.9.8                      # JoinQuant
-rqsdk>=1.7.2                      # RiceQuant
+rqsdk>=1.7.2                         # RiceQuant
 tushare>=1.4.0                        # Tushare
 tickflow>=0.1.0                       # TickFlow
 websocket-client>=1.8.0
@@ -42,7 +42,7 @@ requests>=2.32.0
 ccxt>=4.3.0
 
 # ==================== CTP 交易接口 ====================
-vnpy_ctp>=6.7.11                      # CTP 交易接口（仅依赖 vnpy_ctp）
+vnpy-ctp>=6.7.11                       # CTP 交易接口（vnpy官方CTP封装）
 
 # ==================== 交易接口 ====================
 ib_insync>=0.9.86
@@ -54,15 +54,16 @@ vectorbt>=0.25.0
 optuna>=3.6.0
 scikit-learn>=1.5.0
 
-# ==================== AI 模型（使用 PyTorch，与 gm protobuf 兼容）====================
-# PyTorch 2.6.x 使用 protobuf < 5.0，与 gm 的 protobuf < 4.0 兼容
-torch>=2.6.0,<2.7.0
-torchvision>=0.21.0,<0.22.0
-torchaudio>=2.6.0,<2.7.0
-transformers>=4.45.0                  # HuggingFace 模型库
+# ==================== AI 模型（轻量级 - 使用 scikit-learn）====================
+# scikit-learn 已在回测与优化部分包含，无需额外安装
+# 推荐用于量化策略的轻量级模型：随机森林、XGBoost、LightGBM
+
+# ==================== 可选依赖（PyTorch 深度学习）====================
+# 注意：PyTorch 较大（约 1GB），仅在需要深度学习时安装
+# pip install torch>=2.6.0,<2.7.0 torchvision>=0.21.0,<0.22.0 transformers>=4.45.0
 
 # ==================== 可选依赖（TensorFlow）====================
-# 注意：TensorFlow 2.21.x 需要 protobuf >= 6.31.1，与 gm/futu-api/tigeropen 冲突
+# 注意：TensorFlow 与 gm/futu-api/tigeropen 存在 protobuf 版本冲突
 # 如果需要使用 TensorFlow，请使用虚拟环境单独安装
 # pip install tensorflow>=2.19.0 keras>=3.6.0
 
