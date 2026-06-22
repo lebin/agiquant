@@ -3,6 +3,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/data/builtin_adapter.py
 
+"""
+内置数据源适配器 - 开箱即用
+
+功能：
+1. 从本地 CSV 加载历史数据（若不存在则生成模拟数据）
+2. 从公开 API 获取实时行情（新浪/腾讯）
+3. 无第三方依赖，开箱即用
+
+设计原则：
+- 不依赖任何第三方数据源 SDK
+- 作为所有第三方数据源的备选方案
+- 启动时自动初始化，无需认证
+"""
+
 import pandas as pd
 from typing import Dict, List, Optional
 from src.core.data.base_data_source import BaseDataSource
@@ -15,6 +29,7 @@ class BuiltinDataSource(BaseDataSource):
     """内置数据源适配器 - 开箱即用"""
 
     def __init__(self):
+        """初始化内置数据源"""
         self.loader = BuiltinDataLoader()
         self.fetcher = RealtimeFetcher()
         logger.info("内置数据源已初始化（开箱即用模式）")
@@ -34,10 +49,10 @@ class BuiltinDataSource(BaseDataSource):
         return result
 
     def check_health(self) -> bool:
-        """健康检查"""
+        """健康检查（始终返回 True）"""
         return True
 
     def reconnect(self):
-        """重新连接"""
+        """重新连接（无操作）"""
         logger.info("内置数据源重连中...")
         self.fetcher = RealtimeFetcher()

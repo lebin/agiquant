@@ -5,6 +5,18 @@
 
 """
 盈透证券数据源适配器
+
+功能：
+1. 获取历史 K 线数据
+2. 获取实时行情
+3. 健康检查与重连
+
+依赖：
+    ib_insync>=0.9.86
+
+设计原则：
+- 懒加载：仅在首次调用时初始化
+- 启动时不做任何认证
 """
 
 import pandas as pd
@@ -27,21 +39,30 @@ class IBDataSource(BaseDataSource):
     """盈透证券数据源适配器"""
 
     def __init__(self, host: str = '127.0.0.1', port: int = 7497, client_id: int = 1):
+        """
+        初始化盈透数据源
+
+        Args:
+            host: IB TWS/Gateway 地址
+            port: IB TWS/Gateway 端口（TWS: 7497, Gateway: 4001）
+            client_id: 客户端ID
+        """
         self.host = host
         self.port = port
         self.client_id = client_id
         self._ib = None
         self._connected = False
 
-        if _IB_AVAILABLE:
-            self._connect()
-        else:
+        if not _IB_AVAILABLE:
             logger.warning("ib_insync 不可用，请安装: pip install ib_insync")
 
-    def _connect(self):
-        """连接盈透证券"""
-        if not _IB_AVAILABLE:
+    def _ensure_connected(self):
+        """确保已连接（懒加载认证）"""
+        if self._connected:
             return
+
+        if not _IB_AVAILABLE:
+            raise RuntimeError("ib_insync 未安装，请执行: pip install ib_insync")
 
         try:
             self._ib = ib.IB()
@@ -49,8 +70,9 @@ class IBDataSource(BaseDataSource):
             self._connected = True
             logger.info(f"盈透数据连接成功 (host={self.host}:{self.port})")
         except Exception as e:
-            logger.error(f"盈透连接失败: {e}")
             self._connected = False
+            logger.error(f"盈透连接失败: {e}")
+            raise RuntimeError(f"盈透连接失败: {e}")
 
     def _get_contract(self, symbol: str):
         """获取合约对象"""
@@ -71,14 +93,14 @@ class IBDataSource(BaseDataSource):
                    end_time: Optional[str] = None,
                    fields: Optional[List[str]] = None) -> pd.DataFrame:
         """获取历史数据"""
-        if not self._connected:
-            self._connect()
-            if not self._connected:
-                return pd.DataFrame()
+        self._ensure_connected()
 
         try:
             contract = self._get_contract(symbol)
-            bar_size = {'1d': '1 day', '1h': '1 hour', '1m': '1 min'}.get(frequency, '1 day')
+
+            # 周期映射
+            bar_size_map = {'1d': '1 day', '1h': '1 hour', '1m': '1 min'}
+            bar_size = bar_size_map.get(frequency, '1 day')
 
             end = datetime.now() if end_time is None else pd.to_datetime(end_time)
             start = end - pd.Timedelta(days=30) if start_time is None else pd.to_datetime(start_time)
@@ -95,16 +117,20 @@ class IBDataSource(BaseDataSource):
 
             df = pd.DataFrame([{
                 'datetime': bar.date,
-                'open': bar.open, 'high': bar.high,
-                'low': bar.low, 'close': bar.close,
+                'open': bar.open,
+                'high': bar.high,
+                'low': bar.low,
+                'close': bar.close,
                 'volume': bar.volume
             } for bar in bars])
 
             if not df.empty:
                 df['datetime'] = pd.to_datetime(df['datetime'])
                 df.set_index('datetime', inplace=True)
+
             if fields:
                 df = df[[f for f in fields if f in df.columns]]
+
             return df
 
         except Exception as e:
@@ -113,17 +139,15 @@ class IBDataSource(BaseDataSource):
 
     def get_full_tick(self, symbols: List[str]) -> Dict:
         """获取实时行情"""
-        if not self._connected:
-            self._connect()
-            if not self._connected:
-                return {sym: None for sym in symbols}
+        self._ensure_connected()
 
-        result = {}
-        for sym in symbols:
-            try:
+        try:
+            result = {}
+            for sym in symbols:
                 contract = self._get_contract(sym)
                 ticker = self._ib.reqMktData(contract, '', False, False)
                 self._ib.sleep(0.5)
+
                 if ticker:
                     result[sym] = {
                         'symbol': sym,
@@ -135,14 +159,17 @@ class IBDataSource(BaseDataSource):
                         'low': ticker.low,
                         'open': ticker.open,
                         'close': ticker.close,
-                        'timestamp': datetime.now().isoformat()
+                        'timestamp': datetime.now().isoformat(),
+                        'error': False
                     }
                 else:
                     result[sym] = None
-            except Exception as e:
-                logger.error(f"盈透获取行情失败 {sym}: {e}")
-                result[sym] = None
-        return result
+
+            return result
+
+        except Exception as e:
+            logger.error(f"盈透获取行情失败 {sym}: {e}")
+            return {sym: None for sym in symbols}
 
     def check_health(self) -> bool:
         """健康检查"""
@@ -157,4 +184,4 @@ class IBDataSource(BaseDataSource):
                 self._ib.disconnect()
             except Exception:
                 pass
-        self._connect()
+        self._ensure_connected()

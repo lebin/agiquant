@@ -5,13 +5,26 @@
 
 """
 代码规范管理器 - 加载映射文件，提供查询接口
+
 映射文件位置: {DATA_ROOT}/base/
     - stock_codes.csv   股票映射
     - fund_codes.csv    基金映射
     - zscodes.csv       指数映射
+
+功能：
+1. 解析品种代码，判断类型（股票/基金/期货/指数）
+2. 获取品种名称
+3. 转换为各数据源所需的代码格式
+4. 列出所有品种
+
+设计原则：
+- 不依赖任何第三方数据源 SDK
+- 从 CSV 文件加载映射数据
+- 遵循《本地K线数据使用规范》
 """
 
 import csv
+import re
 from pathlib import Path
 from typing import Dict, Optional, List
 from src.config.settings import settings
@@ -22,6 +35,7 @@ class SymbolManager:
     """代码规范管理器"""
 
     def __init__(self):
+        """初始化代码管理器，加载映射文件"""
         self.data_root = Path(settings.DATA_ROOT).expanduser()
         self.base_dir = self.data_root / "base"
 
@@ -118,15 +132,24 @@ class SymbolManager:
         except Exception as e:
             logger.error(f"加载指数映射失败: {e}")
 
+    # ==================== 核心查询接口 ====================
+
     def parse_symbol(self, symbol: str) -> Dict:
-        """解析代码，返回完整信息"""
+        """
+        解析代码，返回完整信息
+
+        Args:
+            symbol: 品种代码（如 'rb2401.SHFE', '000001.SZ'）
+
+        Returns:
+            包含 code, exchange, type, name, status 的字典
+        """
         if '.' not in symbol:
             raise ValueError(f"代码格式错误: {symbol}")
 
         code, exchange = symbol.split('.')
         exchange = exchange.upper()
 
-        # 判断类型
         symbol_type = self._get_symbol_type(code, exchange)
         info = {
             'code': code,
@@ -168,12 +191,13 @@ class SymbolManager:
             if code.startswith('0') or code.startswith('3') or \
                code.startswith('6') or code.startswith('8') or code.startswith('9'):
                 if code.startswith('5') or code.startswith('1'):
-                    # 5/1 开头可能是基金或股票
                     if len(code) == 6 and code in self.fund_codes:
                         return 'fund'
                 return 'stock'
 
         return 'unknown'
+
+    # ==================== 便捷查询 ====================
 
     def get_symbol_name(self, symbol: str) -> str:
         """获取品种名称"""
@@ -206,6 +230,8 @@ class SymbolManager:
         info = self.parse_symbol(symbol)
         return info.get('status', 'E') == 'E'
 
+    # ==================== 代码格式转换 ====================
+
     def to_tqsdk(self, symbol: str) -> str:
         """转换为 TqSdk 格式"""
         info = self.parse_symbol(symbol)
@@ -217,6 +243,8 @@ class SymbolManager:
     def to_xtquant(self, symbol: str) -> str:
         """转换为 miniQMT 格式"""
         return symbol
+
+    # ==================== 列表查询 ====================
 
     def list_stocks(self, active_only: bool = True) -> List[str]:
         """列出所有股票代码"""

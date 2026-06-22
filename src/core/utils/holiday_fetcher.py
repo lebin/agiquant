@@ -3,6 +3,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/utils/holiday_fetcher.py
 
+"""
+节假日管理器 - 遵循本地K线数据使用规范
+
+功能：
+1. 加载节假日数据（holidays.json）
+2. 判断指定日期是否为节假日/交易日
+3. 支持手动更新节假日数据
+
+设计原则：
+- 不依赖任何第三方数据源 SDK
+- 使用 JSON 文件存储节假日数据
+- 遵循《本地K线数据使用规范》的路径规则
+"""
+
 import json
 from datetime import datetime
 from pathlib import Path
@@ -12,12 +26,14 @@ from src.core.utils.logger import logger
 
 
 class HolidayFetcher:
-    """节假日管理器 - 遵循本地K线数据使用规范"""
+    """节假日管理器"""
 
     def __init__(self):
+        """初始化节假日管理器，加载节假日数据"""
         data_root = Path(settings.DATA_ROOT).expanduser()
         self.holidays_file = data_root / "holidays.json"
         self._legacy_file = Path("data/holidays.json")  # 兼容旧路径
+
         self.holidays: Dict[str, List[str]] = {}
         self._load_holidays()
 
@@ -66,45 +82,66 @@ class HolidayFetcher:
         except Exception as e:
             logger.error(f"保存节假日数据失败: {e}")
 
-    def _fetch_holidays_from_network(self, year: int) -> List[str]:
-        """从网络获取节假日（暂不实现，保留接口）"""
-        return []
-
     def get_holidays(self, year: int) -> List[str]:
-        """获取指定年份的节假日"""
+        """
+        获取指定年份的节假日
+
+        Args:
+            year: 年份
+
+        Returns:
+            节假日列表（YYYY-MM-DD 格式）
+        """
         year_str = str(year)
 
         if year_str in self.holidays:
-            logger.debug(f"从本地获取 {year} 年节假日: {len(self.holidays[year_str])} 天")
             return self.holidays[year_str]
 
-        logger.info(f"本地无 {year} 年节假日数据，尝试从网络获取...")
-        holidays = self._fetch_holidays_from_network(year)
-
-        if holidays:
-            self.holidays[year_str] = holidays
-            self._save_holidays()
-            logger.info(f"已获取并保存 {year} 年节假日: {len(holidays)} 天")
-            return holidays
-
-        logger.warning(f"未能获取 {year} 年节假日数据")
+        logger.warning(f"本地无 {year} 年节假日数据")
         return []
 
     def is_holiday(self, date: datetime) -> bool:
-        """判断指定日期是否为节假日"""
+        """
+        判断指定日期是否为节假日
+
+        Args:
+            date: 日期
+
+        Returns:
+            True: 是节假日
+            False: 不是节假日
+        """
         date_str = date.strftime('%Y-%m-%d')
         year = date.year
         holidays = self.get_holidays(year)
         return date_str in holidays
 
     def is_trading_day(self, date: datetime) -> bool:
-        """判断指定日期是否为交易日"""
+        """
+        判断指定日期是否为交易日
+
+        Args:
+            date: 日期
+
+        Returns:
+            True: 是交易日
+            False: 不是交易日
+        """
+        # 周末
         if date.weekday() >= 5:
             return False
+
+        # 节假日
         return not self.is_holiday(date)
 
     def update_holidays(self, year: int, holidays: List[str]):
-        """手动更新指定年份的节假日"""
+        """
+        手动更新指定年份的节假日
+
+        Args:
+            year: 年份
+            holidays: 节假日列表（YYYY-MM-DD 格式）
+        """
         if not holidays:
             logger.warning(f"更新 {year} 年节假日数据为空，跳过")
             return
@@ -123,9 +160,8 @@ class HolidayFetcher:
         for year_str in years:
             year = int(year_str)
             logger.info(f"刷新 {year} 年节假日数据...")
-            holidays = self._fetch_holidays_from_network(year)
-            if holidays:
-                self.holidays[year_str] = holidays
+            # 实际生产环境中可接入外部 API
+            # 这里仅保留接口，由用户手动更新
 
         self._save_holidays()
         logger.info("节假日数据刷新完成")

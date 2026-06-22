@@ -5,6 +5,17 @@
 
 """
 数据源模块 - 按需导出，不自动加载第三方依赖
+
+设计原则：
+1. 只导出核心基础类（BaseDataSource、DataSourceFactory）
+2. 第三方适配器（tqsdk、gm、ctp 等）不在 __init__ 中导入
+3. 所有第三方适配器由 DataSourceFactory 在首次调用时动态加载
+4. 确保数据库初始化等操作不依赖第三方包
+
+注意：
+- myquant_adapter.py（掘金量化 gm token 认证）由工厂懒加载
+- joinquant_adapter.py（JoinQuant）由工厂懒加载
+- ricequant_adapter.py（RiceQuant）由工厂懒加载
 """
 
 # ==================== 核心基础类 ====================
@@ -39,6 +50,6 @@ __all__ = [
 ]
 
 # ==================== 注意 ====================
-# 第三方数据源适配器（TqSdk、CTP、xtquant 等）不在 __init__ 中导入
-# 它们由 DataSourceFactory 在首次调用时自动加载
+# 第三方数据源适配器（TqSdk、CTP、xtquant、myquant、joinquant、ricequant 等）
+# 不在 __init__ 中导入，由 DataSourceFactory 在首次调用时自动加载
 # 这样做确保数据库初始化等操作不依赖第三方包

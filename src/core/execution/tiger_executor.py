@@ -5,6 +5,18 @@
 
 """
 老虎证券交易执行器（港股/美股/A股）
+
+功能：
+1. 下单
+2. 撤单
+3. 获取持仓
+
+依赖：
+    tigeropen>=3.5.9
+
+设计原则：
+- 懒加载：仅在首次调用时初始化
+- 启动时不做任何认证
 """
 
 from typing import Dict, Optional
@@ -29,38 +41,53 @@ except ImportError:
 class TigerExecutor(BaseExecutor):
     """老虎证券交易执行器"""
 
-    def __init__(self, tiger_id: str, private_key: str, account: str):
+    def __init__(self, tiger_id: str = None, private_key: str = None, account: str = None):
+        """
+        初始化老虎执行器
+
+        Args:
+            tiger_id: 老虎证券 ID
+            private_key: RSA 私钥
+            account: 账户ID
+        """
         self.tiger_id = tiger_id
         self.private_key = private_key
         self.account = account
         self._client = None
         self._connected = False
 
-        if _TIGER_AVAILABLE:
-            self._connect()
-        else:
+        if not self.tiger_id or not self.private_key:
+            from src.config.settings import settings
+            self.tiger_id = getattr(settings, 'TIGER_ID', '')
+            self.private_key = getattr(settings, 'TIGER_PRIVATE_KEY', '')
+
+        if not _TIGER_AVAILABLE:
             logger.warning("tigeropen 不可用，请安装: pip install tigeropen")
 
-    def _connect(self):
-        """连接老虎证券"""
-        if not _TIGER_AVAILABLE:
+    def _ensure_connected(self):
+        """确保已连接（懒加载认证）"""
+        if self._connected:
             return
+
+        if not _TIGER_AVAILABLE:
+            raise RuntimeError("tigeropen 未安装，请执行: pip install tigeropen")
+
+        if not self.tiger_id or not self.private_key:
+            raise ValueError("老虎证券 ID 或私钥未设置")
 
         try:
             self._client = TradeClient(self.tiger_id, self.private_key)
             self._connected = True
             logger.info(f"老虎证券交易连接成功 (account={self.account})")
         except Exception as e:
-            logger.error(f"老虎证券交易连接失败: {e}")
             self._connected = False
+            logger.error(f"老虎证券交易连接失败: {e}")
+            raise RuntimeError(f"老虎证券连接失败: {e}")
 
     def order_stock(self, account: str, stock_code: str, order_type: str,
                    order_volume: int, price: float = 0) -> Dict:
         """下单"""
-        if not self._connected:
-            self._connect()
-            if not self._connected:
-                return {'status': 'failed', 'error': '老虎证券未连接'}
+        self._ensure_connected()
 
         try:
             side = OrderSide.BUY
@@ -75,6 +102,7 @@ class TigerExecutor(BaseExecutor):
                 limit_price=price,
                 time_in_force=TimeInForce.DAY
             )
+
             return {
                 'order_id': order.order_id,
                 'status': 'submitted',
@@ -82,16 +110,14 @@ class TigerExecutor(BaseExecutor):
                 'order_volume': order_volume,
                 'price': price
             }
+
         except Exception as e:
             logger.error(f"老虎证券下单失败: {e}")
             return {'status': 'failed', 'error': str(e)}
 
     def cancel_order(self, order_id: str) -> bool:
         """撤单"""
-        if not self._connected:
-            self._connect()
-            if not self._connected:
-                return False
+        self._ensure_connected()
 
         try:
             return self._client.cancel_order(order_id)
@@ -101,10 +127,7 @@ class TigerExecutor(BaseExecutor):
 
     def get_positions(self) -> pd.DataFrame:
         """获取持仓"""
-        if not self._connected:
-            self._connect()
-            if not self._connected:
-                return pd.DataFrame()
+        self._ensure_connected()
 
         try:
             positions = self._client.get_positions(account=self.account)
@@ -123,4 +146,4 @@ class TigerExecutor(BaseExecutor):
         """重新连接"""
         logger.info("老虎证券主动重连中...")
         self._connected = False
-        self._connect()
+        self._ensure_connected()

@@ -2,8 +2,20 @@
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/utils/__init__.py
+
 """
 工具模块
+
+提供系统通用的工具函数和类：
+1. logger: 日志系统（基于 loguru）
+2. SymbolManager: 代码规范管理器
+3. helpers: 通用辅助函数
+4. HolidayFetcher: 节假日管理器
+5. constants: 常量定义
+
+设计原则：
+- 所有工具模块不依赖任何第三方数据源 SDK
+- 仅使用 Python 标准库和项目内部模块
 """
 
 from .logger import logger

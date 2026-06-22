@@ -6,10 +6,19 @@
 """
 数据库初始化脚本
 
-设计原则：
+设计原则（核心）：
 1. 仅创建数据库表，不依赖任何业务模块
 2. 不加载第三方数据源或交易接口
 3. 纯净的 ORM 建表操作
+4. 不需要任何第三方 SDK（如 tqsdk、gm、ctp 等）
+
+使用方法：
+    python sh/init_db.py
+
+执行流程：
+1. 导入配置（settings）
+2. 导入数据库管理器（db_manager）
+3. 调用 create_tables() 创建所有表
 """
 
 import sys
@@ -26,7 +35,8 @@ def main():
     print("=" * 50)
 
     try:
-        # 只导入数据库管理器（不依赖任何第三方包）
+        # ★ 只导入数据库管理器（不依赖任何第三方包）
+        # 注意：不导入任何业务模块（如 data_source、strategy、execution 等）
         from src.core.storage.database import db_manager
 
         print("正在创建数据库表...")

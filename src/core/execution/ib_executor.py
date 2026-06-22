@@ -5,6 +5,18 @@
 
 """
 盈透证券交易执行器
+
+功能：
+1. 下单
+2. 撤单
+3. 获取持仓
+
+依赖：
+    ib_insync>=0.9.86
+
+设计原则：
+- 懒加载：仅在首次调用时初始化
+- 启动时不做任何认证
 """
 
 from typing import Dict, Optional
@@ -25,7 +37,17 @@ except ImportError:
 class IBExecutor(BaseExecutor):
     """盈透证券交易执行器"""
 
-    def __init__(self, host: str = '127.0.0.1', port: int = 7497, client_id: int = 1, account: str = None):
+    def __init__(self, host: str = '127.0.0.1', port: int = 7497, client_id: int = 1,
+                 account: str = None):
+        """
+        初始化盈透执行器
+
+        Args:
+            host: IB TWS/Gateway 地址
+            port: IB TWS/Gateway 端口
+            client_id: 客户端ID
+            account: 账户ID
+        """
         self.host = host
         self.port = port
         self.client_id = client_id
@@ -33,15 +55,16 @@ class IBExecutor(BaseExecutor):
         self._ib = None
         self._connected = False
 
-        if _IB_AVAILABLE:
-            self._connect()
-        else:
+        if not _IB_AVAILABLE:
             logger.warning("ib_insync 不可用，请安装: pip install ib_insync")
 
-    def _connect(self):
-        """连接盈透证券"""
-        if not _IB_AVAILABLE:
+    def _ensure_connected(self):
+        """确保已连接（懒加载认证）"""
+        if self._connected:
             return
+
+        if not _IB_AVAILABLE:
+            raise RuntimeError("ib_insync 未安装，请执行: pip install ib_insync")
 
         try:
             self._ib = ib.IB()
@@ -51,8 +74,9 @@ class IBExecutor(BaseExecutor):
             self._connected = True
             logger.info(f"盈透交易连接成功 (account={self.account})")
         except Exception as e:
-            logger.error(f"盈透交易连接失败: {e}")
             self._connected = False
+            logger.error(f"盈透交易连接失败: {e}")
+            raise RuntimeError(f"盈透连接失败: {e}")
 
     def _get_contract(self, symbol: str):
         """获取合约对象"""
@@ -71,10 +95,7 @@ class IBExecutor(BaseExecutor):
     def order_stock(self, account: str, stock_code: str, order_type: str,
                    order_volume: int, price: float = 0) -> Dict:
         """下单"""
-        if not self._connected:
-            self._connect()
-            if not self._connected:
-                return {'status': 'failed', 'error': '盈透未连接'}
+        self._ensure_connected()
 
         try:
             contract = self._get_contract(stock_code)
@@ -87,6 +108,7 @@ class IBExecutor(BaseExecutor):
             order.account = account or self.account
 
             trade = self._ib.placeOrder(contract, order)
+
             return {
                 'order_id': str(trade.order.orderId),
                 'status': 'submitted',
@@ -94,16 +116,14 @@ class IBExecutor(BaseExecutor):
                 'order_volume': order_volume,
                 'price': price
             }
+
         except Exception as e:
             logger.error(f"盈透下单失败: {e}")
             return {'status': 'failed', 'error': str(e)}
 
     def cancel_order(self, order_id: str) -> bool:
         """撤单"""
-        if not self._connected:
-            self._connect()
-            if not self._connected:
-                return False
+        self._ensure_connected()
 
         try:
             self._ib.cancelOrder(int(order_id))
@@ -114,10 +134,7 @@ class IBExecutor(BaseExecutor):
 
     def get_positions(self) -> pd.DataFrame:
         """获取持仓"""
-        if not self._connected:
-            self._connect()
-            if not self._connected:
-                return pd.DataFrame()
+        self._ensure_connected()
 
         try:
             positions = self._ib.positions()
@@ -141,4 +158,4 @@ class IBExecutor(BaseExecutor):
                 self._ib.disconnect()
             except Exception:
                 pass
-        self._connect()
+        self._ensure_connected()

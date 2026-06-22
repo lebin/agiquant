@@ -3,6 +3,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/storage/orm/models.py
 
+"""
+ORM 数据表定义（SQLAlchemy）
+
+所有数据库表模型集中定义在此文件中。
+使用 SQLAlchemy 的 declarative_base。
+
+设计原则：
+- 不依赖任何第三方数据源 SDK
+- 表结构与业务模型（Pydantic）分离
+- 支持数据库迁移（Alembic）
+"""
+
 from sqlalchemy import (
     Column, Integer, String, Float, DateTime, Text, JSON,
     UniqueConstraint, Index
@@ -10,6 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import declarative_base
 from datetime import datetime
 
+# 创建 ORM 基类
 Base = declarative_base()
 
 
@@ -160,55 +173,4 @@ class OptimizationRunModel(Base):
     best_params = Column(Text, nullable=False)
     best_value = Column(Float, nullable=False)
     n_trials = Column(Integer, nullable=False)
-    created_at = Column(DateTime, default=datetime.now)
-
-
-class AccountSnapshotModel(Base):
-    """账户快照表"""
-    __tablename__ = "account_snapshots"
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    account_id = Column(String(64), nullable=False)
-    snapshot_time = Column(DateTime, nullable=False)
-    total_equity = Column(Float, nullable=False)
-    available_cash = Column(Float, nullable=False)
-    margin_used = Column(Float)
-    positions_json = Column(Text)
-    source = Column(String(32), default="sync")
-
-    __table_args__ = (
-        Index("idx_account_snapshots_account", "account_id"),
-        Index("idx_account_snapshots_time", "snapshot_time"),
-    )
-
-
-class StrategyPositionModel(Base):
-    """策略持仓对照表"""
-    __tablename__ = "strategy_positions"
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    account_id = Column(String(64), nullable=False)
-    symbol = Column(String(32), nullable=False)
-    strategy_id = Column(String(64), nullable=False)
-    quantity = Column(Float, nullable=False)
-    avg_price = Column(Float, nullable=False)
-    current_price = Column(Float)
-    status = Column(String(16), default="active")
-    last_sync_time = Column(DateTime)
-
-    __table_args__ = (
-        UniqueConstraint("account_id", "symbol", "strategy_id", name="uq_strategy_position"),
-        Index("idx_strategy_positions_account", "account_id"),
-    )
-
-
-class OptimizationTrialModel(Base):
-    """优化历史明细表"""
-    __tablename__ = "optimization_trials"
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    run_id = Column(String(64), nullable=False)
-    trial_number = Column(Integer, nullable=False)
-    params = Column(Text, nullable=False)
-    value = Column(Float, nullable=False)
     created_at = Column(DateTime, default=datetime.now)

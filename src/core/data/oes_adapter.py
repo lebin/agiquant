@@ -5,7 +5,21 @@
 
 """
 宽睿OES数据源适配器（仅股票实时行情）
-仅使用 Python 标准库，无第三方依赖
+
+功能：
+1. 获取实时行情（仅股票）
+2. 健康检查与重连
+
+依赖：
+    无第三方依赖（使用 Python 标准库 socket）
+
+认证方式：
+    user_id + password
+
+设计原则：
+- 懒加载：仅在首次调用时初始化
+- 启动时不做任何认证
+- OES 不提供历史数据
 """
 
 import socket
@@ -21,53 +35,77 @@ class OESAdapter(BaseDataSource):
     """宽睿OES数据源适配器（仅股票实时行情）"""
 
     def __init__(self, host: str, port: int, user_id: str, password: str):
+        """
+        初始化宽睿OES数据源
+
+        Args:
+            host: OES 服务器地址
+            port: OES 服务器端口
+            user_id: 用户ID
+            password: 密码
+        """
         self.host = host
         self.port = port
         self.user_id = user_id
         self.password = password
         self._socket = None
         self._connected = False
-        self._connect()
+        self._login_success = False
 
-    def _connect(self):
-        """建立TCP连接"""
+    def _ensure_connected(self):
+        """确保已连接（懒加载认证）"""
+        if self._connected and self._login_success:
+            return
+
         try:
             self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._socket.connect((self.host, self.port))
+
             login_msg = json.dumps({
                 'type': 'login',
                 'user_id': self.user_id,
                 'password': self.password
             })
             self._socket.send(login_msg.encode())
+
             resp = self._socket.recv(4096)
             if 'success' in resp.decode():
                 self._connected = True
+                self._login_success = True
                 logger.info(f"宽睿OES数据连接成功 (host={self.host}:{self.port})")
             else:
                 raise Exception(f"登录失败: {resp.decode()}")
+
         except Exception as e:
-            logger.error(f"宽睿OES数据连接失败: {e}")
             self._connected = False
-            raise
+            self._login_success = False
+            logger.error(f"宽睿OES数据连接失败: {e}")
+            raise RuntimeError(f"宽睿OES连接失败: {e}")
+
+    def get_history(self, symbol: str, frequency: str = "1d",
+                   start_time: Optional[str] = None,
+                   end_time: Optional[str] = None,
+                   fields: Optional[List[str]] = None) -> pd.DataFrame:
+        """宽睿OES不提供历史数据"""
+        logger.warning("宽睿OES不提供历史数据")
+        return pd.DataFrame()
 
     def get_full_tick(self, symbols: List[str]) -> Dict:
         """获取实时行情（仅股票）"""
-        if not self._connected:
-            self._connect()
-            if not self._connected:
-                return {sym: None for sym in symbols}
+        self._ensure_connected()
 
         result = {}
         for sym in symbols:
             if not self._is_stock(sym):
                 result[sym] = None
                 continue
+
             try:
                 req_msg = json.dumps({'type': 'tick', 'symbol': sym})
                 self._socket.send(req_msg.encode())
                 resp = self._socket.recv(4096)
                 data = json.loads(resp.decode())
+
                 result[sym] = {
                     'symbol': sym,
                     'last_price': data.get('last_price'),
@@ -78,25 +116,21 @@ class OESAdapter(BaseDataSource):
                     'low': data.get('low'),
                     'open': data.get('open'),
                     'close': data.get('close'),
-                    'timestamp': datetime.now().isoformat()
+                    'timestamp': datetime.now().isoformat(),
+                    'error': False
                 }
+
             except Exception as e:
                 logger.error(f"获取行情失败 {sym}: {e}")
                 result[sym] = None
-        return result
 
-    def get_history(self, symbol: str, frequency: str = "1d",
-                   start_time: Optional[str] = None,
-                   end_time: Optional[str] = None,
-                   fields: Optional[List[str]] = None) -> pd.DataFrame:
-        """宽睿OES不提供历史数据"""
-        logger.warning("宽睿OES不提供历史数据")
-        return pd.DataFrame()
+        return result
 
     def check_health(self) -> bool:
         """健康检查"""
-        if not self._connected:
+        if not self._connected or not self._login_success:
             return False
+
         try:
             self._socket.send(json.dumps({'type': 'ping'}).encode())
             resp = self._socket.recv(4096)
@@ -108,12 +142,13 @@ class OESAdapter(BaseDataSource):
         """重新连接"""
         logger.info("宽睿OES主动重连中...")
         self._connected = False
+        self._login_success = False
         try:
             self._socket.close()
         except Exception:
             pass
         self._socket = None
-        self._connect()
+        self._ensure_connected()
 
     def _is_stock(self, symbol: str) -> bool:
         return '.' in symbol and symbol.split('.')[1].upper() in ['SH', 'SZ']

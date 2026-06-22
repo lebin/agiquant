@@ -3,6 +3,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: src/core/execution/order_monitor.py
 
+"""
+订单监控器
+
+功能：
+1. 监控待成交订单
+2. 超时自动撤单并重发
+3. 支持配置超时时间和最大重试次数
+
+设计原则：
+- 不依赖任何第三方数据源 SDK
+- 使用 threading 实现异步监控
+- 可独立启用/禁用
+"""
+
 import time
 import threading
 from typing import Dict, Optional
@@ -14,7 +28,16 @@ from src.core.utils.logger import logger
 class OrderMonitor:
     """订单监控器"""
 
-    def __init__(self, executor_factory: ExecutorFactory, timeout_seconds: int = 30, max_retries: int = 3):
+    def __init__(self, executor_factory: ExecutorFactory,
+                 timeout_seconds: int = 30, max_retries: int = 3):
+        """
+        初始化订单监控器
+
+        Args:
+            executor_factory: 执行器工厂
+            timeout_seconds: 超时时间（秒）
+            max_retries: 最大重试次数
+        """
         self.executor_factory = executor_factory
         self.timeout_seconds = timeout_seconds
         self.max_retries = max_retries
@@ -71,7 +94,10 @@ class OrderMonitor:
             }
         else:
             logger.error(f"订单重发失败，已达最大重试次数: {order_id}")
-        del self._pending_orders[order_id]
+
+        # 从待监控列表中移除
+        if order_id in self._pending_orders:
+            del self._pending_orders[order_id]
 
     def register_order(self, order_id: str, order_data: Dict):
         """注册待监控订单"""
@@ -84,6 +110,11 @@ class OrderMonitor:
             'created_at': datetime.now(),
             'retry_count': 0
         }
+
+    def unregister_order(self, order_id: str):
+        """取消监控订单"""
+        if order_id in self._pending_orders:
+            del self._pending_orders[order_id]
 
     def stop_monitor(self):
         """停止监控"""

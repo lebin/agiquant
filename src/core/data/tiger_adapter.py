@@ -5,6 +5,18 @@
 
 """
 老虎证券数据源适配器（港股/美股/A股）
+
+功能：
+1. 获取历史 K 线数据
+2. 获取实时行情
+3. 健康检查与重连
+
+依赖：
+    tigeropen>=3.5.9
+
+设计原则：
+- 懒加载：仅在首次调用时初始化
+- 启动时不做任何认证
 """
 
 import pandas as pd
@@ -28,42 +40,59 @@ except ImportError:
 class TigerDataSource(BaseDataSource):
     """老虎证券数据源适配器"""
 
-    def __init__(self, tiger_id: str, private_key: str):
+    def __init__(self, tiger_id: str = None, private_key: str = None):
+        """
+        初始化老虎数据源
+
+        Args:
+            tiger_id: 老虎证券 ID
+            private_key: RSA 私钥
+        """
         self.tiger_id = tiger_id
         self.private_key = private_key
         self._client = None
         self._connected = False
 
-        if _TIGER_AVAILABLE:
-            self._connect()
-        else:
+        if not self.tiger_id or not self.private_key:
+            from src.config.settings import settings
+            self.tiger_id = getattr(settings, 'TIGER_ID', '')
+            self.private_key = getattr(settings, 'TIGER_PRIVATE_KEY', '')
+
+        if not _TIGER_AVAILABLE:
             logger.warning("tigeropen 不可用，请安装: pip install tigeropen")
 
-    def _connect(self):
-        """连接老虎证券"""
-        if not _TIGER_AVAILABLE:
+    def _ensure_connected(self):
+        """确保已连接（懒加载认证）"""
+        if self._connected:
             return
+
+        if not _TIGER_AVAILABLE:
+            raise RuntimeError("tigeropen 未安装，请执行: pip install tigeropen")
+
+        if not self.tiger_id or not self.private_key:
+            raise ValueError("老虎证券 ID 或私钥未设置")
 
         try:
             self._client = QuoteClient(self.tiger_id, self.private_key)
             self._connected = True
             logger.info(f"老虎证券连接成功 (tiger_id={self.tiger_id})")
         except Exception as e:
-            logger.error(f"老虎证券连接失败: {e}")
             self._connected = False
+            logger.error(f"老虎证券连接失败: {e}")
+            raise RuntimeError(f"老虎证券连接失败: {e}")
 
     def get_history(self, symbol: str, frequency: str = "1d",
                    start_time: Optional[str] = None,
                    end_time: Optional[str] = None,
                    fields: Optional[List[str]] = None) -> pd.DataFrame:
         """获取历史数据"""
-        if not self._connected:
-            self._connect()
-            if not self._connected:
-                return pd.DataFrame()
+        self._ensure_connected()
 
         try:
-            period = {'1d': BarPeriod.DAY, '1h': BarPeriod.HOUR, '1m': BarPeriod.MIN}.get(frequency, BarPeriod.DAY)
+            # 周期映射
+            period_map = {'1d': BarPeriod.DAY, '1h': BarPeriod.HOUR, '1m': BarPeriod.MIN}
+            period = period_map.get(frequency, BarPeriod.DAY)
+
             market = self._detect_market(symbol)
 
             bars = self._client.get_bars(
@@ -76,16 +105,20 @@ class TigerDataSource(BaseDataSource):
 
             df = pd.DataFrame([{
                 'datetime': bar.time,
-                'open': bar.open, 'high': bar.high,
-                'low': bar.low, 'close': bar.close,
+                'open': bar.open,
+                'high': bar.high,
+                'low': bar.low,
+                'close': bar.close,
                 'volume': bar.volume
             } for bar in bars])
 
             if not df.empty:
                 df['datetime'] = pd.to_datetime(df['datetime'])
                 df.set_index('datetime', inplace=True)
+
             if fields:
                 df = df[[f for f in fields if f in df.columns]]
+
             return df
 
         except Exception as e:
@@ -94,35 +127,36 @@ class TigerDataSource(BaseDataSource):
 
     def get_full_tick(self, symbols: List[str]) -> Dict:
         """获取实时行情"""
-        if not self._connected:
-            self._connect()
-            if not self._connected:
-                return {sym: None for sym in symbols}
+        self._ensure_connected()
 
-        result = {}
-        for sym in symbols:
-            try:
+        try:
+            result = {}
+            for sym in symbols:
                 market = self._detect_market(sym)
                 tick = self._client.get_trade_tick(sym, market)
+
                 if tick:
                     result[sym] = {
                         'symbol': sym,
-                        'last_price': tick[-1].price if tick else None,
-                        'bid_price': tick[-1].ask_price if tick else None,
-                        'ask_price': tick[-1].bid_price if tick else None,
-                        'volume': tick[-1].volume if tick else None,
-                        'high': tick[-1].high if tick else None,
-                        'low': tick[-1].low if tick else None,
-                        'open': tick[-1].open if tick else None,
-                        'close': tick[-1].close if tick else None,
-                        'timestamp': tick[-1].time if tick else None
+                        'last_price': tick[-1].price if tick else 0,
+                        'bid_price': tick[-1].ask_price if tick else 0,
+                        'ask_price': tick[-1].bid_price if tick else 0,
+                        'volume': tick[-1].volume if tick else 0,
+                        'high': tick[-1].high if tick else 0,
+                        'low': tick[-1].low if tick else 0,
+                        'open': tick[-1].open if tick else 0,
+                        'close': tick[-1].close if tick else 0,
+                        'timestamp': tick[-1].time if tick else '',
+                        'error': False
                     }
                 else:
                     result[sym] = None
-            except Exception as e:
-                logger.error(f"老虎证券获取行情失败 {sym}: {e}")
-                result[sym] = None
-        return result
+
+            return result
+
+        except Exception as e:
+            logger.error(f"老虎证券获取行情失败: {e}")
+            return {sym: None for sym in symbols}
 
     def check_health(self) -> bool:
         """健康检查"""
@@ -132,9 +166,10 @@ class TigerDataSource(BaseDataSource):
         """重新连接"""
         logger.info("老虎证券主动重连中...")
         self._connected = False
-        self._connect()
+        self._ensure_connected()
 
-    def _detect_market(self, symbol: str) -> 'Market':
+    def _detect_market(self, symbol: str):
+        """检测市场类型"""
         if '.' in symbol:
             code, exchange = symbol.split('.')
             if exchange.upper() == 'US':
