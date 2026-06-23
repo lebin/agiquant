@@ -150,6 +150,7 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, CircleCheck, CircleClose } from '@element-plus/icons-vue'
+import { getDataSources, checkDataSource, enableDataSource, disableDataSource, getTradingInterfaces, checkTradingInterface } from '@/api/config'
 
 const activeTab = ref('datasource')
 const dataSourceList = ref<any[]>([])
@@ -181,91 +182,86 @@ const getStatusText = (status: string) => {
 
 // 加载数据源列表
 const loadDataSources = async () => {
-  // TODO: 调用API获取数据源列表
-  dataSourceList.value = [
-    {
-      name: 'Builtin',
-      markets: ['国内期货', 'A股'],
-      supports_history: true,
-      supports_realtime: true,
-      status: 'connected',
-      enabled: true,
-      package: '无',
-      installed: true
-    },
-    {
-      name: 'Tushare',
-      markets: ['股票', '期货', '基金'],
-      supports_history: true,
-      supports_realtime: false,
-      status: 'not_configured',
-      enabled: false,
-      package: 'tushare>=1.4.0',
-      installed: false
-    },
-    {
-      name: 'AKShare',
-      markets: ['股票', '期货'],
-      supports_history: true,
-      supports_realtime: true,
-      status: 'connected',
-      enabled: true,
-      package: 'akshare>=1.0.0',
-      installed: true
-    }
-  ]
+  try {
+    const res = await getDataSources()
+    dataSourceList.value = res.items || []
+  } catch (error) {
+    console.error('加载数据源列表失败:', error)
+  }
 }
 
 // 加载交易接口列表
 const loadTradingInterfaces = async () => {
-  // TODO: 调用API获取交易接口列表
-  tradingInterfaceList.value = [
-    {
-      name: 'CTP',
-      markets: ['国内期货'],
-      can_order: true,
-      can_cancel: true,
-      can_query_position: true,
-      can_query_account: true,
-      need_penetration: true,
-      status: 'disconnected'
-    },
-    {
-      name: 'TqSdk',
-      markets: ['国内期货'],
-      can_order: true,
-      can_cancel: true,
-      can_query_position: true,
-      can_query_account: true,
-      need_penetration: false,
-      status: 'connected'
-    }
-  ]
+  try {
+    const res = await getTradingInterfaces()
+    tradingInterfaceList.value = res.items || []
+  } catch (error) {
+    console.error('加载交易接口列表失败:', error)
+  }
 }
 
 // 健康检查
 const checkDataSource = async (name: string) => {
-  ElMessage.info(`正在检查 ${name}...`)
-  // TODO: 调用健康检查API
+  try {
+    ElMessage.info(`正在检查 ${name}...`)
+    await checkDataSource(name)
+    ElMessage.success(`${name} 检查完成`)
+    loadDataSources()
+  } catch (error) {
+    ElMessage.error(`检查 ${name} 失败`)
+  }
 }
 
-const checkAllDataSources = () => {
+const checkAllDataSources = async () => {
   ElMessage.info('正在检查所有数据源...')
+  for (const ds of dataSourceList.value) {
+    try {
+      await checkDataSource(ds.name)
+    } catch (error) {
+      console.error(`检查 ${ds.name} 失败`, error)
+    }
+  }
+  loadDataSources()
+  ElMessage.success('所有数据源检查完成')
 }
 
 const checkTradingInterface = async (name: string) => {
-  ElMessage.info(`正在检查 ${name}...`)
+  try {
+    ElMessage.info(`正在检查 ${name}...`)
+    await checkTradingInterface(name)
+    ElMessage.success(`${name} 检查完成`)
+    loadTradingInterfaces()
+  } catch (error) {
+    ElMessage.error(`检查 ${name} 失败`)
+  }
 }
 
-const checkAllTradingInterfaces = () => {
+const checkAllTradingInterfaces = async () => {
   ElMessage.info('正在检查所有交易接口...')
+  for (const ti of tradingInterfaceList.value) {
+    try {
+      await checkTradingInterface(ti.name)
+    } catch (error) {
+      console.error(`检查 ${ti.name} 失败`, error)
+    }
+  }
+  loadTradingInterfaces()
+  ElMessage.success('所有交易接口检查完成')
 }
 
 // 切换启用/禁用
 const toggleDataSource = async (row: any) => {
-  // TODO: 调用API切换状态
-  row.enabled = !row.enabled
-  ElMessage.success(row.enabled ? '已启用' : '已禁用')
+  try {
+    if (row.enabled) {
+      await disableDataSource(row.name)
+    } else {
+      await enableDataSource(row.name)
+    }
+    loadDataSources()
+    ElMessage.success(row.enabled ? '已禁用' : '已启用')
+  } catch (error) {
+    ElMessage.error(row.enabled ? '禁用失败' : '启用失败')
+  }
 }
 
 // 编辑配置

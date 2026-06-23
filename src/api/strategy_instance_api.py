@@ -20,6 +20,7 @@ from datetime import datetime
 from src.core.storage.database import db_manager
 from src.core.utils.logger import logger
 from sqlalchemy import text
+import json
 
 router = APIRouter()
 
@@ -63,7 +64,7 @@ async def create_strategy_instance(instance: StrategyInstanceCreate):
             "name": instance.name,
             "strategy_code": instance.strategy_code,
             "symbols": ",".join(instance.symbols),
-            "parameters": str(instance.parameters),
+            "parameters": json.dumps(instance.parameters),
             "initial_capital": instance.initial_capital,
             "start_date": instance.start_date,
             "end_date": instance.end_date,
@@ -136,7 +137,7 @@ async def list_strategy_instances(
             row_dict = dict(row)
             row_dict['symbols'] = row_dict['symbols'].split(',') if row_dict['symbols'] else []
             try:
-                row_dict['parameters'] = eval(row_dict['parameters']) if row_dict['parameters'] else {}
+                row_dict['parameters'] = json.loads(row_dict['parameters']) if row_dict['parameters'] else {}
             except:
                 row_dict['parameters'] = {}
             instances.append(row_dict)
@@ -167,7 +168,7 @@ async def get_strategy_instance(instance_id: int):
         instance = dict(row)
         instance['symbols'] = instance['symbols'].split(',') if instance['symbols'] else []
         try:
-            instance['parameters'] = eval(instance['parameters']) if instance['parameters'] else {}
+            instance['parameters'] = json.loads(instance['parameters']) if instance['parameters'] else {}
         except:
             instance['parameters'] = {}
         
@@ -202,7 +203,7 @@ async def update_strategy_instance(instance_id: int, update_data: StrategyInstan
         
         if update_data.parameters is not None:
             updates.append("parameters = :parameters")
-            params["parameters"] = str(update_data.parameters)
+            params["parameters"] = json.dumps(update_data.parameters)
         
         if update_data.status is not None:
             updates.append("status = :status")

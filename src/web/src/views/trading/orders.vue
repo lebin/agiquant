@@ -167,6 +167,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
+import { createOrder, getOrderList, cancelOrder as cancelOrderApi, getOrderDetail } from '@/api/trading'
 
 const loading = ref(false)
 const createDialogVisible = ref(false)
@@ -200,28 +201,9 @@ const orderForm = reactive({
 const loadOrders = async () => {
   loading.value = true
   try {
-    // TODO: 调用真实API
-    // const res = await getOrderList(pagination.page, pagination.page_size, filters.account_id, filters.status)
-    
-    // 模拟数据
-    orders.value = [
-      {
-        id: 1,
-        order_id: 'ORD20260623140001A1B2C3',
-        account_id: 1,
-        symbol: 'SHFE.rb2401',
-        side: 'buy',
-        type: 'limit',
-        quantity: 10,
-        price: 3500,
-        filled_quantity: 0,
-        status: 'pending',
-        commission: 0,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      }
-    ]
-    pagination.total = 1
+    const res = await getOrderList(pagination.page, pagination.page_size, filters.account_id || undefined, filters.status || undefined)
+    orders.value = res.items || []
+    pagination.total = res.total || 0
   } catch (error) {
     ElMessage.error('加载订单列表失败')
   } finally {
@@ -267,9 +249,7 @@ const submitOrder = async () => {
   
   submitting.value = true
   try {
-    // TODO: 调用真实API
-    // await createOrder(orderForm)
-    
+    await createOrder(orderForm)
     ElMessage.success('订单创建成功')
     createDialogVisible.value = false
     loadOrders()
@@ -289,9 +269,7 @@ const cancelOrder = async (order: any) => {
       type: 'warning'
     })
     
-    // TODO: 调用真实API
-    // await cancelOrderApi(order.id)
-    
+    await cancelOrderApi(order.id)
     ElMessage.success('订单已撤销')
     loadOrders()
   } catch (error) {
@@ -302,9 +280,14 @@ const cancelOrder = async (order: any) => {
 }
 
 // 查看详情
-const viewDetail = (order: any) => {
-  currentOrder.value = order
-  detailDialogVisible.value = true
+const viewDetail = async (order: any) => {
+  try {
+    const res = await getOrderDetail(order.id)
+    currentOrder.value = res
+    detailDialogVisible.value = true
+  } catch (error) {
+    ElMessage.error('获取订单详情失败')
+  }
 }
 
 // 重置筛选

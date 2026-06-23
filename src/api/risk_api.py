@@ -166,6 +166,50 @@ async def check_order_risk(order_id: int):
         raise HTTPException(500, str(e))
 
 
+@router.post("/risk/rules/{rule_id}/enable", summary="启用风控规则")
+async def enable_risk_rule(rule_id: int):
+    """启用风控规则（乐观锁机制）"""
+    try:
+        result = db_manager.execute(text("""
+            UPDATE risk_rules 
+            SET is_active = 1, version = version + 1, updated_at = :updated_at
+            WHERE id = :id AND version = (SELECT version FROM risk_rules WHERE id = :id)
+        """), {"id": rule_id, "updated_at": datetime.now()})
+        
+        if result.rowcount == 0:
+            raise HTTPException(409, "规则状态已被其他请求修改，请刷新后重试")
+        
+        return {"message": "风控规则已启用"}
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"启用风控规则失败: {e}")
+        raise HTTPException(500, str(e))
+
+
+@router.post("/risk/rules/{rule_id}/disable", summary="禁用风控规则")
+async def disable_risk_rule(rule_id: int):
+    """禁用风控规则（乐观锁机制）"""
+    try:
+        result = db_manager.execute(text("""
+            UPDATE risk_rules 
+            SET is_active = 0, version = version + 1, updated_at = :updated_at
+            WHERE id = :id AND version = (SELECT version FROM risk_rules WHERE id = :id)
+        """), {"id": rule_id, "updated_at": datetime.now()})
+        
+        if result.rowcount == 0:
+            raise HTTPException(409, "规则状态已被其他请求修改，请刷新后重试")
+        
+        return {"message": "风控规则已禁用"}
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"禁用风控规则失败: {e}")
+        raise HTTPException(500, str(e))
+
+
 @router.get("/risk/monitor", summary="风险监控面板")
 async def get_risk_monitor():
     """获取风险监控面板数据"""

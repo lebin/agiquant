@@ -29,6 +29,7 @@ from .order_api import router as order_router
 from .risk_api import router as risk_router
 from .config_status_api import router as config_status_router
 from .backtest_engine_api import router as backtest_engine_router
+from .position_api import router as position_router
 
 router = APIRouter(prefix="/v1")
 
@@ -50,3 +51,4 @@ router.include_router(order_router, prefix="", tags=["订单管理"])
 router.include_router(risk_router, prefix="", tags=["风险控制"])
 router.include_router(config_status_router, prefix="/config", tags=["配置中心"])
 router.include_router(backtest_engine_router, prefix="/backtest", tags=["回测引擎"])
+router.include_router(position_router, prefix="", tags=["持仓管理"])

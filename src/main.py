@@ -27,6 +27,7 @@ from pathlib import Path
 # 注意：这些路由导入的是函数定义，不触发第三方库加载
 from src.api.v1_api import router as v1_router
 from src.api.auth_api import router as auth_router
+from src.api.ws_market_api import router as ws_market_router
 
 # ==================== 创建应用 ====================
 app = FastAPI(
@@ -50,6 +51,9 @@ app.include_router(auth_router, prefix="/api")
 
 # API 路由（v1_router已包含/v1前缀）
 app.include_router(v1_router, prefix="/api")
+
+# WebSocket 行情推送路由
+app.include_router(ws_market_router, prefix="/api/v1", tags=["WebSocket行情"])
 
 
 # ==================== 健康检查接口 ====================

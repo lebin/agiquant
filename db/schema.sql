@@ -42,13 +42,15 @@ CREATE TABLE IF NOT EXISTS trades (
 -- 持仓快照表
 CREATE TABLE IF NOT EXISTS positions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id TEXT,
     timestamp TEXT NOT NULL,
     symbol TEXT NOT NULL,
     qty REAL NOT NULL,
     avg_price REAL NOT NULL,
     current_price REAL NOT NULL,
     unrealized_pnl REAL NOT NULL,
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 每日权益表

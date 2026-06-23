@@ -106,6 +106,32 @@ const loadSymbolInfo = async () => {
   }
 }
 
+// 异常值过滤函数（3σ原则）
+const filterOutliers = (data: any[]): any[] => {
+  if (data.length < 3) return data
+  
+  // 计算所有价格的均值和标准差
+  const allPrices: number[] = []
+  data.forEach(item => {
+    allPrices.push(item.open, item.high, item.low, item.close)
+  })
+  
+  const mean = allPrices.reduce((sum, val) => sum + val, 0) / allPrices.length
+  const variance = allPrices.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0) / allPrices.length
+  const stdDev = Math.sqrt(variance)
+  
+  // 3σ过滤
+  const lowerBound = mean - 3 * stdDev
+  const upperBound = mean + 3 * stdDev
+  
+  return data.filter(item => {
+    return item.open >= lowerBound && item.open <= upperBound &&
+           item.high >= lowerBound && item.high <= upperBound &&
+           item.low >= lowerBound && item.low <= upperBound &&
+           item.close >= lowerBound && item.close <= upperBound
+  })
+}
+
 // 加载K线数据
 const loadKlineData = async () => {
   if (!chartInstance) return
@@ -123,8 +149,11 @@ const loadKlineData = async () => {
     
     const data = await getKlineData(symbol.value, params)
     
+    // 异常值过滤
+    const filteredData = filterOutliers(data)
+    
     // 转换数据格式为klinecharts所需格式
-    const klineData = data.map((item: any) => ({
+    const klineData = filteredData.map((item: any) => ({
       timestamp: new Date(item.timestamp).getTime(),
       open: item.open,
       high: item.high,

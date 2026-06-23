@@ -213,6 +213,7 @@ class DatabaseManager:
                     is_active BOOLEAN DEFAULT 1,
                     priority INTEGER DEFAULT 0,
                     description TEXT,
+                    version INTEGER DEFAULT 1,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )

@@ -82,6 +82,7 @@ class DataSourceFactory:
             ('xtquant', 'src.core.data.xtquant_adapter', 'XtQuantDataSource'),
             ('ctp', 'src.core.data.ctp_adapter', 'CTPDataSource'),
             ('tushare', 'src.core.data.tushare_adapter', 'TushareDataSource'),
+            ('akshare', 'src.core.data.akshare_adapter', 'AKShareDataSource'),
             ('tickflow', 'src.core.data.tickflow_adapter', 'TickFlowDataSource'),
             ('tiger', 'src.core.data.tiger_adapter', 'TigerDataSource'),
             ('futu', 'src.core.data.futu_adapter', 'FutuDataSource'),
