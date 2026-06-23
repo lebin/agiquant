@@ -74,6 +74,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '订单管理', icon: 'Document' }
       },
       {
+        path: '/risk',
+        name: 'RiskManagement',
+        component: () => import('@/views/risk/index.vue'),
+        meta: { title: '风险控制', icon: 'Warning' }
+      },
+      {
         path: '/report',
         name: 'Report',
         component: () => import('@/views/report/index.vue'),

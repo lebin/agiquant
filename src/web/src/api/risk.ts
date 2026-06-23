@@ -1,0 +1,39 @@
+import request from '@/utils/request'
+
+/**
+ * 风险控制 API
+ */
+
+// 创建风控规则
+export function createRiskRule(data: any) {
+  return request({
+    url: '/api/v1/risk/rules',
+    method: 'post',
+    data
+  })
+}
+
+// 获取风控规则列表
+export function getRiskRules(page = 1, page_size = 20) {
+  return request({
+    url: '/api/v1/risk/rules',
+    method: 'get',
+    params: { page, page_size }
+  })
+}
+
+// 订单风控检查
+export function checkOrderRisk(order_id: number) {
+  return request({
+    url: `/api/v1/risk/check/${order_id}`,
+    method: 'post'
+  })
+}
+
+// 获取风险监控面板
+export function getRiskMonitor() {
+  return request({
+    url: '/api/v1/risk/monitor',
+    method: 'get'
+  })
+}
