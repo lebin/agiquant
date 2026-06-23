@@ -50,10 +50,11 @@ class PerformanceAttribution:
                 self.trades_df.set_index('timestamp', inplace=True)
 
         equity = self.db.get_daily_equity(days=365)
-        if not equity.empty:
-            self.equity_df = equity
-            self.equity_df['date'] = pd.to_datetime(self.equity_df['date'])
-            self.equity_df.set_index('date', inplace=True)
+        if equity and len(equity) > 0:
+            self.equity_df = pd.DataFrame(equity)
+            if not self.equity_df.empty:
+                self.equity_df['date'] = pd.to_datetime(self.equity_df['date'])
+                self.equity_df.set_index('date', inplace=True)
 
     def by_symbol(self) -> pd.DataFrame:
         """按品种归因"""

@@ -158,6 +158,70 @@ class DatabaseManager:
     def create_tables(self):
         """创建所有数据库表"""
         Base.metadata.create_all(self._engine)
+        
+        # 创建额外的表（使用原生SQL）
+        conn = self._engine.raw_connection()
+        try:
+            cursor = conn.cursor()
+            
+            # 策略实例表
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS strategy_instances (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name VARCHAR(200) NOT NULL,
+                    strategy_code VARCHAR(100) NOT NULL,
+                    symbols TEXT,
+                    parameters TEXT,
+                    initial_capital REAL DEFAULT 100000.0,
+                    start_date DATE,
+                    end_date DATE,
+                    status VARCHAR(20) DEFAULT 'inactive',
+                    description TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            
+            # 订单表
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS orders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    order_id VARCHAR(100) UNIQUE NOT NULL,
+                    account_id INTEGER,
+                    symbol VARCHAR(50) NOT NULL,
+                    side VARCHAR(10) NOT NULL,
+                    type VARCHAR(20) NOT NULL,
+                    quantity REAL NOT NULL,
+                    price REAL,
+                    filled_quantity REAL DEFAULT 0,
+                    avg_fill_price REAL DEFAULT 0,
+                    status VARCHAR(20) DEFAULT 'pending',
+                    commission REAL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (account_id) REFERENCES accounts(id)
+                )
+            """)
+            
+            # 风控规则表
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS risk_rules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name VARCHAR(200) NOT NULL,
+                    rule_type VARCHAR(50) NOT NULL,
+                    parameters TEXT,
+                    is_active BOOLEAN DEFAULT 1,
+                    priority INTEGER DEFAULT 0,
+                    description TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            
+            conn.commit()
+        finally:
+            conn.close()
+        
         logger.info("数据库表创建完成")
 
     def drop_tables(self):

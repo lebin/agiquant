@@ -20,16 +20,13 @@ AgiQuant 量化交易系统 - 主入口
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 
 # ==================== 导入 API 路由 ====================
 # 注意：这些路由导入的是函数定义，不触发第三方库加载
 from src.api.v1_api import router as v1_router
-from src.api.account_api import router as account_router
-from src.api.third_party_config_api import router as third_party_config_router
-
-# ==================== 导入 Web 路由 ====================
-from src.web.web_routes import router as web_router
+from src.api.auth_api import router as auth_router
 
 # ==================== 创建应用 ====================
 app = FastAPI(
@@ -38,25 +35,21 @@ app = FastAPI(
     version="5.2.0",
 )
 
+# ==================== 配置 CORS ====================
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # 生产环境应设置为具体域名
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # ==================== 注册 API 路由 ====================
-# API 路由前缀为 /api/v1
-app.include_router(v1_router, prefix="/api/v1")
+# 认证路由（不需要 /api/v1 前缀）
+app.include_router(auth_router, prefix="/api")
 
-# 账户管理路由（独立挂载）
-app.include_router(account_router, prefix="/api/v1")
-
-# 第三方配置路由（独立挂载）
-app.include_router(third_party_config_router, prefix="/api/v1")
-
-# ==================== 注册 Web 控制台路由 ====================
-# Web 控制台页面路由，根路径 / 返回仪表盘
-app.include_router(web_router)
-
-# ==================== 挂载静态文件目录 ====================
-# 用于 CSS、JS、图片等静态资源
-static_dir = Path("src/web/static")
-if static_dir.exists():
-    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+# API 路由（v1_router已包含/v1前缀）
+app.include_router(v1_router, prefix="/api")
 
 
 # ==================== 健康检查接口 ====================

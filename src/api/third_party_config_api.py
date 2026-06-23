@@ -25,6 +25,7 @@ import json
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Dict, Optional
+from sqlalchemy import text
 from src.core.storage.database import db_manager
 from src.core.security.encryption import EncryptionManager
 from src.core.utils.logger import logger
@@ -129,29 +130,29 @@ async def get_config_template(source_type: str):
 async def list_configs(source_type: Optional[str] = None):
     """列出配置"""
     if source_type:
-        rows = db_manager.fetch_all("""
+        rows = db_manager.fetch_all(text("""
             SELECT source_type, config_name, is_active, updated_at
             FROM third_party_config
-            WHERE source_type = ? AND is_active = 1
+            WHERE source_type = :source_type AND is_active = 1
             ORDER BY updated_at DESC
-        """, (source_type,))
+        """), {"source_type": source_type})
     else:
-        rows = db_manager.fetch_all("""
+        rows = db_manager.fetch_all(text("""
             SELECT source_type, config_name, is_active, updated_at
             FROM third_party_config
             WHERE is_active = 1
             ORDER BY source_type, updated_at DESC
-        """)
+        """))
     return rows
 
 
 @router.get("/get/{source_type}/{config_name}")
 async def get_config(source_type: str, config_name: str):
     """获取配置"""
-    row = db_manager.fetch_one("""
+    row = db_manager.fetch_one(text("""
         SELECT config_data FROM third_party_config
-        WHERE source_type = ? AND config_name = ? AND is_active = 1
-    """, (source_type, config_name))
+        WHERE source_type = :source_type AND config_name = :config_name AND is_active = 1
+    """), {"source_type": source_type, "config_name": config_name})
     if not row:
         raise HTTPException(404, "配置不存在")
     try:

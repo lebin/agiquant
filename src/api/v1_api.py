@@ -23,6 +23,12 @@ from .symbol_api import router as symbol_router
 from .fee_api import router as fee_router
 from .account_api import router as account_router
 from .third_party_config_api import router as third_party_config_router
+from .market_api import router as market_router
+from .strategy_instance_api import router as strategy_instance_router
+from .order_api import router as order_router
+from .risk_api import router as risk_router
+from .config_status_api import router as config_status_router
+from .backtest_engine_api import router as backtest_engine_router
 
 router = APIRouter(prefix="/v1")
 
@@ -38,3 +44,9 @@ router.include_router(symbol_router, prefix="/symbol", tags=["代码规范"])
 router.include_router(fee_router, prefix="/fee", tags=["费用计算"])
 router.include_router(account_router, prefix="/accounts", tags=["账户管理"])
 router.include_router(third_party_config_router, prefix="/config/third_party", tags=["第三方配置"])
+router.include_router(market_router, prefix="/market", tags=["行情数据"])
+router.include_router(strategy_instance_router, prefix="/strategy", tags=["策略实例"])
+router.include_router(order_router, prefix="", tags=["订单管理"])
+router.include_router(risk_router, prefix="", tags=["风险控制"])
+router.include_router(config_status_router, prefix="/config", tags=["配置中心"])
+router.include_router(backtest_engine_router, prefix="/backtest", tags=["回测引擎"])

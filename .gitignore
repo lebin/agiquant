@@ -1,6 +1,11 @@
 #docs
 docs/*
 
+#data
+data/code/*
+data/last/*
+data/equity/*
+
 # Python
 __pycache__/
 *.py[cod]
