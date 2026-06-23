@@ -14,22 +14,22 @@
 | 项目名称 | AgiQuant（吉宽） |
 | 当前版本 | V5.2.0 |
 | 核心策略 | 江恩形态识别 + 动能衰竭 + 严格风控 |
-| 开发语言 | Python 3.12 (后端) + Vue/uni-app (前端) |
+| 开发语言 | Python 3.9+ (后端) + Vue/uni-app (前端) |
 | 适用市场 | 中国A股、国内期货、港股、美股 |
 
 
 ## ✨ 核心特性
 
 ### 交易策略
-- **9个核心量化策略**：趋势跟随、反转、双底、突破、顶部/底部反转、衰竭缺口、50%回调、成交量确认
+- **20个核心量化策略**：趋势跟随、趋势反转、双底、突破、顶部/底部反转、衰竭缺口、50%回调、成交量确认、单底、三底、百分比买卖、三星期规则、5/7点规则、新高/新低追市、最安全买卖点、快速市场价位、江恩时间周期、江恩角度线、波动法则/共振
 - 基于江恩理论的反转信号日识别
 - 衰竭缺口自动检测
 - 多策略并行运行
-- **插件式策略管理**：支持动态加载自定义策略
+- **插件式策略管理**：策略与核心框架分离，支持动态加载自定义策略
 
 ### 数据与执行
-- **20+数据源支持**：内置数据源（开箱即用）、TqSdk、miniQMT、MyQuant、JoinQuant、RiceQuant、Tushare、老虎、富途、盈透等
-- **8个交易接口**：TqSdk、CTP、miniQMT、MyQuant、老虎、富途、盈透、宽睿OES
+- **20+数据源支持**：内置数据源（开箱即用）、TqSdk、miniQMT、MyQuant（掘金量化 token 认证）、JoinQuant、RiceQuant、Tushare、TickFlow、老虎、富途、盈透等
+- **8个交易接口**：TqSdk、CTP（标准版/穿透式测试版/Mini）、miniQMT、MyQuant、老虎、富途、盈透、宽睿OES
 - 数据源故障自动切换
 - 订单超时撤单重发
 
@@ -49,6 +49,10 @@
 - 基于Optuna的参数自动优化
 - 策略报告自动生成
 
+### AI 能力
+- **scikit-learn（默认）**：轻量级ML模型（随机森林、梯度提升树、逻辑回归）
+- **PyTorch（可选）**：LSTM 深度学习模型
+
 ### 安全与多端
 - AES-256-GCM加密存储第三方配置和账户密码
 - Web控制台 + App + H5 + 微信/抖音/支付宝/飞书小程序
@@ -65,7 +69,7 @@
 │  REST API (FastAPI)  │  WebSocket  │  统一认证(JWT)      │
 ├─────────────────────────────────────────────────────────┤
 │                   业务层                                 │
-│  策略层(插件式) │ 执行层 │ 风控层 │ 分析层 │ 优化层      │
+│  策略层(20个策略) │ 执行层 │ 风控层 │ 分析层 │ 优化层     │
 ├─────────────────────────────────────────────────────────┤
 │                   数据层                                 │
 │  内置数据源 + 适配器 │ SQLAlchemy ORM │ LRU缓存          │
@@ -85,7 +89,7 @@ agiquant/
 │   ├── core/               # 核心业务逻辑
 │   │   ├── data/           # 数据源层（含内置数据源）
 │   │   ├── backtest/       # 回测层（含事件驱动引擎）
-│   │   ├── strategy/       # 策略引擎（含插件系统）
+│   │   ├── strategy/       # 策略引擎（框架代码）
 │   │   ├── execution/      # 交易执行层
 │   │   ├── analysis/       # 分析层
 │   │   ├── optimizer/      # 优化层
@@ -95,6 +99,7 @@ agiquant/
 │   │   ├── account/        # 账户管理
 │   │   ├── security/       # 安全模块
 │   │   └── utils/          # 工具函数
+│   ├── strategies/         # ★ 策略实现（20个策略）
 │   ├── config/             # 配置层
 │   ├── web/                # Web 控制台
 │   ├── uni_app/            # uni-app 移动端
@@ -120,7 +125,7 @@ agiquant/
 | CPU | 2核 | 4核以上 |
 | 内存 | 4GB | 8GB以上 |
 | 硬盘 | 10GB | 50GB以上 |
-| Python | 3.12 | 3.12 |
+| Python | 3.9+ | 3.11 |
 | 操作系统 | Linux/macOS/Windows | Ubuntu 22.04+ |
 
 ### 一键启动（推荐）
@@ -167,17 +172,28 @@ python sh/init_db.py
 
 ## 📊 核心策略列表
 
-| 策略编号 | 策略名称 | 类型 | 说明 |
-|----------|----------|------|------|
-| S01 | TrendFollowStrategy | 趋势跟随 | 20/50日均线+ADX趋势过滤 |
-| S02 | TrendReversalStrategy | 趋势反转 | 均线死叉/金叉反转 |
-| S03 | DoubleBottomStrategy | 双底交易 | 双底/三重底形态识别 |
-| S04 | BreakoutStrategy | 突破策略 | 高点/低点突破+成交量确认 |
-| S05 | RDPTopStrategy | 顶部反转 | 江恩顶部反转信号日 |
-| S06 | RDPBottomStrategy | 底部反转 | 江恩底部反转信号日 |
-| S07 | ExhaustionGapStrategy | 衰竭缺口 | 动能衰竭缺口识别 |
-| S08 | FiftyPercentRetracementStrategy | 50%回调 | 关键回调位支撑/阻力 |
-| S09 | VolumeConfirmationStrategy | 成交量确认 | 成交量过滤信号 |
+| 策略编号 | 策略名称 | 类型 | 触发频率 | 适用市场 |
+|----------|----------|------|----------|----------|
+| S01 | TrendFollowStrategy | 趋势跟随 | 每日检查 | 期货、股票 |
+| S02 | TrendReversalStrategy | 趋势反转 | 每日检查 | 期货、股票 |
+| S03 | DoubleBottomStrategy | 双底交易 | 每日检查 | 期货、股票 |
+| S04 | BreakoutStrategy | 突破策略 | 每日检查 | 期货、股票 |
+| S05 | RDPTopStrategy | 顶部反转 | 每日检查 | 期货、股票 |
+| S06 | RDPBottomStrategy | 底部反转 | 每日检查 | 期货、股票 |
+| S07 | ExhaustionGapStrategy | 衰竭缺口 | 每日检查 | 期货、股票 |
+| S08 | FiftyPercentRetracementStrategy | 50%回调 | 每日检查 | 期货、股票 |
+| S09 | VolumeConfirmationStrategy | 成交量确认 | 过滤信号 | 所有市场 |
+| S10 | GannTimeCycleStrategy | 江恩时间周期 | 每日检查 | 期货、股票 |
+| S11 | GannAnglesStrategy | 江恩角度线 | 每日检查 | 期货、股票 |
+| S12 | SingleBottomStrategy | 单底买入 | 每日检查 | 期货、股票 |
+| S13 | TripleBottomStrategy | 三底买入 | 每日检查 | 期货、股票 |
+| S14 | PercentageRetracementStrategy | 百分比买卖 | 每日检查 | 期货、股票 |
+| S15 | ThreeWeekRuleStrategy | 三星期规则 | 每周检查 | 期货、股票 |
+| S16 | FiveSevenPointStrategy | 5/7点规则 | 每日检查 | 期货、股票 |
+| S17 | NewHighLowStrategy | 新高/新低追市 | 每日检查 | 期货、股票 |
+| S18 | SafestEntryStrategy | 最安全买卖点 | 每日检查 | 期货、股票 |
+| S19 | FastMarketStrategy | 快速市场价位 | 每日检查 | 期货、股票 |
+| S20 | ResonanceStrategy | 波动法则/共振 | 每日检查 | 期货、股票 |
 
 
 ## 🔧 服务管理
@@ -262,10 +278,5 @@ python sh/init_db.py
 **微信扫码添加作者，备注来意即可**
 
 *添加时请备注“AgiQuant咨询”或具体需求，以便更快响应*
-
----
-
-**AgiQuant — 让量化交易更宽广**
-```
 
 ---
