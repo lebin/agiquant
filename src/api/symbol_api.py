@@ -47,7 +47,7 @@ async def get_symbol_type(symbol: str):
 @router.get("/convert")
 async def convert_symbol(
     internal_symbol: str,
-    target: str = Query(..., regex='^(tqsdk|xtquant|vectorbt)$')
+    target: str = Query(..., pattern='^(tqsdk|xtquant|vectorbt)$')
 ):
     """转换代码格式"""
     try:
@@ -63,7 +63,7 @@ async def convert_symbol(
 
 
 @router.get("/list")
-async def list_symbols(market: Optional[str] = Query(None, regex='^(stock|futures|fund)$')):
+async def list_symbols(market: Optional[str] = Query(None, pattern='^(stock|futures|fund)$')):
     """获取品种列表"""
     # 简化实现，返回预设品种列表
     symbols = {

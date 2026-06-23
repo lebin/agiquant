@@ -21,12 +21,17 @@
 from fastapi import APIRouter, Query
 from typing import Optional
 from src.core.analysis.portfolio_manager import PortfolioManager
-from src.core.storage.database import db_manager
+from src.core.storage import db_manager
 from src.core.utils.logger import logger
 
 router = APIRouter()
-portfolio_manager = PortfolioManager()
-db = db_manager
+
+# 移除全局实例化，改为在路由函数中按需创建
+
+
+def get_portfolio_manager():
+    """获取 PortfolioManager 实例（按需创建）"""
+    return PortfolioManager()
 
 
 @router.get("/summary")
@@ -37,7 +42,8 @@ async def get_portfolio_summary():
     Returns:
         包含总权益、现金、持仓数量、总收益率等信息
     """
-    return portfolio_manager.get_summary()
+    pm = get_portfolio_manager()
+    return pm.get_summary()
 
 
 @router.get("/equity")
@@ -51,7 +57,8 @@ async def get_equity_curve(days: int = Query(30, ge=1, le=365)):
     Returns:
         日期和权益值列表
     """
-    df = portfolio_manager.get_equity_curve(days)
+    pm = get_portfolio_manager()
+    df = pm.get_equity_curve(days)
     if df.empty:
         return {'dates': [], 'values': []}
 
@@ -69,7 +76,8 @@ async def get_positions():
     Returns:
         当前所有持仓
     """
-    return portfolio_manager.get_positions()
+    pm = get_portfolio_manager()
+    return pm.get_positions()
 
 
 @router.get("/trades")
@@ -91,7 +99,7 @@ async def get_trades(
     Returns:
         交易记录列表
     """
-    return db.get_trades(symbol=symbol, start_date=start_date, end_date=end_date, limit=limit)
+    return db_manager.get_trades(symbol=symbol, start_date=start_date, end_date=end_date, limit=limit)
 
 
 @router.post("/refresh")
@@ -102,5 +110,6 @@ async def refresh_portfolio():
     Returns:
         操作结果
     """
-    portfolio_manager.snapshot()
+    pm = get_portfolio_manager()
+    pm.snapshot()
     return {'status': 'success', 'message': '快照已刷新'}

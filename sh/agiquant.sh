@@ -108,6 +108,15 @@ cmd_start() {
         return 1
     fi
 
+    # ★ 自动初始化数据库
+    info "检查数据库..."
+    if ! python3 -c "from src.core.storage.database import db_manager; db_manager.create_tables()" 2>/dev/null; then
+        warn "数据库表创建失败，尝试使用 init_db.py..."
+        python3 sh/init_db.py 2>/dev/null || warn "数据库初始化跳过"
+    else
+        info "数据库就绪"
+    fi
+
     cd "$PROJECT_ROOT"
     nohup python3 -m uvicorn "$MAIN_MODULE" --host "$HOST" --port "$PORT" \
         > "$LOG_FILE" 2>&1 &

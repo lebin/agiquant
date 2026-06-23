@@ -19,11 +19,14 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 from typing import Optional
 from src.core.analysis.report_generator import ReportGenerator
-from src.core.storage.database import db_manager
 from src.core.utils.logger import logger
 
 router = APIRouter()
-db = db_manager
+
+
+def get_report_generator():
+    """获取报告生成器实例（按需创建）"""
+    return ReportGenerator()
 
 
 class ReportRequest(BaseModel):
@@ -45,7 +48,7 @@ async def generate_report(request: ReportRequest):
     Returns:
         报告内容
     """
-    generator = ReportGenerator(db)
+    generator = get_report_generator()
     report = generator.generate_report(
         request.start_date,
         request.end_date,

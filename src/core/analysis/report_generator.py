@@ -14,26 +14,22 @@
 设计原则：
 - 不依赖任何第三方数据源 SDK
 - 使用 pandas 进行数据分析
+- 使用全局 db_manager 单例
 """
 
 import pandas as pd
 from datetime import datetime
 from typing import Dict, Optional
-from src.core.storage.database import Database
+from src.core.storage import db_manager
 from src.core.utils.logger import logger
 
 
 class ReportGenerator:
     """策略报告生成器"""
 
-    def __init__(self, db: Database):
-        """
-        初始化报告生成器
-
-        Args:
-            db: 数据库管理器
-        """
-        self.db = db
+    def __init__(self):
+        """初始化报告生成器"""
+        self.db = db_manager
 
     def generate_report(self, start_date: str, end_date: str,
                         strategy_id: Optional[str] = None) -> Dict:

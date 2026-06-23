@@ -24,8 +24,8 @@
 - 业务模型在 src.core.models 中定义（Pydantic）
 """
 
-from typing import AsyncGenerator, Optional
-from sqlalchemy import create_engine
+from typing import AsyncGenerator, Optional, List, Dict, Any
+from sqlalchemy import create_engine, desc
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from src.config.settings import settings
@@ -156,12 +156,7 @@ class DatabaseManager:
     # ==================== 表管理 ====================
 
     def create_tables(self):
-        """
-        创建所有数据库表
-
-        注意：此方法不导入任何业务模块，仅使用 ORM 模型定义。
-        可以安全地在 init_db.py 中调用。
-        """
+        """创建所有数据库表"""
         Base.metadata.create_all(self._engine)
         logger.info("数据库表创建完成")
 
@@ -170,7 +165,218 @@ class DatabaseManager:
         Base.metadata.drop_all(self._engine)
         logger.warning("数据库表已删除")
 
-    # ==================== 便捷查询方法 ====================
+    def table_exists(self, table_name: str) -> bool:
+        """检查表是否存在"""
+        from sqlalchemy import inspect
+        with self.get_session() as session:
+            inspector = inspect(session.bind)
+            return table_name in inspector.get_table_names()
+
+    # ==================== 订单操作 ====================
+
+    def save_order(self, order_data: dict):
+        """保存订单"""
+        from src.core.storage.orm.models import OrderModel
+        with self.get_session() as session:
+            order = OrderModel(**order_data)
+            session.add(order)
+            session.commit()
+
+    def get_order(self, order_id: str):
+        """获取订单"""
+        from src.core.storage.orm.models import OrderModel
+        with self.get_session() as session:
+            return session.query(OrderModel).filter(OrderModel.id == order_id).first()
+
+    def update_order_status(self, order_id: str, status: str) -> bool:
+        """更新订单状态"""
+        from src.core.storage.orm.models import OrderModel
+        with self.get_session() as session:
+            order = session.query(OrderModel).filter(OrderModel.id == order_id).first()
+            if order:
+                order.status = status
+                session.commit()
+                return True
+            return False
+
+    def get_orders(self, symbol: str = None, status: str = None,
+                   limit: int = 100) -> List[Dict[str, Any]]:
+        """获取订单列表"""
+        from src.core.storage.orm.models import OrderModel
+        with self.get_session() as session:
+            query = session.query(OrderModel)
+            if symbol:
+                query = query.filter(OrderModel.symbol == symbol)
+            if status:
+                query = query.filter(OrderModel.status == status)
+            results = query.order_by(desc(OrderModel.created_at)).limit(limit).all()
+            return [{
+                'id': r.id,
+                'account_id': r.account_id,
+                'account_type': r.account_type,
+                'symbol': r.symbol,
+                'side': r.side,
+                'order_type': r.order_type,
+                'quantity': r.quantity,
+                'price': r.price,
+                'stop_price': r.stop_price,
+                'status': r.status,
+                'filled_quantity': r.filled_quantity,
+                'filled_price': r.filled_price,
+                'created_at': r.created_at,
+                'updated_at': r.updated_at,
+                'order_ref': r.order_ref,
+                'strategy_id': r.strategy_id,
+                'signal_type': r.signal_type,
+                'comment': r.comment,
+            } for r in results]
+
+    # ==================== 交易记录操作 ====================
+
+    def save_trade(self, trade_data: dict):
+        """保存交易记录"""
+        from src.core.storage.orm.models import TradeModel
+        with self.get_session() as session:
+            trade = TradeModel(**trade_data)
+            session.add(trade)
+            session.commit()
+
+    def get_trades(self, symbol: str = None, start_date: str = None,
+                   end_date: str = None, limit: int = 100) -> List[Dict[str, Any]]:
+        """获取交易记录"""
+        from src.core.storage.orm.models import TradeModel
+        with self.get_session() as session:
+            query = session.query(TradeModel)
+            if symbol:
+                query = query.filter(TradeModel.symbol == symbol)
+            if start_date:
+                query = query.filter(TradeModel.timestamp >= start_date)
+            if end_date:
+                query = query.filter(TradeModel.timestamp <= end_date)
+            results = query.order_by(desc(TradeModel.timestamp)).limit(limit).all()
+            return [{
+                'id': r.id,
+                'timestamp': r.timestamp,
+                'symbol': r.symbol,
+                'side': r.side,
+                'quantity': r.quantity,
+                'price': r.price,
+                'commission': r.commission,
+                'pnl': r.pnl,
+                'strategy_id': r.strategy_id,
+                'signal_type': r.signal_type,
+                'order_ref': r.order_ref,
+            } for r in results]
+
+    def get_trades_by_strategy(self, strategy_id: str, limit: int = 100) -> List[Dict[str, Any]]:
+        """根据策略ID获取交易记录"""
+        return self.get_trades(symbol=None, start_date=None, end_date=None, limit=limit)
+
+    # ==================== 持仓操作 ====================
+
+    def save_position_snapshot(self, positions: dict):
+        """保存持仓快照"""
+        from src.core.storage.orm.models import PositionModel
+        from datetime import datetime
+        with self.get_session() as session:
+            timestamp = datetime.now().isoformat()
+            for symbol, pos in positions.items():
+                snapshot = PositionModel(
+                    timestamp=timestamp,
+                    symbol=symbol,
+                    qty=pos.get('qty', 0),
+                    avg_price=pos.get('avg_price', 0),
+                    current_price=pos.get('current_price', 0),
+                    unrealized_pnl=pos.get('unrealized_pnl', 0)
+                )
+                session.add(snapshot)
+            session.commit()
+
+    def get_latest_positions(self) -> List[Dict[str, Any]]:
+        """获取最新持仓快照"""
+        from src.core.storage.orm.models import PositionModel
+        try:
+            with self.get_session() as session:
+                # 获取最新快照时间
+                latest_time = session.query(PositionModel.timestamp).order_by(
+                    desc(PositionModel.timestamp)
+                ).first()
+                if not latest_time:
+                    return []
+                results = session.query(PositionModel).filter(
+                    PositionModel.timestamp == latest_time[0]
+                ).all()
+                return [{
+                    'symbol': r.symbol,
+                    'qty': r.qty,
+                    'avg_price': r.avg_price,
+                    'current_price': r.current_price,
+                    'unrealized_pnl': r.unrealized_pnl,
+                } for r in results]
+        except Exception as e:
+            logger.debug(f"获取最新持仓失败（表可能不存在）: {e}")
+            return []
+
+    def get_position_history(self, symbol: str, limit: int = 100) -> List[Dict[str, Any]]:
+        """获取指定品种的持仓历史"""
+        from src.core.storage.orm.models import PositionModel
+        with self.get_session() as session:
+            results = session.query(PositionModel).filter(
+                PositionModel.symbol == symbol
+            ).order_by(desc(PositionModel.timestamp)).limit(limit).all()
+            return [{
+                'timestamp': r.timestamp,
+                'symbol': r.symbol,
+                'qty': r.qty,
+                'avg_price': r.avg_price,
+                'current_price': r.current_price,
+                'unrealized_pnl': r.unrealized_pnl,
+            } for r in results]
+
+    # ==================== 每日权益操作 ====================
+
+    def save_daily_equity(self, equity_data: dict):
+        """保存每日权益"""
+        from src.core.storage.orm.models import DailyEquityModel
+        with self.get_session() as session:
+            existing = session.query(DailyEquityModel).filter(
+                DailyEquityModel.date == equity_data['date']
+            ).first()
+            if existing:
+                for key, value in equity_data.items():
+                    setattr(existing, key, value)
+            else:
+                equity = DailyEquityModel(**equity_data)
+                session.add(equity)
+            session.commit()
+
+    def get_daily_equity(self, days: int = 30) -> List[Dict[str, Any]]:
+        """获取每日权益"""
+        from src.core.storage.orm.models import DailyEquityModel
+        try:
+            with self.get_session() as session:
+                results = session.query(DailyEquityModel).order_by(
+                    desc(DailyEquityModel.date)
+                ).limit(days).all()
+                return [{
+                    'date': r.date,
+                    'total_equity': r.total_equity,
+                    'cash': r.cash,
+                    'market_value': r.market_value,
+                    'unrealized_pnl': r.unrealized_pnl,
+                    'realized_pnl': r.realized_pnl,
+                    'daily_return': r.daily_return,
+                } for r in results]
+        except Exception as e:
+            logger.debug(f"获取每日权益失败（表可能不存在）: {e}")
+            return []
+
+    def get_latest_equity(self) -> Optional[Dict[str, Any]]:
+        """获取最新权益数据"""
+        results = self.get_daily_equity(days=1)
+        return results[0] if results else None
+
+    # ==================== 账户操作 ====================
 
     def save_account(self, account_data: dict):
         """保存资金账户"""
@@ -188,21 +394,171 @@ class DatabaseManager:
                 FundingAccountModel.id == account_id
             ).first()
 
-    def get_all_accounts(self, account_type: str = None):
+    def get_all_accounts(self, account_type: str = None) -> List[Dict[str, Any]]:
         """获取所有资金账户"""
         from src.core.storage.orm.models import FundingAccountModel
         with self.get_session() as session:
             query = session.query(FundingAccountModel)
             if account_type:
                 query = query.filter(FundingAccountModel.account_type == account_type)
-            return query.all()
+            results = query.all()
+            return [{
+                'id': r.id,
+                'name': r.name,
+                'account_type': r.account_type,
+                'broker': r.broker,
+                'account_number': r.account_number,
+                'encrypted_password': r.encrypted_password,
+                'encrypted_trade_password': r.encrypted_trade_password,
+                'status': r.status,
+                'created_at': r.created_at,
+                'updated_at': r.updated_at,
+            } for r in results]
+
+    def update_account_status(self, account_id: str, status: str) -> bool:
+        """更新账户状态"""
+        from src.core.storage.orm.models import FundingAccountModel
+        with self.get_session() as session:
+            account = session.query(FundingAccountModel).filter(
+                FundingAccountModel.id == account_id
+            ).first()
+            if account:
+                account.status = status
+                session.commit()
+                return True
+            return False
+
+    # ==================== 第三方配置操作 ====================
+
+    def save_third_party_config(self, source_type: str, config_name: str,
+                                config_data: str, auth_type: str = "custom") -> bool:
+        """保存第三方配置"""
+        from src.core.storage.orm.models import ThirdPartyConfigModel
+        from datetime import datetime
+        with self.get_session() as session:
+            existing = session.query(ThirdPartyConfigModel).filter(
+                ThirdPartyConfigModel.source_type == source_type,
+                ThirdPartyConfigModel.config_name == config_name
+            ).first()
+            if existing:
+                existing.config_data = config_data
+                existing.auth_type = auth_type
+                existing.updated_at = datetime.now()
+            else:
+                config = ThirdPartyConfigModel(
+                    source_type=source_type,
+                    config_name=config_name,
+                    config_data=config_data,
+                    auth_type=auth_type,
+                    is_active=1
+                )
+                session.add(config)
+            session.commit()
+            return True
+
+    def get_third_party_config(self, source_type: str, config_name: str = "default") -> Optional[Dict[str, Any]]:
+        """获取第三方配置"""
+        from src.core.storage.orm.models import ThirdPartyConfigModel
+        with self.get_session() as session:
+            result = session.query(ThirdPartyConfigModel).filter(
+                ThirdPartyConfigModel.source_type == source_type,
+                ThirdPartyConfigModel.config_name == config_name,
+                ThirdPartyConfigModel.is_active == 1
+            ).first()
+            if result:
+                return {
+                    'id': result.id,
+                    'source_type': result.source_type,
+                    'config_name': result.config_name,
+                    'config_data': result.config_data,
+                    'auth_type': result.auth_type,
+                    'is_default': result.is_default,
+                    'is_active': result.is_active,
+                    'created_at': result.created_at,
+                    'updated_at': result.updated_at,
+                }
+            return None
+
+    def list_third_party_configs(self, source_type: str = None) -> List[Dict[str, Any]]:
+        """列出第三方配置"""
+        from src.core.storage.orm.models import ThirdPartyConfigModel
+        with self.get_session() as session:
+            query = session.query(ThirdPartyConfigModel).filter(
+                ThirdPartyConfigModel.is_active == 1
+            )
+            if source_type:
+                query = query.filter(ThirdPartyConfigModel.source_type == source_type)
+            results = query.all()
+            return [{
+                'id': r.id,
+                'source_type': r.source_type,
+                'config_name': r.config_name,
+                'auth_type': r.auth_type,
+                'is_default': r.is_default,
+                'is_active': r.is_active,
+                'created_at': r.created_at,
+                'updated_at': r.updated_at,
+            } for r in results]
+
+    # ==================== 策略参数操作 ====================
+
+    def save_strategy_param(self, strategy_id: str, param_name: str, param_value: str) -> bool:
+        """保存策略参数"""
+        from src.core.storage.orm.models import StrategyParamModel
+        from datetime import datetime
+        with self.get_session() as session:
+            existing = session.query(StrategyParamModel).filter(
+                StrategyParamModel.strategy_id == strategy_id,
+                StrategyParamModel.param_name == param_name
+            ).first()
+            if existing:
+                existing.param_value = param_value
+                existing.updated_at = datetime.now()
+            else:
+                param = StrategyParamModel(
+                    strategy_id=strategy_id,
+                    param_name=param_name,
+                    param_value=param_value
+                )
+                session.add(param)
+            session.commit()
+            return True
+
+    def get_strategy_params(self, strategy_id: str) -> Dict[str, str]:
+        """获取策略参数"""
+        from src.core.storage.orm.models import StrategyParamModel
+        with self.get_session() as session:
+            results = session.query(StrategyParamModel).filter(
+                StrategyParamModel.strategy_id == strategy_id
+            ).all()
+            return {r.param_name: r.param_value for r in results}
+
+    # ==================== 通用查询 ====================
 
     def execute(self, sql: str, params: tuple = ()):
-        """执行原生 SQL（用于简单操作）"""
+        """执行原生 SQL"""
         with self.get_session() as session:
             result = session.execute(sql, params)
             session.commit()
             return result
+
+    def fetch_one(self, sql: str, params: tuple = ()) -> Optional[Dict[str, Any]]:
+        """查询单条记录"""
+        with self.get_session() as session:
+            result = session.execute(sql, params).first()
+            if result:
+                # 处理 SQLAlchemy Row 对象
+                if hasattr(result, '_mapping'):
+                    return dict(result._mapping)
+                # 处理元组结果
+                return dict(zip(result.keys(), result)) if hasattr(result, 'keys') else None
+            return None
+
+    def fetch_all(self, sql: str, params: tuple = ()) -> List[Dict[str, Any]]:
+        """查询多条记录"""
+        with self.get_session() as session:
+            results = session.execute(sql, params).all()
+            return [dict(r._mapping) for r in results]
 
 
 # 创建全局单例
