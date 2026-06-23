@@ -54,8 +54,13 @@ class ParamUpdateRequest(BaseModel):
 @router.get("/list")
 async def list_strategies():
     """获取所有策略"""
-    return get_strategy_manager().get_all_status()
-
+    try:
+        result = get_strategy_manager().get_all_status()
+        logger.info(f"策略列表返回: {result}")
+        return result
+    except Exception as e:
+        logger.error(f"获取策略列表失败: {e}")
+        return {}
 
 @router.get("/{strategy_id}/status")
 async def get_strategy_status(strategy_id: str):

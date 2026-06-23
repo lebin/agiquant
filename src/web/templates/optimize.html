@@ -7,46 +7,154 @@
         <div class="card-header">优化设置</div>
         <div class="card-body">
             <div class="row">
-                <div class="col-md-3"><label>品种</label><select id="symbol-select" class="form-select"><option value="rb2401.SHFE">螺纹钢</option><option value="m2401.DCE">豆粕</option></select></div>
-                <div class="col-md-3"><label>开始日期</label><input type="date" id="start-date" class="form-control" value="2023-01-01"></div>
-                <div class="col-md-3"><label>结束日期</label><input type="date" id="end-date" class="form-control" value="2023-12-31"></div>
-                <div class="col-md-3"><label>试验次数</label><input type="number" id="n-trials" class="form-control" value="50"></div>
+                <div class="col-md-3">
+                    <label>品种</label>
+                    <select id="symbol-select" class="form-select">
+                        <option value="">请选择品种...</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label>开始日期</label>
+                    <input type="date" id="start-date" class="form-control" value="2023-01-01">
+                </div>
+                <div class="col-md-3">
+                    <label>结束日期</label>
+                    <input type="date" id="end-date" class="form-control" value="2023-12-31">
+                </div>
+                <div class="col-md-3">
+                    <label>试验次数</label>
+                    <input type="number" id="n-trials" class="form-control" value="50">
+                </div>
             </div>
             <div class="row mt-3">
-                <div class="col-md-4"><label>止损范围</label><div class="input-group"><input type="number" id="stop-loss-min" class="form-control" value="2"><span class="input-group-text">~</span><input type="number" id="stop-loss-max" class="form-control" value="10"></div></div>
-                <div class="col-md-4"><label>加仓步长范围</label><div class="input-group"><input type="number" id="pyramid-step-min" class="form-control" value="5"><span class="input-group-text">~</span><input type="number" id="pyramid-step-max" class="form-control" value="20"></div></div>
-                <div class="col-md-4"><label>最大加仓次数范围</label><div class="input-group"><input type="number" id="max-pyramid-min" class="form-control" value="3"><span class="input-group-text">~</span><input type="number" id="max-pyramid-max" class="form-control" value="6"></div></div>
+                <div class="col-md-4">
+                    <label>止损范围</label>
+                    <div class="input-group">
+                        <input type="number" id="stop-loss-min" class="form-control" value="2">
+                        <span class="input-group-text">~</span>
+                        <input type="number" id="stop-loss-max" class="form-control" value="10">
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label>加仓步长范围</label>
+                    <div class="input-group">
+                        <input type="number" id="pyramid-step-min" class="form-control" value="5">
+                        <span class="input-group-text">~</span>
+                        <input type="number" id="pyramid-step-max" class="form-control" value="20">
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label>最大加仓次数范围</label>
+                    <div class="input-group">
+                        <input type="number" id="max-pyramid-min" class="form-control" value="3">
+                        <span class="input-group-text">~</span>
+                        <input type="number" id="max-pyramid-max" class="form-control" value="6">
+                    </div>
+                </div>
             </div>
-            <div class="row mt-3"><div class="col-12"><button class="btn btn-primary w-100" onclick="runOptimization()">开始优化</button></div></div>
+            <div class="row mt-3">
+                <div class="col-12">
+                    <button class="btn btn-primary w-100" onclick="runOptimization()">开始优化</button>
+                </div>
+            </div>
         </div>
     </div>
     <div id="optimize-results" style="display:none;">
         <div class="card"><div class="card-header">优化结果</div><div class="card-body">
-            <div class="row"><div class="col-md-6"><h5>最佳参数</h5><pre id="best-params"></pre></div>
-            <div class="col-md-6"><h5>优化过程</h5><div id="optimization-chart" style="height:250px;"></div></div></div>
+            <div class="row">
+                <div class="col-md-6"><h5>最佳参数</h5><pre id="best-params"></pre></div>
+                <div class="col-md-6"><h5>优化过程</h5><div id="optimization-chart" style="height:250px;"></div></div>
+            </div>
         </div></div>
     </div>
 </div>
 
 <script>
+document.addEventListener('DOMContentLoaded', function() {
+    loadSymbolSelector('symbol-select');
+});
+
+async function loadSymbolSelector(selectorId) {
+    const select = document.getElementById(selectorId);
+    if (!select) return;
+
+    try {
+        const response = await fetch('/api/v1/symbol/list?page=1&page_size=500');
+        const data = await response.json();
+
+        if (data.items && data.items.length > 0) {
+            data.items.forEach(item => {
+                const option = document.createElement('option');
+                option.value = item.full_symbol || item.code;
+                const marketLabel = {
+                    'stock': '股票',
+                    'fund': '基金',
+                    'futures': '期货',
+                    'index': '指数'
+                }[item.market] || item.market;
+                option.textContent = `${item.full_symbol || item.code} - ${item.name} (${marketLabel})`;
+                select.appendChild(option);
+            });
+        }
+    } catch (error) {
+        console.error('加载品种列表失败:', error);
+    }
+}
+
 async function runOptimization() {
-    const response = await fetch('/api/v1/optimizer/run', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-            symbol: document.getElementById('symbol-select').value,
-            start_date: document.getElementById('start-date').value,
-            end_date: document.getElementById('end-date').value,
-            n_trials: parseInt(document.getElementById('n-trials').value),
-            param_ranges: {
-                stop_loss: [parseInt(document.getElementById('stop-loss-min').value), parseInt(document.getElementById('stop-loss-max').value)],
-                pyramid_step: [parseInt(document.getElementById('pyramid-step-min').value), parseInt(document.getElementById('pyramid-step-max').value)],
-                max_pyramid: [parseInt(document.getElementById('max-pyramid-min').value), parseInt(document.getElementById('max-pyramid-max').value)]
-            }
-        })
-    });
-    const data = await response.json();
-    document.getElementById('optimize-results').style.display = 'block';
-    document.getElementById('best-params').textContent = JSON.stringify(data.best_params, null, 2);
+    const symbol = document.getElementById('symbol-select').value;
+    if (!symbol) {
+        alert('请选择品种');
+        return;
+    }
+
+    const start = document.getElementById('start-date').value;
+    const end = document.getElementById('end-date').value;
+
+    if (!start || !end) {
+        alert('请选择日期范围');
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/v1/optimizer/run', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                symbol: symbol,
+                start_date: start,
+                end_date: end,
+                n_trials: parseInt(document.getElementById('n-trials').value) || 50,
+                param_ranges: {
+                    stop_loss: [
+                        parseInt(document.getElementById('stop-loss-min').value) || 2,
+                        parseInt(document.getElementById('stop-loss-max').value) || 10
+                    ],
+                    pyramid_step: [
+                        parseInt(document.getElementById('pyramid-step-min').value) || 5,
+                        parseInt(document.getElementById('pyramid-step-max').value) || 20
+                    ],
+                    max_pyramid: [
+                        parseInt(document.getElementById('max-pyramid-min').value) || 3,
+                        parseInt(document.getElementById('max-pyramid-max').value) || 6
+                    ]
+                }
+            })
+        });
+        const data = await response.json();
+
+        document.getElementById('optimize-results').style.display = 'block';
+        document.getElementById('best-params').textContent = JSON.stringify(data.best_params, null, 2);
+
+        if (data.history && data.history.length > 0 && typeof createBarChart === 'function') {
+            const trials = data.history.map((h, i) => `#${i+1}`);
+            const values = data.history.map(h => h.value || 0);
+            createBarChart('optimization-chart', trials, values, '优化过程', '目标值');
+        }
+    } catch (error) {
+        console.error('优化失败:', error);
+        alert('优化失败: ' + error.message);
+    }
 }
 </script>
 {% endblock %}

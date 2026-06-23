@@ -42,3 +42,46 @@
     <script src="/static/js/mobile.js"></script>
 </body>
 </html>
+<!-- File: src/web/templates/base.html (在 <script> 部分添加) -->
+<script>
+// 全局品种选择器加载函数
+async function loadSymbolSelector(selectorId, market, selected) {
+    const select = document.getElementById(selectorId);
+    if (!select) return;
+
+    try {
+        let url = '/api/v1/symbol/list?page=1&page_size=500';
+        if (market) {
+            url += `&market=${market}`;
+        }
+
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (data.items && data.items.length > 0) {
+            // 保留第一个选项（通常是 placeholder）
+            while (select.options.length > 1) {
+                select.remove(1);
+            }
+
+            data.items.forEach(item => {
+                const option = document.createElement('option');
+                option.value = item.full_symbol || item.code;
+                const marketLabel = {
+                    'stock': '股票',
+                    'fund': '基金',
+                    'futures': '期货',
+                    'index': '指数'
+                }[item.market] || item.market;
+                option.textContent = `${item.full_symbol || item.code} - ${item.name} (${marketLabel})`;
+                if (selected && (item.full_symbol === selected || item.code === selected)) {
+                    option.selected = true;
+                }
+                select.appendChild(option);
+            });
+        }
+    } catch (error) {
+        console.error('加载品种列表失败:', error);
+    }
+}
+</script>

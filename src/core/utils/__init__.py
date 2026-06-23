@@ -9,9 +9,10 @@
 提供系统通用的工具函数和类：
 1. logger: 日志系统（基于 loguru）
 2. SymbolManager: 代码规范管理器
-3. helpers: 通用辅助函数
-4. HolidayFetcher: 节假日管理器
-5. constants: 常量定义
+3. SymbolRegistry: 品种注册表（完整品种列表）
+4. helpers: 通用辅助函数
+5. HolidayFetcher: 节假日管理器
+6. constants: 常量定义
 
 设计原则：
 - 所有工具模块不依赖任何第三方数据源 SDK
@@ -20,6 +21,7 @@
 
 from .logger import logger
 from .symbol_manager import SymbolManager
+from .symbol_registry import SymbolRegistry, symbol_registry
 from .helpers import (
     to_json_serializable,
     safe_divide,
@@ -37,6 +39,8 @@ from .constants import (
 __all__ = [
     'logger',
     'SymbolManager',
+    'SymbolRegistry',
+    'symbol_registry',
     'to_json_serializable',
     'safe_divide',
     'calculate_drawdown',

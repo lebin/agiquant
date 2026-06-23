@@ -20,6 +20,8 @@
                 </thead>
                 <tbody id="position-table-body"></tbody>
             </table>
+            <div id="loading-message" class="text-center py-3">加载中...</div>
+            <div id="empty-message" class="text-center py-3 text-muted" style="display:none;">暂无持仓</div>
         </div>
     </div>
 </div>
@@ -28,27 +30,53 @@
 document.addEventListener('DOMContentLoaded', loadPositions);
 
 async function loadPositions() {
+    const tbody = document.getElementById('position-table-body');
+    const loadingMsg = document.getElementById('loading-message');
+    const emptyMsg = document.getElementById('empty-message');
+
     try {
         const response = await fetch('/api/v1/portfolio/positions');
         const data = await response.json();
-        const tbody = document.getElementById('position-table-body');
+
+        loadingMsg.style.display = 'none';
+
+        // 调试日志
+        console.log('持仓数据:', data);
+
+        // 检查数据是否为空
+        if (!data || Object.keys(data).length === 0) {
+            emptyMsg.style.display = 'block';
+            return;
+        }
+
         tbody.innerHTML = '';
+        emptyMsg.style.display = 'none';
+
         for (const [symbol, pos] of Object.entries(data)) {
-            const pnl = pos.unrealized_pnl || 0;
+            // 安全获取数值
+            const qty = pos.qty || pos.quantity || 0;
+            const avgPrice = pos.avg_price || pos.avgPrice || 0;
+            const currentPrice = pos.current_price || pos.currentPrice || 0;
+            const pnl = pos.unrealized_pnl || pos.unrealizedPnl || 0;
+            const direction = pos.direction || 'long';
+
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td>${symbol}</td>
-                <td><span class="badge ${pos.direction === 'long' ? 'bg-success' : 'bg-danger'}">${pos.direction || 'long'}</span></td>
-                <td>${pos.qty}</td>
-                <td>${(pos.avg_price || 0).toFixed(2)}</td>
-                <td>${(pos.current_price || 0).toFixed(2)}</td>
-                <td class="${pnl >= 0 ? 'text-success' : 'text-danger'}">${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}</td>
+                <td><strong>${symbol}</strong></td>
+                <td><span class="badge ${direction === 'long' ? 'bg-success' : 'bg-danger'}">${direction === 'long' ? '多头' : '空头'}</span></td>
+                <td>${qty}</td>
+                <td>${avgPrice.toFixed(2)}</td>
+                <td>${currentPrice.toFixed(2)}</td>
+                <td class="${pnl >= 0 ? 'text-success' : 'text-danger'} font-weight-bold">${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}</td>
                 <td><button class="btn btn-sm btn-danger" onclick="closePosition('${symbol}')">平仓</button></td>
             `;
             tbody.appendChild(tr);
         }
+
     } catch (error) {
         console.error('加载持仓失败:', error);
+        loadingMsg.textContent = '❌ 加载失败: ' + error.message;
+        loadingMsg.className = 'text-center py-3 text-danger';
     }
 }
 
