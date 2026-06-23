@@ -1,3 +1,5 @@
+// File: src/web/src/api/auth.ts
+
 import request from '@/utils/request'
 
 /**

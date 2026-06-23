@@ -1,3 +1,5 @@
+<!-- File: src/web/src/App.vue -->
+
 <template>
   <router-view />
 </template>

@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/report/index.vue -->
+
 <template>
   <div class="report-container">
     <!-- 生成报告 -->

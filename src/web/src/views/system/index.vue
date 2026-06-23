@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/system/index.vue -->
+
 <template>
   <div class="config-container">
     <el-tabs v-model="activeTab" type="border-card">

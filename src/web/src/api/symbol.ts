@@ -1,3 +1,5 @@
+// File: src/web/src/api/symbol.ts
+
 import request from '@/utils/request'
 
 /**

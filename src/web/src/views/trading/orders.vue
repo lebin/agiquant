@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/trading/orders.vue -->
+
 <template>
   <div class="order-management">
     <el-card shadow="hover">

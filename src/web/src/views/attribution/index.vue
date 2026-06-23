@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/attribution/index.vue -->
+
 <template>
   <div class="attribution-container">
     <!-- 筛选条件 -->

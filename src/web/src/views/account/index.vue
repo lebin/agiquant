@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/account/index.vue -->
+
 <template>
   <div class="account-container">
     <!-- 统计卡片 -->

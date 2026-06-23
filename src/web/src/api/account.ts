@@ -1,3 +1,5 @@
+// File: src/web/src/api/account.ts
+
 import request from '@/utils/request'
 
 // 获取账户列表

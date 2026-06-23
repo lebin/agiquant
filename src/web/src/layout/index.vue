@@ -1,3 +1,5 @@
+<!-- File: src/web/src/layout/index.vue -->
+
 <template>
   <el-container class="layout-container">
     <!-- 侧边栏 -->

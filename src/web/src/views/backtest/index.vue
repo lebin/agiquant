@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/backtest/index.vue -->
+
 <template>
   <div class="backtest-container">
     <el-card shadow="hover">

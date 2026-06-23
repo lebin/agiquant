@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/strategy/index.vue -->
+
 <template>
   <div class="strategy-container">
     <!-- 策略统计卡片 -->

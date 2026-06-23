@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/risk/index.vue -->
+
 <template>
   <div class="risk-management">
     <el-card shadow="hover">

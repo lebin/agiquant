@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/config/index.vue -->
+
 <template>
   <div class="config-center-container">
     <el-tabs v-model="activeTab">

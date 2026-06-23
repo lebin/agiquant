@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/portfolio/index.vue -->
+
 <template>
   <div class="portfolio-container">
     <el-card shadow="hover">

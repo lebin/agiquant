@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/market/index.vue -->
+
 <template>
   <div class="market-container">
     <el-card class="search-card">

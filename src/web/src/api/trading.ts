@@ -1,3 +1,5 @@
+// File: src/web/src/api/trading.ts
+
 import request from '@/utils/request'
 
 /**

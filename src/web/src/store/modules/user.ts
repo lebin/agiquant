@@ -1,3 +1,5 @@
+// File: src/web/src/store/modules/user.ts
+
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 

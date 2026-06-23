@@ -1,3 +1,5 @@
+// File: src/web/src/api/attribution.ts
+
 import request from '@/utils/request'
 
 /**

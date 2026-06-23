@@ -1,3 +1,5 @@
+// File: src/web/src/api/strategy.ts
+
 import request from '@/utils/request'
 
 /**

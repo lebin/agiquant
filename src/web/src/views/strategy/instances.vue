@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/strategy/instances.vue -->
+
 <template>
   <div class="strategy-instance-container">
     <el-card shadow="hover">

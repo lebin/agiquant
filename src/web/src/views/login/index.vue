@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/login/index.vue -->
+
 <template>
   <div class="login-container">
     <div class="login-box">

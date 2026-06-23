@@ -1,3 +1,5 @@
+<!-- File: src/web/src/views/market/kline.vue -->
+
 <template>
   <div class="kline-container">
     <el-card shadow="hover">
