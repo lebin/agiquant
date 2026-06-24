@@ -19,9 +19,9 @@ AgiQuant 量化交易系统 - 主入口
 """
 
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
+import os
 
 # ==================== 导入 API 路由 ====================
 # 注意：这些路由导入的是函数定义，不触发第三方库加载
@@ -33,15 +33,18 @@ from src.api.ws_market_api import router as ws_market_router
 app = FastAPI(
     title="AgiQuant 量化交易系统",
     description="基于江恩（W.D. Gann）交易理论的AI量化交易系统",
-    version="5.2.0",
+    version="5.3.0",
 )
 
 # ==================== 配置 CORS ====================
+# 生产环境应设置为具体域名
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "*").split(",")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # 生产环境应设置为具体域名
+    allow_origins=ALLOWED_ORIGINS if ALLOWED_ORIGINS != ["*"] else ["*"],
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -49,7 +52,7 @@ app.add_middleware(
 # 认证路由（不需要 /api/v1 前缀）
 app.include_router(auth_router, prefix="/api")
 
-# API 路由（v1_router已包含/v1前缀）
+# API 路由（v1_router 已包含 /v1 前缀）
 app.include_router(v1_router, prefix="/api")
 
 # WebSocket 行情推送路由
@@ -65,7 +68,7 @@ async def health_check():
     用于监控系统运行状态，不依赖任何第三方服务。
     返回系统版本号和状态。
     """
-    return {"status": "ok", "version": "5.2.0"}
+    return {"status": "ok", "version": "5.3.0"}
 
 
 # ==================== 启动入口 ====================

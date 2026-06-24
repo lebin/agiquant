@@ -4,7 +4,7 @@
 # File: src/__init__.py
 
 """
-AgiQuant 源码根目录
+AgiQuant 量化交易系统 - 源码根目录
 
 设计原则：
 1. 此文件仅用于标记 src 为 Python 包
