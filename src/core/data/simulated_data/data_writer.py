@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/data/builtin_data/data_writer.py
+# File: src/core/data/simulated_data/data_writer.py
 
 """
 CSV数据写入器 - 按日期去重追加
@@ -28,23 +28,11 @@ class DataWriter:
     """CSV数据写入器 - 按日期去重追加"""
 
     def __init__(self):
-        """初始化数据写入器"""
         self.data_root = Path(settings.DATA_ROOT).expanduser()
         self.auto_save = settings.AUTO_SAVE_CSV
 
     def append_to_csv(self, df: pd.DataFrame, symbol: str, frequency: str = "1d") -> bool:
-        """
-        按日期去重追加写入CSV
-
-        Args:
-            df: 要写入的K线数据（包含 datetime 索引或列）
-            symbol: 品种代码
-            frequency: K线周期
-
-        Returns:
-            True: 写入成功
-            False: 写入失败
-        """
+        """按日期去重追加写入CSV"""
         if not self.auto_save:
             logger.debug("自动保存CSV已禁用")
             return False
@@ -62,10 +50,8 @@ class DataWriter:
         if not file_path:
             return False
 
-        # 确保目录存在
         file_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # 准备数据：确保 datetime 列存在
         df_to_save = df.copy()
         if 'datetime' not in df_to_save.columns:
             if df_to_save.index.name == 'datetime' or isinstance(df_to_save.index, pd.DatetimeIndex):
@@ -74,7 +60,6 @@ class DataWriter:
                 logger.warning("数据缺少 datetime 索引，无法写入")
                 return False
 
-        # 如果文件存在，合并去重
         if file_path.exists():
             try:
                 existing = pd.read_csv(file_path, encoding='utf-8')
@@ -82,7 +67,6 @@ class DataWriter:
                     existing.rename(columns={'日期': 'datetime'}, inplace=True)
                 existing['datetime'] = pd.to_datetime(existing['datetime'])
 
-                # 合并去重（按 datetime 去重，保留最新）
                 combined = pd.concat([existing, df_to_save])
                 combined = combined.drop_duplicates(subset=['datetime'], keep='last')
                 combined = combined.sort_values('datetime')
@@ -90,12 +74,10 @@ class DataWriter:
 
                 logger.info(f"CSV数据已追加: {file_path} ({len(df_to_save)} 条新数据)")
                 return True
-
             except Exception as e:
                 logger.error(f"合并CSV失败: {e}")
                 return False
 
-        # 新文件直接写入
         try:
             df_to_save.to_csv(file_path, index=False, encoding='utf-8')
             logger.info(f"CSV数据已创建: {file_path} ({len(df_to_save)} 条)")
@@ -105,7 +87,6 @@ class DataWriter:
             return False
 
     def _parse_symbol(self, symbol: str) -> Optional[dict]:
-        """解析品种代码"""
         if '.' not in symbol:
             return None
 
@@ -129,7 +110,6 @@ class DataWriter:
         return {'exchange': exchange_dir, 'sub_dir': sub_dir, 'code': code}
 
     def _get_file_path(self, parsed: dict, frequency: str) -> Optional[Path]:
-        """获取文件路径"""
         freq_map = {'1d': '1d', '1h': '1h', '1m': '1m'}
         file_name = f"{parsed['code']}_{freq_map.get(frequency, '1d')}.csv"
         return self.data_root / "code" / "d" / parsed['exchange'] / parsed['sub_dir'] / file_name

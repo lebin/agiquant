@@ -70,6 +70,8 @@ class Order(BaseModel):
     strategy_id: Optional[str] = None            # 策略ID
     signal_type: Optional[str] = None            # 信号类型
     comment: Optional[str] = None                # 备注
+    user_id: Optional[str] = None                # 用户ID（多租户隔离）
+    idempotent_key: Optional[str] = None         # 幂等键
 
     class Config:
         """Pydantic 配置"""

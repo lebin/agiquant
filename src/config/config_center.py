@@ -20,6 +20,7 @@
 import json
 from pathlib import Path
 from typing import Dict, Optional
+from src.core.utils.logger import logger
 
 
 class ConfigCenter:
@@ -38,25 +39,26 @@ class ConfigCenter:
         self.config_file = Path("data/config.json")
         self.default_config = {
             "default_data_source": {
-                "futures": "builtin",
-                "stock": "builtin"
+                "futures": "simulated",   # ★ 默认数据源：模拟数据源
+                "stock": "simulated"      # ★ 默认数据源：模拟数据源
             },
             "default_trading_source": {
-                "futures": "builtin",
-                "stock": "builtin"
+                "futures": "simulated",
+                "stock": "simulated"
             },
             "current_data_source": {},
             "current_trading_source": {},
             # 所有支持的数据源/交易接口信息
             "source_support": {
-                "builtin": {"data": True, "trade": False, "markets": ["futures", "stock"]},
+                "simulated": {"data": True, "trade": False, "markets": ["futures", "stock"]},
                 "tqsdk": {"data": True, "trade": True, "markets": ["futures"]},
                 "ctp": {"data": True, "trade": True, "markets": ["futures"]},
                 "xtquant": {"data": True, "trade": True, "markets": ["stock", "fund", "index", "option"]},
-                "myquant": {"data": True, "trade": True, "markets": ["stock", "futures"]},   # 掘金量化 gm token
+                "myquant": {"data": True, "trade": True, "markets": ["stock", "futures"]},
                 "joinquant": {"data": True, "trade": False, "markets": ["stock", "futures"]},
                 "ricequant": {"data": True, "trade": False, "markets": ["stock", "futures"]},
                 "tushare": {"data": True, "trade": False, "markets": ["stock", "futures"]},
+                "akshare": {"data": True, "trade": False, "markets": ["stock", "futures"]},
                 "tickflow": {"data": True, "trade": False, "markets": ["stock", "futures"]},
                 "tiger": {"data": True, "trade": True, "markets": ["stock"]},
                 "futu": {"data": True, "trade": True, "markets": ["stock", "fund"]},
@@ -72,7 +74,6 @@ class ConfigCenter:
             try:
                 with open(self.config_file, 'r', encoding='utf-8') as f:
                     saved = json.load(f)
-                    # 合并保存的配置到默认配置（保留新字段）
                     self.default_config.update(saved)
             except Exception as e:
                 logger.warning(f"加载配置失败: {e}")
@@ -99,7 +100,7 @@ class ConfigCenter:
             return self.default_config["current_data_source"][symbol]
 
         market_type = self._get_market_type(symbol)
-        return self.default_config["default_data_source"].get(market_type, "builtin")
+        return self.default_config["default_data_source"].get(market_type, "simulated")
 
     def set_data_source(self, symbol: str, source_name: str):
         """
@@ -135,7 +136,7 @@ class ConfigCenter:
             return self.default_config["current_trading_source"][symbol]
 
         market_type = self._get_market_type(symbol)
-        return self.default_config["default_trading_source"].get(market_type, "builtin")
+        return self.default_config["default_trading_source"].get(market_type, "simulated")
 
     def set_trading_source(self, symbol: str, source_name: str):
         """

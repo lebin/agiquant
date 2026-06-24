@@ -94,21 +94,7 @@ class FuturesSignalDetector:
         return 0
 
     def detect_double_bottom(self, df: pd.DataFrame, window: int = 20) -> int:
-        """
-        检测双底形态
-
-        条件：
-        1. 最近 window 根 K 线中形成两个低点
-        2. 第二个低点 > 第一个低点 * 0.98
-        3. 当前收盘价 > 前一根收盘价
-
-        Args:
-            df: K线数据
-            window: 回看窗口
-
-        Returns:
-            1: 检测到信号, 0: 未检测到
-        """
+        """检测双底形态"""
         if len(df) < window:
             return 0
 
@@ -122,19 +108,7 @@ class FuturesSignalDetector:
         return 0
 
     def detect_breakout(self, df: pd.DataFrame, lookback: int = 50) -> int:
-        """
-        检测突破老顶
-
-        条件：
-        1. 当前收盘价 > 最近 lookback 根 K 线最高价 * 1.01
-
-        Args:
-            df: K线数据
-            lookback: 回看窗口
-
-        Returns:
-            1: 检测到信号, 0: 未检测到
-        """
+        """检测突破老顶"""
         if len(df) < lookback:
             return 0
 

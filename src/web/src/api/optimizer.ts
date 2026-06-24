@@ -1,10 +1,9 @@
 // File: src/web/src/api/optimizer.ts
-
-import request from '@/utils/request'
-
 /**
  * 参数优化 API
+ * 功能：策略参数优化和组合优化
  */
+import request from '@/utils/request'
 
 // 运行参数优化
 export function runOptimizer(data: {
@@ -28,5 +27,19 @@ export function getOptimizerHistory(params?: {
     url: '/v1/optimizer/history',
     method: 'get',
     params
+  })
+}
+
+// 组合优化
+export function optimizePortfolio(data: {
+  symbols: string[]
+  start_date: string
+  end_date: string
+  method: 'max_sharpe' | 'min_volatility' | 'max_return'
+}) {
+  return request({
+    url: '/v1/optimizer/portfolio',
+    method: 'post',
+    data
   })
 }

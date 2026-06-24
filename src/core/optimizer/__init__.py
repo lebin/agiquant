@@ -9,6 +9,7 @@
 功能：
 1. 策略参数自动优化（基于 Optuna）
 2. 多目标优化支持
+3. 组合优化（最大夏普/最小波动）
 
 依赖：
     optuna>=3.6.0
@@ -20,5 +21,6 @@
 """
 
 from .strategy_optimizer import StrategyOptimizer
+from .portfolio_optimizer import PortfolioOptimizer
 
-__all__ = ['StrategyOptimizer']
+__all__ = ['StrategyOptimizer', 'PortfolioOptimizer']

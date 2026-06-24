@@ -141,18 +141,14 @@ class AKShareDataSource(BaseDataSource):
             # 期货数据
             elif exchange in ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']:
                 try:
-                    # 尝试使用新浪接口
                     df = ak.futures_sina(symbol=f"{exchange.lower()}_{code.lower()}")
                     if not df.empty:
                         return df
                 except:
                     pass
-
-                # 备用：获取连续合约数据
                 df = ak.futures_main_sina(symbol=code)
                 return df
 
-            # 默认尝试股票接口
             df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start_time, end_date=end_time)
             return df
 
@@ -184,13 +180,10 @@ class AKShareDataSource(BaseDataSource):
                     'amount': float(tick.get('成交额', 0)),
                     'change': float(tick.get('涨跌幅', 0)),
                     'bid_price': float(tick.get('买一价', 0)),
-                    'bid_volume': int(tick.get('买一手', 0)),
                     'ask_price': float(tick.get('卖一价', 0)),
-                    'ask_volume': int(tick.get('卖一手', 0)),
                     'timestamp': pd.Timestamp.now().isoformat()
                 }
 
-            # 期货实时行情
             elif exchange in ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']:
                 df = ak.futures_sina(symbol=f"{exchange.lower()}_{code.lower()}")
                 if not df.empty:
@@ -215,32 +208,15 @@ class AKShareDataSource(BaseDataSource):
         if df.empty:
             return df
 
-        # 常见字段映射
         column_mapping = {
-            '日期': 'datetime',
-            '时间': 'datetime',
-            '交易日期': 'datetime',
-            'open': 'open',
-            '开盘': 'open',
-            '开盘价': 'open',
-            'high': 'high',
-            '最高': 'high',
-            '最高价': 'high',
-            'low': 'low',
-            '最低': 'low',
-            '最低价': 'low',
-            'close': 'close',
-            '收盘': 'close',
-            '收盘价': 'close',
-            '最新价': 'close',
-            'volume': 'volume',
-            '成交量': 'volume',
-            'vol': 'volume',
-            'amount': 'amount',
-            '成交额': 'amount',
-            'change': 'change',
-            '涨跌幅': 'change',
-            'pct_change': 'change'
+            '日期': 'datetime', '时间': 'datetime', '交易日期': 'datetime',
+            'open': 'open', '开盘': 'open', '开盘价': 'open',
+            'high': 'high', '最高': 'high', '最高价': 'high',
+            'low': 'low', '最低': 'low', '最低价': 'low',
+            'close': 'close', '收盘': 'close', '收盘价': 'close', '最新价': 'close',
+            'volume': 'volume', '成交量': 'volume', 'vol': 'volume',
+            'amount': 'amount', '成交额': 'amount',
+            'change': 'change', '涨跌幅': 'change',
         }
 
         # 重命名列

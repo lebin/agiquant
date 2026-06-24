@@ -54,15 +54,9 @@ class ExecutorFactory:
         logger.debug("执行器工厂初始化完成（懒加载模式）")
 
     def _configure_executors(self):
-        """
-        配置所有可用的执行器（仅记录导入路径，不实际导入）
-
-        ★ myquant: 掘金量化（gm），使用 token 认证
-        """
+        """配置所有可用的执行器（仅记录导入路径，不实际导入）"""
         self._executor_imports = [
-            # ★ 掘金量化（gm token 认证）
             ('myquant', 'src.core.execution.myquant_executor', 'MyQuantExecutor'),
-            # 其他执行器
             ('tqsdk', 'src.core.execution.tqsdk_executor', 'TqSdkExecutor'),
             ('ctp', 'src.core.execution.ctp_executor', 'CTPExecutor'),
             ('xtquant', 'src.core.execution.xtquant_executor', 'XtQuantExecutor'),

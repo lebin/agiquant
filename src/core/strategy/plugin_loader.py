@@ -101,6 +101,33 @@ class PluginLoader:
             except Exception as e:
                 logger.error(f"加载策略插件失败 {py_file.name}: {e}")
 
+        # 加载自定义策略目录
+        custom_dir = plugin_path / "custom"
+        if custom_dir.exists():
+            for py_file in custom_dir.glob("*.py"):
+                if py_file.name.startswith("_"):
+                    continue
+                try:
+                    spec = importlib.util.spec_from_file_location(
+                        f"src.strategies.custom.{py_file.stem}",
+                        py_file
+                    )
+                    if spec is None or spec.loader is None:
+                        continue
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    for name, obj in module.__dict__.items():
+                        if (isinstance(obj, type) and
+                            issubclass(obj, BaseStrategy) and
+                            obj is not BaseStrategy and
+                            hasattr(obj, 'STRATEGY_ID')):
+                            strategy_id = getattr(obj, 'STRATEGY_ID')
+                            if strategy_id:
+                                self._plugins[strategy_id] = obj
+                                logger.info(f"加载自定义策略: {strategy_id} ({obj.STRATEGY_NAME})")
+                except Exception as e:
+                    logger.error(f"加载自定义策略失败 {py_file.name}: {e}")
+
         PluginLoader._loaded = True
         logger.info(f"策略插件加载完成: {len(self._plugins)} 个")
         return self._plugins

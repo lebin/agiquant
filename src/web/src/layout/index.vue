@@ -1,5 +1,12 @@
 <!-- File: src/web/src/layout/index.vue -->
 
+<!--
+  主布局组件
+  功能：
+  1. 侧边栏导航（可折叠）
+  2. 顶部导航栏（面包屑 + 用户信息 + 消息铃铛）
+  3. 主内容区（路由出口）
+-->
 <template>
   <el-container class="layout-container">
     <!-- 侧边栏 -->
@@ -8,7 +15,7 @@
         <img v-if="!isCollapse" src="@/assets/images/logo.svg" alt="AgiQuant" class="logo" />
         <span v-if="!isCollapse" class="logo-text">AgiQuant</span>
       </div>
-      
+
       <el-menu
         :default-active="activeMenu"
         :collapse="isCollapse"
@@ -40,12 +47,14 @@
             </el-breadcrumb-item>
           </el-breadcrumb>
         </div>
-        
+
         <div class="header-right">
+          <!-- 消息铃铛 -->
+          <NotificationBell />
           <el-dropdown>
             <span class="user-info">
               <el-icon><User /></el-icon>
-              <span>{{ userInfo?.username || '管理员' }}</span>
+              <span>{{ userInfo?.nickname || userInfo?.username || '管理员' }}</span>
             </span>
             <template #dropdown>
               <el-dropdown-menu>
@@ -74,6 +83,7 @@ import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/store/modules/user'
+import NotificationBell from '@/components/Common/NotificationBell.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -92,16 +102,14 @@ const currentRoute = computed(() => {
   return route
 })
 
-const toggleCollapse = () => {
-  isCollapse.value = !isCollapse.value
-}
-
-// 用户信息
 const userInfo = computed(() => {
   return userStore.getUserInfo()
 })
 
-// 登出
+const toggleCollapse = () => {
+  isCollapse.value = !isCollapse.value
+}
+
 const handleLogout = async () => {
   try {
     await ElMessageBox.confirm('确定要退出登录吗？', '提示', {
@@ -109,8 +117,7 @@ const handleLogout = async () => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    
-    // 调用后端登出API
+
     const token = userStore.token
     if (token) {
       try {
@@ -119,7 +126,7 @@ const handleLogout = async () => {
         console.error('登出API调用失败', error)
       }
     }
-    
+
     userStore.logout()
     router.push('/login')
   } catch (error) {
@@ -138,19 +145,19 @@ const handleLogout = async () => {
   background-color: #304156;
   transition: width 0.3s;
   overflow-x: hidden;
-  
+
   .logo-container {
     height: 60px;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 10px;
-    
+
     .logo {
       height: 40px;
       margin-right: 10px;
     }
-    
+
     .logo-text {
       color: #fff;
       font-size: 18px;
@@ -171,24 +178,27 @@ const handleLogout = async () => {
   align-items: center;
   justify-content: space-between;
   padding: 0 20px;
-  
+
   .header-left {
     display: flex;
     align-items: center;
     gap: 15px;
-    
+
     .collapse-btn {
       font-size: 20px;
       cursor: pointer;
       transition: color 0.3s;
-      
       &:hover {
         color: #409EFF;
       }
     }
   }
-  
+
   .header-right {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+
     .user-info {
       display: flex;
       align-items: center;
@@ -197,7 +207,6 @@ const handleLogout = async () => {
       padding: 8px 12px;
       border-radius: 4px;
       transition: background-color 0.3s;
-      
       &:hover {
         background-color: #f5f7fa;
       }

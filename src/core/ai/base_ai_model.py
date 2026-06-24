@@ -103,7 +103,6 @@ class BaseAIModel(ABC):
 
         # 删除空值
         df = df.dropna()
-
         return df
 
     def _calculate_rsi(self, prices: pd.Series, period: int = 14) -> pd.Series:

@@ -7,8 +7,8 @@
 TqSdk 数据源适配器（期货）
 
 功能：
-1. 获取历史 K 线数据
-2. 获取实时行情
+1. 获取历史 K 线数据（期货）
+2. 获取实时行情（期货）
 3. 健康检查与重连
 
 依赖：
@@ -63,7 +63,6 @@ class TqSdkDataSource(BaseDataSource):
         self._api = None
         self._connected = False
 
-        # 从配置读取（如果未传入）
         if not self.username or not self.password:
             from src.config.settings import settings
             self.username = getattr(settings, 'TQ_USERNAME', '')
@@ -111,7 +110,6 @@ class TqSdkDataSource(BaseDataSource):
         try:
             tqsdk_symbol = self.symbol_manager.to_tqsdk(symbol)
 
-            # 频率映射
             freq_map = {'1d': 86400, '1h': 3600, '1m': 60, 'tick': 0}
             duration = freq_map.get(frequency, 86400)
 

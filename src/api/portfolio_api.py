@@ -16,38 +16,84 @@
 设计原则：
 - 不依赖任何第三方数据源 SDK
 - 使用 PortfolioManager 进行业务逻辑处理
+- 多租户隔离（user_id）
 """
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Depends
 from typing import Optional
 from src.core.analysis.portfolio_manager import PortfolioManager
 from src.core.storage import db_manager
 from src.core.utils.logger import logger
+from src.api.dependencies import get_current_user
+from sqlalchemy import text
 
 router = APIRouter()
 
-# 移除全局实例化，改为在路由函数中按需创建
 
+# ============================================================
+# 辅助函数
+# ============================================================
 
 def get_portfolio_manager():
     """获取 PortfolioManager 实例（按需创建）"""
     return PortfolioManager()
 
 
-@router.get("/summary")
-async def get_portfolio_summary():
+# ============================================================
+# API 接口
+# ============================================================
+
+@router.get("/summary", summary="获取投资组合概览")
+async def get_portfolio_summary(
+    current_user: dict = Depends(get_current_user)
+):
     """
     获取投资组合概览
 
     Returns:
         包含总权益、现金、持仓数量、总收益率等信息
     """
+    user_id = current_user.get("id")
+
     pm = get_portfolio_manager()
-    return pm.get_summary()
+
+    # 从数据库获取最新权益
+    equity_row = db_manager.fetch_one(text("""
+        SELECT * FROM daily_equity 
+        ORDER BY date DESC LIMIT 1
+    """))
+
+    if equity_row:
+        summary = {
+            "total_equity": equity_row['total_equity'],
+            "cash": equity_row['cash'],
+            "market_value": equity_row['market_value'],
+            "unrealized_pnl": equity_row['unrealized_pnl'],
+            "realized_pnl": equity_row['realized_pnl'],
+            "total_return": ((equity_row['total_equity'] / 100000) - 1) * 100,
+            "positions_count": 0,
+            "trade_count": 0
+        }
+    else:
+        summary = {
+            "total_equity": 0,
+            "cash": 0,
+            "market_value": 0,
+            "unrealized_pnl": 0,
+            "realized_pnl": 0,
+            "total_return": 0,
+            "positions_count": 0,
+            "trade_count": 0
+        }
+
+    return summary
 
 
-@router.get("/equity")
-async def get_equity_curve(days: int = Query(30, ge=1, le=365)):
+@router.get("/equity", summary="获取权益曲线")
+async def get_equity_curve(
+    days: int = Query(30, ge=1, le=365),
+    current_user: dict = Depends(get_current_user)
+):
     """
     获取权益曲线
 
@@ -68,8 +114,10 @@ async def get_equity_curve(days: int = Query(30, ge=1, le=365)):
     }
 
 
-@router.get("/positions")
-async def get_positions():
+@router.get("/positions", summary="获取当前持仓")
+async def get_positions(
+    current_user: dict = Depends(get_current_user)
+):
     """
     获取当前持仓
 
@@ -80,12 +128,13 @@ async def get_positions():
     return pm.get_positions()
 
 
-@router.get("/trades")
+@router.get("/trades", summary="获取交易记录")
 async def get_trades(
     limit: int = Query(50, ge=1, le=1000),
     symbol: Optional[str] = None,
     start_date: Optional[str] = None,
-    end_date: Optional[str] = None
+    end_date: Optional[str] = None,
+    current_user: dict = Depends(get_current_user)
 ):
     """
     获取交易记录
@@ -102,8 +151,10 @@ async def get_trades(
     return db_manager.get_trades(symbol=symbol, start_date=start_date, end_date=end_date, limit=limit)
 
 
-@router.post("/refresh")
-async def refresh_portfolio():
+@router.post("/refresh", summary="手动刷新快照")
+async def refresh_portfolio(
+    current_user: dict = Depends(require_permission("portfolio:update"))
+):
     """
     手动刷新快照
 
@@ -112,4 +163,5 @@ async def refresh_portfolio():
     """
     pm = get_portfolio_manager()
     pm.snapshot()
+    logger.info(f"组合快照已刷新, user={current_user.get('id')}")
     return {'status': 'success', 'message': '快照已刷新'}

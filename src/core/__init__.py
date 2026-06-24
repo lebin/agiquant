@@ -100,55 +100,37 @@ __all__ = [
 
 
 def get_data_source(symbol: str):
-    """
-    获取数据源实例（懒加载）
-    首次调用时自动导入 data 模块
-    """
+    """获取数据源实例（懒加载），首次调用时自动导入 data 模块"""
     from src.core.data.data_source_factory import data_source_factory
     return data_source_factory.get_data_source(symbol)
 
 
 def get_executor(symbol: str):
-    """
-    获取交易执行器实例（懒加载）
-    首次调用时自动导入 execution 模块
-    """
+    """获取交易执行器实例（懒加载），首次调用时自动导入 execution 模块"""
     from src.core.execution.executor_factory import executor_factory
     return executor_factory.get_executor(symbol)
 
 
 def get_strategy_manager():
-    """
-    获取策略管理器实例（懒加载）
-    首次调用时自动导入 strategy 模块
-    """
+    """获取策略管理器实例（懒加载），首次调用时自动导入 strategy 模块"""
     from src.core.strategy.strategy_manager import StrategyManager
     return StrategyManager()
 
 
 def get_plugin_manager():
-    """
-    获取策略插件管理器实例（懒加载）
-    首次调用时自动导入 strategy 模块
-    """
+    """获取策略插件管理器实例（懒加载），首次调用时自动导入 strategy 模块"""
     from src.core.strategy.plugin_manager import plugin_manager
     return plugin_manager
 
 
 def get_backtest_engine():
-    """
-    获取回测引擎实例（懒加载）
-    首次调用时自动导入 backtest 模块
-    """
+    """获取回测引擎实例（懒加载），首次调用时自动导入 backtest 模块"""
     from src.core.backtest.event_driven_engine import EventDrivenEngine
     return EventDrivenEngine()
 
 
 def get_optimizer():
-    """
-    获取优化器实例（懒加载）
-    首次调用时自动导入 optimizer 和 backtest 模块
-    """
+    """获取优化器实例（懒加载），首次调用时自动导入 optimizer 和 backtest 模块"""
     from src.core.optimizer.strategy_optimizer import StrategyOptimizer
     from src.core.backtest.vectorbt_runner import VectorBTRunner
     return StrategyOptimizer(VectorBTRunner())

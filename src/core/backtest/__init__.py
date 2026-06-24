@@ -11,6 +11,7 @@
 2. VectorBT 向量化回测
 3. 回测对比分析
 4. 滑点模型
+5. 组合回测
 
 设计原则：
 - 不依赖任何第三方数据源 SDK
@@ -26,6 +27,7 @@ from .bar_generator import BarGenerator, Bar
 from .order_executor import OrderExecutor, OrderSide, OrderStatus, SimOrder
 from .position_manager import PositionManager
 from .event_driven_engine import EventDrivenEngine
+from .portfolio_backtest import PortfolioBacktest
 
 __all__ = [
     'VectorBTRunner',
@@ -43,4 +45,5 @@ __all__ = [
     'SimOrder',
     'PositionManager',
     'EventDrivenEngine',
+    'PortfolioBacktest',
 ]

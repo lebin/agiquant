@@ -171,7 +171,7 @@ class LSTMPredictor(BaseAIModel):
             训练结果字典
         """
         if not _TORCH_AVAILABLE:
-            return {'status': 'failed', 'reason': 'PyTorch 未安装，请执行: pip install torch>=2.6.0'}
+            return {'status': 'failed', 'reason': 'PyTorch 未安装'}
 
         df_features = self.preprocess(df)
         data = df_features.values

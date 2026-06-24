@@ -1,3 +1,4 @@
+// File: src/web/tsconfig.node.json
 {
   "compilerOptions": {
     "composite": true,

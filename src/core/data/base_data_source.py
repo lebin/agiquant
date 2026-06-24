@@ -35,7 +35,7 @@ class BaseDataSource(ABC):
         获取历史K线数据
 
         Args:
-            symbol: 品种代码（如 'rb2401.SHFE', '000001.SZ'）
+            symbol: 品种代码（如 'rb2501.SHFE', '000001.SZ'）
             frequency: K线周期（'1d', '1h', '1m', 'tick'）
             start_time: 开始时间（'YYYY-MM-DD' 或 'YYYY-MM-DD HH:MM:SS'）
             end_time: 结束时间

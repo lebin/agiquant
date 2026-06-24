@@ -1,5 +1,13 @@
 <!-- File: src/web/src/views/login/index.vue -->
 
+<!--
+  登录页面
+  功能：
+  1. 用户登录（用户名/密码）
+  2. 验证码校验
+  3. 记住我功能
+  4. Token存储
+-->
 <template>
   <div class="login-container">
     <div class="login-box">
@@ -96,10 +104,11 @@ import { useUserStore } from '@/store/modules/user'
 const router = useRouter()
 const userStore = useUserStore()
 
-// 表单引用
 const loginFormRef = ref<FormInstance>()
+const loading = ref(false)
+const captchaEnabled = ref(true)
+const captchaUrl = ref('')
 
-// 登录表单
 const loginForm = reactive({
   username: '',
   password: '',
@@ -108,7 +117,6 @@ const loginForm = reactive({
   rememberMe: false
 })
 
-// 表单验证规则
 const loginRules: FormRules = {
   username: [
     { required: true, message: '请输入用户名', trigger: 'blur' }
@@ -122,12 +130,6 @@ const loginRules: FormRules = {
   ]
 }
 
-// 状态
-const loading = ref(false)
-const captchaEnabled = ref(true)
-const captchaUrl = ref('')
-
-// 获取验证码
 const getCaptcha = async () => {
   try {
     const res = await getCodeImg()
@@ -135,12 +137,10 @@ const getCaptcha = async () => {
     loginForm.uuid = res.data?.uuid || ''
   } catch (error) {
     console.error('获取验证码失败', error)
-    // 如果后端没有实现验证码，可以禁用
     captchaEnabled.value = false
   }
 }
 
-// 登录处理
 const handleLogin = async () => {
   if (!loginFormRef.value) return
 
@@ -156,11 +156,9 @@ const handleLogin = async () => {
         uuid: loginForm.uuid
       })
 
-      // 保存Token和用户信息
       userStore.setToken(res.token)
       userStore.setUserInfo(res.user_info)
 
-      // 如果选择记住我，保存到localStorage
       if (loginForm.rememberMe) {
         localStorage.setItem('username', loginForm.username)
       } else {
@@ -168,12 +166,9 @@ const handleLogin = async () => {
       }
 
       ElMessage.success('登录成功')
-      
-      // 跳转到首页
       router.push('/')
     } catch (error: any) {
-      ElMessage.error(error.message || '登录失败，请检查用户名和密码')
-      // 刷新验证码
+      ElMessage.error(error.message || '登录失败')
       if (captchaEnabled.value) {
         getCaptcha()
       }
@@ -184,14 +179,11 @@ const handleLogin = async () => {
 }
 
 onMounted(() => {
-  // 从localStorage恢复用户名
   const savedUsername = localStorage.getItem('username')
   if (savedUsername) {
     loginForm.username = savedUsername
     loginForm.rememberMe = true
   }
-  
-  // 获取验证码
   getCaptcha()
 })
 </script>
@@ -218,44 +210,21 @@ onMounted(() => {
 }
 
 @keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(30px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(30px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .login-header {
   text-align: center;
   margin-bottom: 30px;
 
-  .logo {
-    width: 80px;
-    height: 80px;
-    margin-bottom: 15px;
-  }
-
-  h1 {
-    font-size: 28px;
-    color: #303133;
-    margin: 0 0 8px 0;
-    font-weight: 600;
-  }
-
-  .subtitle {
-    font-size: 14px;
-    color: #909399;
-    margin: 0;
-  }
+  .logo { width: 80px; height: 80px; margin-bottom: 15px; }
+  h1 { font-size: 28px; color: #303133; margin: 0 0 8px 0; font-weight: 600; }
+  .subtitle { font-size: 14px; color: #909399; margin: 0; }
 }
 
 .login-form {
-  .el-form-item {
-    margin-bottom: 20px;
-  }
+  .el-form-item { margin-bottom: 20px; }
 
   .captcha-img {
     height: 40px;
@@ -267,70 +236,32 @@ onMounted(() => {
     align-items: center;
     justify-content: center;
     background: #f5f7fa;
-    
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    
-    span {
-      font-size: 12px;
-      color: #909399;
-    }
 
-    &:hover {
-      border-color: #409EFF;
-    }
+    img { width: 100%; height: 100%; object-fit: cover; }
+    span { font-size: 12px; color: #909399; }
+    &:hover { border-color: #409EFF; }
   }
 
-  .login-btn {
-    width: 100%;
-    height: 44px;
-    font-size: 16px;
-    font-weight: 500;
-  }
+  .login-btn { width: 100%; height: 44px; font-size: 16px; font-weight: 500; }
 
   .login-tips {
     margin-top: 15px;
     padding: 12px;
     background: #f4f4f5;
     border-radius: 4px;
-    
-    p {
-      margin: 4px 0;
-      font-size: 12px;
-      color: #909399;
-      text-align: center;
-    }
+    p { margin: 4px 0; font-size: 12px; color: #909399; text-align: center; }
   }
 }
 
 .login-footer {
   margin-top: 30px;
   text-align: center;
-  
-  p {
-    color: rgba(255, 255, 255, 0.8);
-    font-size: 14px;
-  }
+  p { color: rgba(255, 255, 255, 0.8); font-size: 14px; }
 }
 
-// 移动端适配
 @media (max-width: 768px) {
-  .login-box {
-    padding: 30px 20px;
-  }
-
-  .login-header {
-    .logo {
-      width: 60px;
-      height: 60px;
-    }
-
-    h1 {
-      font-size: 24px;
-    }
-  }
+  .login-box { padding: 30px 20px; }
+  .login-header .logo { width: 60px; height: 60px; }
+  .login-header h1 { font-size: 24px; }
 }
 </style>

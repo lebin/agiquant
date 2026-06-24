@@ -1,5 +1,12 @@
 /* File: src/web/src/assets/styles/index.scss */
 
+/* AgiQuant 全局样式
+ * 包含：
+ * 1. CSS重置（margin/padding/box-sizing）
+ * 2. 全局字体和颜色
+ * 3. 滚动条样式
+ * 4. 响应式适配
+ */
 * {
   margin: 0;
   padding: 0;
@@ -19,7 +26,6 @@ html, body {
   height: 100%;
 }
 
-/* 滚动条样式 */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -33,13 +39,11 @@ html, body {
 ::-webkit-scrollbar-thumb {
   background: #c1c1c1;
   border-radius: 4px;
-  
   &:hover {
     background: #a8a8a8;
   }
 }
 
-/* 响应式布局 */
 @media screen and (max-width: 768px) {
   .el-aside {
     position: fixed;
@@ -48,7 +52,6 @@ html, body {
     bottom: 0;
     z-index: 1000;
     transition: left 0.3s;
-    
     &.is-collapse {
       left: -64px;
     }

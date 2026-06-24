@@ -10,6 +10,7 @@
 1. 确认信号是否有效（连续多次出现）
 2. 防止信号频繁触发
 3. 信号计数管理
+4. AI信号确认（可选）
 
 设计原则：
 - 信号需要连续确认多次才生效
@@ -36,6 +37,11 @@ class SignalConfirmer:
         self._signal_counter = defaultdict(int)
         self._last_signal = {}
         self._last_signal_time = {}
+        self._kronos_predictor = None
+
+    def set_kronos_predictor(self, predictor):
+        """设置Kronos预测器（用于AI确认）"""
+        self._kronos_predictor = predictor
 
     def confirm(self, signal: Dict, symbol: str) -> bool:
         """
@@ -66,12 +72,31 @@ class SignalConfirmer:
         self._last_signal[key] = signal
 
         if self._signal_counter[key] >= self.confirmation_bars:
-            logger.info(f"信号确认: {symbol} {signal_type} (连续{self._signal_counter[key]}次)")
+            logger.debug(f"信号确认: {symbol} {signal_type} (连续{self._signal_counter[key]}次)")
             self._signal_counter[key] = 0
             return True
 
         logger.debug(f"信号等待确认: {symbol} {signal_type} ({self._signal_counter[key]}/{self.confirmation_bars})")
         return False
+
+    def confirm_with_ai(self, signal: Dict, df: pd.DataFrame) -> bool:
+        """使用AI模型确认信号"""
+        if not self._kronos_predictor:
+            return True
+
+        try:
+            result = self._kronos_predictor.predict_signal(df)
+            if result.get('signal') == 'hold':
+                return False
+
+            if signal.get('type') == result.get('signal'):
+                return True
+
+            logger.debug(f"AI信号方向不一致: {signal.get('type')} vs {result.get('signal')}")
+            return False
+        except Exception as e:
+            logger.error(f"AI确认失败: {e}")
+            return True
 
     def reset(self, symbol: Optional[str] = None):
         """

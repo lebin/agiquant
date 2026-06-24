@@ -1,10 +1,9 @@
 // File: src/web/src/api/fee.ts
-
-import request from '@/utils/request'
-
 /**
  * 费用计算 API
+ * 功能：计算交易费用和保证金
  */
+import request from '@/utils/request'
 
 // 计算交易费用
 export function calculateFee(data: {

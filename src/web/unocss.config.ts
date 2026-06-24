@@ -1,3 +1,4 @@
+// File: src/web/unocss.config.ts
 import { defineConfig } from 'unocss'
 
 export default defineConfig({

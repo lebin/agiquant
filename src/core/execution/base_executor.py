@@ -70,12 +70,7 @@ class BaseExecutor(ABC):
     # ==================== 可选接口 ====================
 
     def get_account_info(self) -> Dict:
-        """
-        获取账户信息（可选实现）
-
-        Returns:
-            账户信息字典
-        """
+        """获取账户信息（可选实现）"""
         return {}
 
     def reconnect(self):

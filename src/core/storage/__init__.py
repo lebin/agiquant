@@ -8,7 +8,7 @@
 
 功能：
 1. 数据库连接管理（同步/异步）
-2. ORM 数据模型定义
+2. ORM 数据模型定义（15+张表）
 3. 数据仓库层（Repository）
 
 设计原则：
@@ -29,6 +29,14 @@ from .orm import (
     ThirdPartyConfigModel,
     StrategyParamModel,
     OptimizationRunModel,
+    StrategyInstanceModel,
+    RiskRuleModel,
+    BacktestTaskModel,
+    UserStrategyModel,
+    FactorDefinitionModel,
+    NotificationModel,
+    NotificationConfigModel,
+    AuditLogModel,
 )
 
 __all__ = [
@@ -43,4 +51,12 @@ __all__ = [
     'ThirdPartyConfigModel',
     'StrategyParamModel',
     'OptimizationRunModel',
+    'StrategyInstanceModel',
+    'RiskRuleModel',
+    'BacktestTaskModel',
+    'UserStrategyModel',
+    'FactorDefinitionModel',
+    'NotificationModel',
+    'NotificationConfigModel',
+    'AuditLogModel',
 ]

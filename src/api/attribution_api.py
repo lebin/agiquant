@@ -11,35 +11,46 @@
 2. 按品种归因
 3. 按信号类型归因
 4. 按多空方向归因
+5. Brinson 归因（资产配置/择股/交互效应）
 
 设计原则：
-- 不依赖任何第三方数据源 SDK
 - 使用 PerformanceAttribution 进行归因分析
+- 支持多维度归因
+- 返回结构化数据供前端可视化
 """
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Depends
 from typing import Optional
+import pandas as pd
 from src.core.analysis.performance_attribution import PerformanceAttribution
+from src.core.analysis.brinson_attribution import BrinsonAttribution
 from src.core.utils.logger import logger
+from src.api.dependencies import get_current_user
 
 router = APIRouter()
 
 
-@router.get("/report")
+# ============================================================
+# API 接口
+# ============================================================
+
+@router.get("/report", summary="获取完整归因报告")
 async def get_attribution_report(
     start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None)
+    end_date: Optional[str] = Query(None),
+    current_user: dict = Depends(get_current_user)
 ):
     """获取完整归因报告"""
-    analyzer = PerformanceAttribution()  # 不再需要传入 db
+    analyzer = PerformanceAttribution()
     analyzer.load_data(start_date, end_date)
     return analyzer.full_report()
 
 
-@router.get("/by_symbol")
+@router.get("/by_symbol", summary="按品种归因")
 async def get_attribution_by_symbol(
     start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None)
+    end_date: Optional[str] = Query(None),
+    current_user: dict = Depends(get_current_user)
 ):
     """按品种归因"""
     analyzer = PerformanceAttribution()
@@ -48,10 +59,11 @@ async def get_attribution_by_symbol(
     return df.to_dict('records') if not df.empty else []
 
 
-@router.get("/by_signal_type")
+@router.get("/by_signal_type", summary="按信号类型归因")
 async def get_attribution_by_signal_type(
     start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None)
+    end_date: Optional[str] = Query(None),
+    current_user: dict = Depends(get_current_user)
 ):
     """按信号类型归因"""
     analyzer = PerformanceAttribution()
@@ -60,13 +72,70 @@ async def get_attribution_by_signal_type(
     return df.to_dict('records') if not df.empty else []
 
 
-@router.get("/by_direction")
+@router.get("/by_direction", summary="按多空方向归因")
 async def get_attribution_by_direction(
     start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None)
+    end_date: Optional[str] = Query(None),
+    current_user: dict = Depends(get_current_user)
 ):
     """按多空方向归因"""
     analyzer = PerformanceAttribution()
     analyzer.load_data(start_date, end_date)
     df = analyzer.by_direction()
     return df.to_dict('records') if not df.empty else []
+
+
+@router.get("/brinson", summary="Brinson归因分析")
+async def get_brinson_attribution(
+    portfolio_weights: str = Query(..., description="组合权重JSON"),
+    benchmark_weights: str = Query(..., description="基准权重JSON"),
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Brinson归因分析
+
+    将超额收益分解为：
+    1. 资产配置效应（Allocation Effect）
+    2. 择股效应（Selection Effect）
+    3. 交互效应（Interaction Effect）
+
+    Returns:
+        {
+            total_excess: 总超额收益,
+            allocation_effect: 资产配置效应,
+            selection_effect: 择股效应,
+            interaction_effect: 交互效应,
+            allocation_pct: 配置效应占比,
+            selection_pct: 择股效应占比,
+            interaction_pct: 交互效应占比
+        }
+    """
+    import json
+
+    try:
+        p_weights = json.loads(portfolio_weights)
+        b_weights = json.loads(benchmark_weights)
+
+        # TODO: 获取实际收益率数据
+        # 这里需要从数据库获取各资产的收益率
+
+        # 模拟数据
+        returns = {asset: 0.05 for asset in p_weights.keys()}
+        returns.update({asset: 0.03 for asset in b_weights.keys() if asset not in returns})
+
+        brinson = BrinsonAttribution(b_weights, returns)
+        result = brinson.analyze(p_weights, returns)
+
+        return result
+
+    except Exception as e:
+        logger.error(f"Brinson归因失败: {e}")
+        return {
+            "error": str(e),
+            "total_excess": 0,
+            "allocation_effect": 0,
+            "selection_effect": 0,
+            "interaction_effect": 0
+        }

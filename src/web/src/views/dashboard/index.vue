@@ -1,5 +1,14 @@
 <!-- File: src/web/src/views/dashboard/index.vue -->
 
+<!--
+  仪表盘
+  功能：
+  1. 统计卡片：总资产/今日收益/运行策略/持仓品种
+  2. 收益曲线图（ECharts）
+  3. 资产配置饼图
+  4. K线图（KlineCharts）
+  5. 运行中策略列表
+-->
 <template>
   <div class="dashboard-container">
     <!-- 统计卡片 -->
@@ -36,12 +45,10 @@
           <div ref="returnsChartRef" style="height: 350px"></div>
         </el-card>
       </el-col>
-      
+
       <el-col :xs="24" :lg="8">
         <el-card shadow="hover">
-          <template #header>
-            <span>资产配置</span>
-          </template>
+          <template #header><span>资产配置</span></template>
           <div ref="allocationChartRef" style="height: 350px"></div>
         </el-card>
       </el-col>
@@ -64,7 +71,7 @@
           <div ref="klineChartRef" style="height: 450px"></div>
         </el-card>
       </el-col>
-      
+
       <el-col :xs="24" :lg="8">
         <el-card shadow="hover">
           <template #header>
@@ -104,7 +111,6 @@ import { init as initKline } from 'klinecharts'
 
 const router = useRouter()
 
-// 统计数据
 const statsCards = ref([
   { title: '总资产', value: '¥1,234,567', icon: 'Money', color: '#409EFF' },
   { title: '今日收益', value: '+¥12,345', icon: 'TrendCharts', color: '#67C23A' },
@@ -112,13 +118,9 @@ const statsCards = ref([
   { title: '持仓品种', value: '15', icon: 'DataBoard', color: '#F56C6C' }
 ])
 
-// 收益周期
 const returnPeriod = ref('30d')
-
-// 选择的交易品种
 const selectedSymbol = ref('BTC_USDT')
 
-// 运行中的策略
 const runningStrategies = ref([
   { name: '均线策略', status: 'running', profit: 12.5 },
   { name: '突破策略', status: 'running', profit: 8.3 },
@@ -126,7 +128,6 @@ const runningStrategies = ref([
   { name: '趋势跟踪', status: 'running', profit: 15.7 }
 ])
 
-// 图表引用
 const returnsChartRef = ref<HTMLDivElement>()
 const allocationChartRef = ref<HTMLDivElement>()
 const klineChartRef = ref<HTMLDivElement>()
@@ -135,101 +136,51 @@ let returnsChart: echarts.ECharts | null = null
 let allocationChart: echarts.ECharts | null = null
 let klineChart: any = null
 
-// 初始化收益曲线图
 const initReturnsChart = () => {
   if (!returnsChartRef.value) return
-  
   returnsChart = echarts.init(returnsChartRef.value)
-  
-  const option = {
-    tooltip: {
-      trigger: 'axis'
-    },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
-      containLabel: true
-    },
-    xAxis: {
-      type: 'category',
-      boundaryGap: false,
-      data: ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07']
-    },
-    yAxis: {
-      type: 'value',
-      axisLabel: {
-        formatter: '{value}%'
-      }
-    },
-    series: [
-      {
-        name: '收益率',
-        type: 'line',
-        smooth: true,
-        data: [5, 8, 12, 10, 15, 18, 20],
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(64, 158, 255, 0.3)' },
-            { offset: 1, color: 'rgba(64, 158, 255, 0.05)' }
-          ])
-        },
-        itemStyle: {
-          color: '#409EFF'
-        }
-      }
-    ]
-  }
-  
-  returnsChart.setOption(option)
+  returnsChart.setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+    xAxis: { type: 'category', boundaryGap: false, data: ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07'] },
+    yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
+    series: [{
+      name: '收益率',
+      type: 'line',
+      smooth: true,
+      data: [5, 8, 12, 10, 15, 18, 20],
+      areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+        { offset: 0, color: 'rgba(64, 158, 255, 0.3)' },
+        { offset: 1, color: 'rgba(64, 158, 255, 0.05)' }
+      ])},
+      itemStyle: { color: '#409EFF' }
+    }]
+  })
 }
 
-// 初始化资产配置图
 const initAllocationChart = () => {
   if (!allocationChartRef.value) return
-  
   allocationChart = echarts.init(allocationChartRef.value)
-  
-  const option = {
-    tooltip: {
-      trigger: 'item'
-    },
-    legend: {
-      orient: 'vertical',
-      left: 'left'
-    },
-    series: [
-      {
-        name: '资产配置',
-        type: 'pie',
-        radius: '60%',
-        data: [
-          { value: 40, name: '股票' },
-          { value: 30, name: '期货' },
-          { value: 20, name: '数字货币' },
-          { value: 10, name: '现金' }
-        ],
-        emphasis: {
-          itemStyle: {
-            shadowBlur: 10,
-            shadowOffsetX: 0,
-            shadowColor: 'rgba(0, 0, 0, 0.5)'
-          }
-        }
-      }
-    ]
-  }
-  
-  allocationChart.setOption(option)
+  allocationChart.setOption({
+    tooltip: { trigger: 'item' },
+    legend: { orient: 'vertical', left: 'left' },
+    series: [{
+      name: '资产配置',
+      type: 'pie',
+      radius: '60%',
+      data: [
+        { value: 40, name: '股票' },
+        { value: 30, name: '期货' },
+        { value: 20, name: '数字货币' },
+        { value: 10, name: '现金' }
+      ]
+    }]
+  })
 }
 
-// 初始化K线图
 const initKlineChart = () => {
   if (!klineChartRef.value) return
-  
   klineChart = initKline(klineChartRef.value)
-  
-  // 模拟K线数据
   const dataList = []
   const basePrice = 50000
   for (let i = 0; i < 100; i++) {
@@ -239,38 +190,22 @@ const initKlineChart = () => {
     const low = Math.min(open, close) - Math.random() * 500
     dataList.push({
       timestamp: Date.now() - (100 - i) * 86400000,
-      open,
-      high,
-      low,
-      close,
+      open, high, low, close,
       volume: Math.random() * 1000
     })
   }
-  
   klineChart.applyNewData(dataList)
 }
 
-// 跳转到策略管理
-const goToStrategy = () => {
-  router.push('/strategy')
-}
+const goToStrategy = () => router.push('/strategy')
 
-// 监听周期变化
-watch(returnPeriod, () => {
-  initReturnsChart()
-})
-
-// 监听品种变化
-watch(selectedSymbol, () => {
-  initKlineChart()
-})
+watch(returnPeriod, initReturnsChart)
+watch(selectedSymbol, initKlineChart)
 
 onMounted(() => {
   initReturnsChart()
   initAllocationChart()
   initKlineChart()
-  
-  // 响应式调整
   window.addEventListener('resize', () => {
     returnsChart?.resize()
     allocationChart?.resize()
@@ -279,62 +214,21 @@ onMounted(() => {
 </script>
 
 <style scoped lang="scss">
-.dashboard-container {
-  padding: 0;
-}
+.dashboard-container { padding: 0; }
 
-.stat-card {
-  margin-bottom: 20px;
-  
-  .stat-content {
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    
-    .stat-icon {
-      width: 60px;
-      height: 60px;
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 28px;
-      color: #fff;
-    }
-    
-    .stat-info {
-      flex: 1;
-      
-      .stat-title {
-        font-size: 14px;
-        color: #909399;
-        margin-bottom: 8px;
-      }
-      
-      .stat-value {
-        font-size: 24px;
-        font-weight: bold;
-        color: #303133;
-      }
+.stat-card { margin-bottom: 20px;
+  .stat-content { display: flex; align-items: center; gap: 15px;
+    .stat-icon { width: 60px; height: 60px; border-radius: 8px; display: flex; align-items: center;
+      justify-content: center; font-size: 28px; color: #fff; }
+    .stat-info { flex: 1;
+      .stat-title { font-size: 14px; color: #909399; margin-bottom: 8px; }
+      .stat-value { font-size: 24px; font-weight: bold; color: #303133; }
     }
   }
 }
 
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.text-success {
-  color: #67C23A;
-}
-
-.text-danger {
-  color: #F56C6C;
-}
-
-.mb-4 {
-  margin-bottom: 20px;
-}
+.card-header { display: flex; justify-content: space-between; align-items: center; }
+.text-success { color: #67C23A; }
+.text-danger { color: #F56C6C; }
+.mb-4 { margin-bottom: 20px; }
 </style>

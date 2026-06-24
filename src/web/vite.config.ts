@@ -1,3 +1,11 @@
+/**
+ * Vite 构建配置
+ * 功能：
+ * 1. Vue 3 单页应用构建
+ * 2. API代理（开发环境）
+ * 3. 代码分割优化
+ * 4. 自动导入配置
+ */
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
@@ -8,7 +16,7 @@ import UnoCSS from 'unocss/vite'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd())
-  
+
   return {
     plugins: [
       vue(),

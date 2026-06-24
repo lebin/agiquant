@@ -8,11 +8,11 @@
 
 设计原则（核心）：
 1. 只导出核心策略组件（信号检测、风控、策略管理器等）
-2. 策略插件（plugins/ 目录）由 PluginLoader 在首次调用时自动加载
+2. 策略插件（strategies/ 目录）由 PluginLoader 在首次调用时自动加载
 3. 确保系统启动时不依赖策略插件代码
 
 注意：
-- 策略插件（plugins/ 目录下的文件）由 PluginLoader 在首次调用时自动加载
+- 策略插件（strategies/ 目录下的文件）由 PluginLoader 在首次调用时自动加载
 - 所有策略必须继承 BaseStrategy
 """
 
@@ -25,11 +25,13 @@ from .trade_engine import TradeEngine
 from .auto_trader import AutoTrader
 from .strategy_manager import StrategyManager
 from .strategy_params import StrategyParamManager
+from .strategy_ensemble import StrategyEnsemble, EnsembleMode
 
 # ==================== 策略插件系统 ====================
 from .base_strategy import BaseStrategy
 from .plugin_loader import PluginLoader, plugin_loader
 from .plugin_manager import PluginManager, plugin_manager
+from .hot_loader import HotStrategyLoader
 
 # ==================== 导出列表 ====================
 __all__ = [
@@ -46,8 +48,11 @@ __all__ = [
     'plugin_loader',
     'PluginManager',
     'plugin_manager',
+    'StrategyEnsemble',
+    'EnsembleMode',
+    'HotStrategyLoader',
 ]
 
 # ==================== 注意 ====================
-# 策略插件（plugins/ 目录下的文件）由 PluginLoader 在首次调用时自动加载
+# 策略插件（strategies/ 目录下的文件）由 PluginLoader 在首次调用时自动加载
 # 这样做确保数据库初始化等操作不依赖策略插件代码

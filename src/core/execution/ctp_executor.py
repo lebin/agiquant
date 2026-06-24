@@ -44,6 +44,7 @@ try:
 except (ImportError, AttributeError):
     td_std = None
     _CTP_STD_AVAILABLE = False
+    logger.debug("CTP 标准版 (vnpy_ctp) 不可用")
 
 # 2. CTP 穿透式测试版（vnpy_ctptest）
 try:
@@ -52,6 +53,7 @@ try:
 except (ImportError, AttributeError):
     td_test = None
     _CTP_TEST_AVAILABLE = False
+    logger.debug("CTP 穿透式测试版 (vnpy_ctptest) 不可用")
 
 # 3. CTP Mini 简化版（vnpy_mini）
 try:
@@ -60,6 +62,7 @@ try:
 except (ImportError, AttributeError):
     td_mini = None
     _CTP_MINI_AVAILABLE = False
+    logger.debug("CTP Mini 简化版 (vnpy_mini) 不可用")
 
 # 检测可用版本
 _CTP_AVAILABLE = _CTP_STD_AVAILABLE or _CTP_TEST_AVAILABLE or _CTP_MINI_AVAILABLE
@@ -105,6 +108,20 @@ class CTPExecutor(BaseExecutor):
         self._password = self.config.get('password', '')
         self._app_id = self.config.get('app_id', '')
         self._auth_code = self.config.get('auth_code', '')
+
+        # 从环境变量读取配置（如果未传入）
+        if not self._td_address:
+            from src.config.settings import settings
+            self._td_address = getattr(settings, 'CTP_TD_ADDRESS', '')
+        if not self._broker_id:
+            from src.config.settings import settings
+            self._broker_id = getattr(settings, 'CTP_BROKER_ID', '')
+        if not self._user_id:
+            from src.config.settings import settings
+            self._user_id = getattr(settings, 'CTP_USER_ID', '')
+        if not self._password:
+            from src.config.settings import settings
+            self._password = getattr(settings, 'CTP_PASSWORD', '')
 
         # 选择 CTP 版本
         self._ctp_version = ctp_version or self._detect_version()
@@ -325,7 +342,7 @@ class CTPExecutor(BaseExecutor):
 class CTPTdSpi:
     """CTP 交易回调处理类（通用）"""
 
-    def __init__(self, executor, td_module):
+    def __init__(self, executor: CTPExecutor, td_module):
         self.executor = executor
         self.td_module = td_module
 
@@ -337,6 +354,12 @@ class CTPTdSpi:
             req.BrokerID = self.executor._broker_id
             req.UserID = self.executor._user_id
             req.Password = self.executor._password
+
+            # 穿透式监管参数（如果配置了）
+            if self.executor._app_id and self.executor._auth_code:
+                req.UserProductInfo = self.executor._app_id
+                req.AuthCode = self.executor._auth_code
+
             self.executor._api.ReqUserLogin(req, 0)
 
     def OnFrontDisconnected(self, nReason: int):
@@ -349,13 +372,15 @@ class CTPTdSpi:
             self.executor._login_success = True
             self.executor._trading_day = pRspUserLogin.TradingDay
         else:
-            logger.error(f"CTP 交易登录失败: {pRspInfo.ErrorMsg if pRspInfo else '未知错误'}")
+            error_msg = pRspInfo.ErrorMsg if pRspInfo else "未知错误"
+            logger.error(f"CTP 交易登录失败: {error_msg}")
 
     def OnRspOrderInsert(self, pInputOrder, pRspInfo, nRequestID, bIsLast):
         if pRspInfo and pRspInfo.ErrorID == 0:
             logger.info(f"CTP 下单成功: {pInputOrder.OrderRef}")
         else:
-            logger.error(f"CTP 下单失败: {pRspInfo.ErrorMsg if pRspInfo else '未知错误'}")
+            error_msg = pRspInfo.ErrorMsg if pRspInfo else "未知错误"
+            logger.error(f"CTP 下单失败: {error_msg}")
 
     def OnRtnOrder(self, pOrder):
         if not pOrder:

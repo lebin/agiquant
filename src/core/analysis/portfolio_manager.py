@@ -148,15 +148,15 @@ class PortfolioManager:
             'positions': self.positions
         }
 
-def get_positions(self) -> Dict:
-    """获取持仓（确保返回标准格式）"""
-    result = {}
-    for symbol, pos in self.positions.items():
-        result[symbol] = {
-            'qty': pos.get('qty', 0),
-            'avg_price': pos.get('avg_price', 0.0),
-            'current_price': pos.get('current_price', 0.0),
-            'unrealized_pnl': pos.get('unrealized_pnl', 0.0),
-            'direction': pos.get('direction', 'long'),
-        }
-    return result
+    def get_positions(self) -> Dict:
+        """获取持仓（确保返回标准格式）"""
+        result = {}
+        for symbol, pos in self.positions.items():
+            result[symbol] = {
+                'qty': pos.get('qty', 0),
+                'avg_price': pos.get('avg_price', 0.0),
+                'current_price': pos.get('current_price', 0.0),
+                'unrealized_pnl': pos.get('unrealized_pnl', 0.0),
+                'direction': pos.get('direction', 'long'),
+            }
+        return result

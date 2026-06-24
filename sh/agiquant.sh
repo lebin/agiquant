@@ -2,15 +2,15 @@
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: sh/agiquant.sh
-#
-# AgiQuant 统一服务管理脚本
+
+# AgiQuant 后端服务管理脚本
 # 用法: ./sh/agiquant.sh {start|stop|restart|status|logs|info}
 
 set -e
 
 # ==================== 配置 ====================
 APP_NAME="agiquant"
-APP_VERSION="5.2.0"
+APP_VERSION="5.3.0"
 PID_DIR="$HOME/dev/app/run"
 PID_FILE="$PID_DIR/${APP_NAME}.pid"
 LOG_DIR="$HOME/dev/app/logs"
@@ -20,7 +20,7 @@ PORT="8000"
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MAIN_MODULE="src.main:app"
 
-# ==================== 颜色输出 ====================
+# ==================== 颜色定义 ====================
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -67,7 +67,6 @@ check_import() {
     cd "$PROJECT_ROOT"
     if ! python3 -c "from src.main import app" 2>/dev/null; then
         error "项目模块导入失败，请检查依赖安装"
-        python3 -c "from src.main import app" 2>&1 || true
         return 1
     fi
     return 0
@@ -82,17 +81,9 @@ cmd_start() {
     fi
 
     info "启动 AgiQuant v$APP_VERSION ..."
+    mkdir -p "$PID_DIR" "$LOG_DIR"
 
-    mkdir -p "$PID_DIR"
-    mkdir -p "$LOG_DIR"
-
-    if [ -d "$PROJECT_ROOT/venv" ]; then
-        source "$PROJECT_ROOT/venv/bin/activate"
-    elif [ -d "$PROJECT_ROOT/.venv" ]; then
-        source "$PROJECT_ROOT/.venv/bin/activate"
-    else
-        warn "未找到虚拟环境，使用系统 Python"
-    fi
+    cd "$PROJECT_ROOT"
 
     if ! command -v python3 &> /dev/null; then
         error "未找到 Python3"
@@ -111,13 +102,17 @@ cmd_start() {
     # ★ 自动初始化数据库
     info "检查数据库..."
     if ! python3 -c "from src.core.storage.database import db_manager; db_manager.create_tables()" 2>/dev/null; then
-        warn "数据库表创建失败，尝试使用 init_db.py..."
-        python3 sh/init_db.py 2>/dev/null || warn "数据库初始化跳过"
+        warn "数据库表创建失败，使用 init_db.py..."
+        if [ -f "sh/init_db.py" ]; then
+            python3 sh/init_db.py 2>/dev/null || warn "数据库初始化跳过"
+        else
+            warn "init_db.py 不存在，跳过数据库初始化"
+        fi
     else
         info "数据库就绪"
     fi
 
-    cd "$PROJECT_ROOT"
+    # 启动服务
     nohup python3 -m uvicorn "$MAIN_MODULE" --host "$HOST" --port "$PORT" \
         > "$LOG_FILE" 2>&1 &
 
@@ -197,13 +192,19 @@ cmd_logs() {
         return 1
     fi
 
-    if [ "$1" = "-f" ] || [ "$1" = "--follow" ]; then
-        tail -f "$LOG_FILE"
-    elif [ "$1" = "-n" ] && [ -n "$2" ]; then
-        tail -n "$2" "$LOG_FILE"
-    else
-        tail -50 "$LOG_FILE"
-    fi
+    case "$1" in
+        -f|--follow)
+            tail -f "$LOG_FILE"
+            ;;
+        -n)
+            local lines="${2:-50}"
+            tail -n "$lines" "$LOG_FILE"
+            ;;
+        *)
+            local lines="${1:-50}"
+            tail -n "$lines" "$LOG_FILE"
+            ;;
+    esac
 }
 
 cmd_info() {

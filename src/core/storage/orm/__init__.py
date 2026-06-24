@@ -15,6 +15,14 @@ ORM 模型模块
 6. ThirdPartyConfigModel: 第三方服务配置表
 7. StrategyParamModel: 策略参数表
 8. OptimizationRunModel: 优化运行记录表
+9. StrategyInstanceModel: 策略实例表
+10. RiskRuleModel: 风控规则表
+11. BacktestTaskModel: 回测任务表
+12. UserStrategyModel: 用户自定义策略表
+13. FactorDefinitionModel: 因子定义表
+14. NotificationModel: 通知消息表
+15. NotificationConfigModel: 通知配置表
+16. AuditLogModel: 审计日志表
 
 设计原则：
 - 使用 SQLAlchemy 的 declarative_base
@@ -32,6 +40,14 @@ from .models import (
     ThirdPartyConfigModel,
     StrategyParamModel,
     OptimizationRunModel,
+    StrategyInstanceModel,
+    RiskRuleModel,
+    BacktestTaskModel,
+    UserStrategyModel,
+    FactorDefinitionModel,
+    NotificationModel,
+    NotificationConfigModel,
+    AuditLogModel,
 )
 
 __all__ = [
@@ -44,4 +60,12 @@ __all__ = [
     'ThirdPartyConfigModel',
     'StrategyParamModel',
     'OptimizationRunModel',
+    'StrategyInstanceModel',
+    'RiskRuleModel',
+    'BacktestTaskModel',
+    'UserStrategyModel',
+    'FactorDefinitionModel',
+    'NotificationModel',
+    'NotificationConfigModel',
+    'AuditLogModel',
 ]

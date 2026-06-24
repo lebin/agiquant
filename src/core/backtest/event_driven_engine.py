@@ -134,7 +134,7 @@ class EventDrivenEngine:
             回测结果字典
         """
         self._symbol = symbol
-        self._bars = self.bar_generator.generate(df, symbol)
+        self._bars = self.bar_generator.generate(df, symbol, frequency)
 
         logger.info(f"开始事件驱动回测: {symbol}, {len(self._bars)} 条数据")
 

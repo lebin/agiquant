@@ -13,7 +13,7 @@
 
 设计原则：
 - 使用数据源工厂获取数据源
-- 支持内置数据源和第三方数据源
+- 支持模拟数据源和第三方数据源
 """
 
 import pandas as pd
@@ -26,12 +26,7 @@ class BacktestDataLoader:
     """回测数据加载器"""
 
     def __init__(self, data_source_factory: DataSourceFactory):
-        """
-        初始化回测数据加载器
-
-        Args:
-            data_source_factory: 数据源工厂
-        """
+        """初始化回测数据加载器"""
         self.data_source_factory = data_source_factory
 
     def load_data(self, symbol: str, start_date: str, end_date: str,

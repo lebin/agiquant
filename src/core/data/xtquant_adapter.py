@@ -41,12 +41,7 @@ class XtQuantDataSource(BaseDataSource):
     """miniQMT 数据源适配器"""
 
     def __init__(self, account_id: str = None):
-        """
-        初始化 miniQMT 数据源
-
-        Args:
-            account_id: miniQMT 资金账号
-        """
+        """初始化 miniQMT 数据源"""
         self.account_id = account_id
         self._connected = False
 
@@ -83,7 +78,6 @@ class XtQuantDataSource(BaseDataSource):
         self._ensure_connected()
 
         try:
-            # 转换时间格式
             start = pd.to_datetime(start_time).strftime('%Y%m%d') if start_time else None
             end = pd.to_datetime(end_time).strftime('%Y%m%d') if end_time else None
 

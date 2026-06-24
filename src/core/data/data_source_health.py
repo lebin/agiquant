@@ -48,15 +48,7 @@ class DataSourceHealth:
         self._monitor_thread: Optional[threading.Thread] = None
 
     def check_health(self) -> bool:
-        """
-        检查数据源健康状态
-
-        调用数据源的 check_health() 方法，捕获异常。
-
-        Returns:
-            True: 健康
-            False: 不健康
-        """
+        """检查数据源健康状态"""
         try:
             result = self.data_source.check_health()
             self.is_healthy = bool(result)
@@ -69,15 +61,7 @@ class DataSourceHealth:
             return False
 
     def auto_reconnect(self) -> bool:
-        """
-        自动重连
-
-        重试 max_retries 次，每次重试间隔递增（指数退避）。
-
-        Returns:
-            True: 重连成功
-            False: 重连失败
-        """
+        """自动重连"""
         if self.is_healthy:
             return True
 
@@ -94,7 +78,6 @@ class DataSourceHealth:
             except Exception as e:
                 logger.warning(f"重连失败（第{i+1}次尝试）: {e}")
 
-            # 指数退避：2^i 秒
             time.sleep(2 ** i)
 
         logger.critical("数据源重连失败，请检查网络或配置")

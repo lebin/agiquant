@@ -10,11 +10,13 @@ WebSocket 实时行情推送 API
 1. 实时行情订阅/取消订阅
 2. 订单状态实时更新
 3. 断线重连支持（指数退避算法）
+4. 按需订阅机制
 
 设计原则：
 - 支持多客户端同时订阅同一品种
 - 行情数据统一管理，避免重复获取
 - 支持断线重连，自动恢复订阅
+- 只订阅用户真正需要的品种（自选/策略/K线/分时图）
 """
 
 from fastapi import WebSocket, WebSocketDisconnect, APIRouter
@@ -22,30 +24,33 @@ from typing import Dict, Set, Optional
 import asyncio
 import json
 from datetime import datetime
+from src.core.data.data_source_factory import data_source_factory
 from src.core.utils.logger import logger
 
 router = APIRouter()
 
+# ============================================================
 # 全局订阅管理
+# ============================================================
+
 _subscribers: Dict[str, Set[WebSocket]] = {}  # {symbol: {websocket1, websocket2, ...}}
 _clients: Set[WebSocket] = set()  # 所有连接的客户端
+_push_tasks: Dict[str, asyncio.Task] = {}  # 推送任务
 
-# 行情推送任务
-_push_tasks: Dict[str, asyncio.Task] = {}
 
+# ============================================================
+# 辅助函数
+# ============================================================
 
 async def fetch_market_data(symbol: str) -> Optional[Dict]:
-    """模拟获取实时行情数据"""
+    """获取实时行情数据（使用数据源工厂）"""
     try:
-        from src.core.data.data_source_factory import data_source_factory
-        
         source = data_source_factory.get_data_source(symbol)
         tick_data = source.get_full_tick([symbol])
-        
         if tick_data and symbol in tick_data:
             return tick_data[symbol]
-        
-        # 如果真实数据源不可用，返回模拟数据
+
+        # 如果数据源不可用，返回模拟数据
         return {
             "symbol": symbol,
             "last_price": 3500.0 + (hash(symbol + str(datetime.now().second)) % 100 - 50) * 0.1,
@@ -78,8 +83,7 @@ async def push_market_data(symbol: str):
                     "data": data,
                     "timestamp": datetime.now().isoformat()
                 })
-                
-                # 向所有订阅该品种的客户端推送
+
                 disconnected_clients = []
                 for websocket in _subscribers[symbol]:
                     try:
@@ -89,12 +93,12 @@ async def push_market_data(symbol: str):
                     except Exception as e:
                         logger.debug(f"发送行情数据失败: {e}")
                         disconnected_clients.append(websocket)
-                
-                # 移除断开连接的客户端
+
                 for client in disconnected_clients:
                     _subscribers[symbol].discard(client)
-            
+
             await asyncio.sleep(0.1)  # 10Hz 频率
+
         except Exception as e:
             logger.error(f"行情推送任务异常 {symbol}: {e}")
             await asyncio.sleep(1)
@@ -104,10 +108,9 @@ async def subscribe_symbol(websocket: WebSocket, symbol: str):
     """订阅指定品种"""
     if symbol not in _subscribers:
         _subscribers[symbol] = set()
-    
+
     _subscribers[symbol].add(websocket)
-    
-    # 如果是第一个订阅者，启动推送任务
+
     if len(_subscribers[symbol]) == 1:
         _push_tasks[symbol] = asyncio.create_task(push_market_data(symbol))
         logger.info(f"开始推送行情: {symbol}")
@@ -117,8 +120,7 @@ async def unsubscribe_symbol(websocket: WebSocket, symbol: str):
     """取消订阅指定品种"""
     if symbol in _subscribers:
         _subscribers[symbol].discard(websocket)
-        
-        # 如果没有订阅者了，停止推送任务
+
         if not _subscribers[symbol]:
             if symbol in _push_tasks:
                 _push_tasks[symbol].cancel()
@@ -126,46 +128,77 @@ async def unsubscribe_symbol(websocket: WebSocket, symbol: str):
                 logger.info(f"停止推送行情: {symbol}")
 
 
+# ============================================================
+# WebSocket 接口
+# ============================================================
+
 @router.websocket("/ws/market/{symbol}")
-async def websocket_market_endpoint(websocket: WebSocket, symbol: str):
+async def websocket_market_endpoint(
+    websocket: WebSocket,
+    symbol: str
+):
     """
     WebSocket 实时行情推送端点
-    
+
     连接方式: ws://localhost:8000/api/v1/ws/market/{symbol}
-    
+
     消息格式:
     {
         "type": "market_data",
-        "symbol": "SHFE.rb2401",
+        "symbol": "SHFE.rb2501",
         "data": {...},
         "timestamp": "2024-01-01T12:00:00"
     }
+
+    订阅管理:
+    - 客户端连接后自动订阅该品种
+    - 断开连接自动取消订阅
+    - 支持多客户端同时订阅同一品种
     """
     await websocket.accept()
     _clients.add(websocket)
-    logger.info(f"客户端连接: {symbol}")
-    
+    logger.info(f"WebSocket 客户端连接: {symbol}")
+
     try:
+        # 自动订阅
         await subscribe_symbol(websocket, symbol)
-        
+
         # 保持连接
         while True:
             try:
-                # 定期检查连接状态
+                # 定期检查连接状态（30秒心跳）
                 await asyncio.wait_for(websocket.receive_text(), timeout=30)
                 # 如果收到消息，可以处理订阅/取消订阅命令
+                # 格式: {"action": "subscribe", "symbol": "xxx"} 或 {"action": "unsubscribe", "symbol": "xxx"}
+                try:
+                    msg = json.loads(await websocket.receive_text())
+                    if msg.get("action") == "subscribe":
+                        new_symbol = msg.get("symbol")
+                        if new_symbol and new_symbol != symbol:
+                            await subscribe_symbol(websocket, new_symbol)
+                    elif msg.get("action") == "unsubscribe":
+                        unsub_symbol = msg.get("symbol")
+                        if unsub_symbol:
+                            await unsubscribe_symbol(websocket, unsub_symbol)
+                except json.JSONDecodeError:
+                    pass
+
             except asyncio.TimeoutError:
                 # 心跳检测，保持连接
                 await websocket.send_text(json.dumps({"type": "heartbeat"}))
-    
+
     except WebSocketDisconnect:
-        logger.info(f"客户端断开连接: {symbol}")
+        logger.info(f"WebSocket 客户端断开: {symbol}")
     except Exception as e:
-        logger.error(f"WebSocket连接异常 {symbol}: {e}")
+        logger.error(f"WebSocket 连接异常 {symbol}: {e}")
     finally:
         await unsubscribe_symbol(websocket, symbol)
         _clients.discard(websocket)
 
+
+# ============================================================
+# HTTP 管理接口
+# ============================================================
 
 @router.get("/ws/subscriptions", summary="获取当前订阅状态")
 async def get_subscriptions():
@@ -183,7 +216,6 @@ async def get_subscriptions():
 @router.post("/ws/subscribe/{symbol}", summary="订阅行情（HTTP接口）")
 async def http_subscribe(symbol: str):
     """通过HTTP接口订阅行情（用于测试）"""
-    # 这是一个占位接口，实际订阅需要通过WebSocket连接
     return {"message": f"请通过WebSocket连接订阅: ws://localhost:8000/api/v1/ws/market/{symbol}"}
 
 

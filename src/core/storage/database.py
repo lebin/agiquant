@@ -11,21 +11,20 @@
 2. 同步/异步双模式支持
 3. 连接池管理
 4. 表创建/删除
+5. 通用 CRUD 操作
+6. 账户管理操作
+7. 第三方配置操作
+8. 策略参数操作
 
 设计原则（核心）：
 1. create_tables() 只创建表，不导入任何业务模块
 2. 不依赖任何第三方数据源 SDK
 3. 使用 SQLAlchemy 的 declarative_base
 4. 异步模式使用 asyncmy / asyncpg / aiosqlite
-
-注意：
-- 此模块不导入 src.core.models（Pydantic 模型）
-- ORM 模型在 src.core.storage.orm.models 中定义
-- 业务模型在 src.core.models 中定义（Pydantic）
 """
 
 from typing import AsyncGenerator, Optional, List, Dict, Any
-from sqlalchemy import create_engine, desc
+from sqlalchemy import create_engine, desc, text
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from src.config.settings import settings
@@ -158,12 +157,12 @@ class DatabaseManager:
     def create_tables(self):
         """创建所有数据库表"""
         Base.metadata.create_all(self._engine)
-        
-        # 创建额外的表（使用原生SQL）
+
+        # 创建额外的表（使用原生SQL - SQLite兼容）
         conn = self._engine.raw_connection()
         try:
             cursor = conn.cursor()
-            
+
             # 策略实例表
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS strategy_instances (
@@ -176,33 +175,42 @@ class DatabaseManager:
                     start_date DATE,
                     end_date DATE,
                     status VARCHAR(20) DEFAULT 'inactive',
+                    user_id VARCHAR(64),
                     description TEXT,
+                    version INTEGER DEFAULT 1,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
-            
+
             # 订单表
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS orders (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     order_id VARCHAR(100) UNIQUE NOT NULL,
-                    account_id INTEGER,
+                    account_id VARCHAR(64),
+                    account_type VARCHAR(16) DEFAULT 'sim',
                     symbol VARCHAR(50) NOT NULL,
                     side VARCHAR(10) NOT NULL,
-                    type VARCHAR(20) NOT NULL,
+                    order_type VARCHAR(20) NOT NULL,
                     quantity REAL NOT NULL,
                     price REAL,
+                    stop_price REAL,
                     filled_quantity REAL DEFAULT 0,
-                    avg_fill_price REAL DEFAULT 0,
+                    filled_price REAL DEFAULT 0,
                     status VARCHAR(20) DEFAULT 'pending',
                     commission REAL DEFAULT 0,
+                    user_id VARCHAR(64),
+                    idempotent_key VARCHAR(64),
+                    order_ref VARCHAR(64),
+                    strategy_id VARCHAR(64),
+                    signal_type VARCHAR(32),
+                    comment TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    FOREIGN KEY (account_id) REFERENCES accounts(id)
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
-            
+
             # 风控规则表
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS risk_rules (
@@ -212,18 +220,134 @@ class DatabaseManager:
                     parameters TEXT,
                     is_active BOOLEAN DEFAULT 1,
                     priority INTEGER DEFAULT 0,
+                    user_id VARCHAR(64),
                     description TEXT,
                     version INTEGER DEFAULT 1,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
-            
+
+            # 回测任务表
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS backtest_tasks (
+                    id VARCHAR(64) PRIMARY KEY,
+                    instance_id INTEGER,
+                    user_id VARCHAR(64),
+                    symbol VARCHAR(32),
+                    start_date DATE,
+                    end_date DATE,
+                    initial_capital REAL,
+                    commission_rate REAL,
+                    slippage REAL,
+                    status VARCHAR(20) DEFAULT 'pending',
+                    result TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            # 用户自定义策略表
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS user_strategies (
+                    id VARCHAR(64) PRIMARY KEY,
+                    user_id VARCHAR(64) NOT NULL,
+                    name VARCHAR(100) NOT NULL,
+                    description TEXT,
+                    code TEXT NOT NULL,
+                    strategy_type VARCHAR(20) DEFAULT 'custom',
+                    status VARCHAR(20) DEFAULT 'draft',
+                    version INTEGER DEFAULT 1,
+                    parent_template_id VARCHAR(64),
+                    last_test_result TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    deployed_at TIMESTAMP
+                )
+            """)
+
+            # 因子定义表
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS factor_definitions (
+                    id VARCHAR(64) PRIMARY KEY,
+                    name VARCHAR(100) NOT NULL UNIQUE,
+                    category VARCHAR(50) NOT NULL,
+                    description TEXT,
+                    formula TEXT,
+                    params_schema TEXT,
+                    output_type VARCHAR(20) DEFAULT 'numeric',
+                    status VARCHAR(20) DEFAULT 'active',
+                    is_builtin BOOLEAN DEFAULT 0,
+                    creator_id VARCHAR(64),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            # 通知表
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS notifications (
+                    id VARCHAR(64) PRIMARY KEY,
+                    user_id VARCHAR(64) NOT NULL,
+                    type VARCHAR(30) NOT NULL,
+                    channel VARCHAR(20) DEFAULT 'inapp',
+                    title VARCHAR(200) NOT NULL,
+                    content TEXT NOT NULL,
+                    link VARCHAR(500),
+                    is_read BOOLEAN DEFAULT 0,
+                    is_sent BOOLEAN DEFAULT 0,
+                    sent_at TIMESTAMP,
+                    read_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            # 通知配置表
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS notification_configs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id VARCHAR(64) NOT NULL UNIQUE,
+                    enable_inapp BOOLEAN DEFAULT 1,
+                    enable_wecom BOOLEAN DEFAULT 0,
+                    wecom_webhook VARCHAR(500),
+                    enable_dingtalk BOOLEAN DEFAULT 0,
+                    dingtalk_webhook VARCHAR(500),
+                    enable_email BOOLEAN DEFAULT 0,
+                    email_address VARCHAR(200),
+                    enable_sms BOOLEAN DEFAULT 0,
+                    phone_number VARCHAR(20),
+                    notify_trade_filled BOOLEAN DEFAULT 1,
+                    notify_trade_cancelled BOOLEAN DEFAULT 1,
+                    notify_risk_triggered BOOLEAN DEFAULT 1,
+                    notify_strategy_start BOOLEAN DEFAULT 1,
+                    notify_strategy_stop BOOLEAN DEFAULT 1,
+                    notify_system_alert BOOLEAN DEFAULT 1,
+                    notify_daily_report BOOLEAN DEFAULT 0,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            # 审计日志表
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id VARCHAR(64) NOT NULL,
+                    action VARCHAR(50) NOT NULL,
+                    resource VARCHAR(50) NOT NULL,
+                    resource_id VARCHAR(64),
+                    details TEXT,
+                    ip_address VARCHAR(45),
+                    user_agent TEXT,
+                    status VARCHAR(20) DEFAULT 'success',
+                    error_message TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
             conn.commit()
+            logger.info("数据库表创建完成")
         finally:
             conn.close()
-        
-        logger.info("数据库表创建完成")
 
     def drop_tables(self):
         """删除所有数据库表（慎用）"""
@@ -251,13 +375,13 @@ class DatabaseManager:
         """获取订单"""
         from src.core.storage.orm.models import OrderModel
         with self.get_session() as session:
-            return session.query(OrderModel).filter(OrderModel.id == order_id).first()
+            return session.query(OrderModel).filter(OrderModel.order_id == order_id).first()
 
     def update_order_status(self, order_id: str, status: str) -> bool:
         """更新订单状态"""
         from src.core.storage.orm.models import OrderModel
         with self.get_session() as session:
-            order = session.query(OrderModel).filter(OrderModel.id == order_id).first()
+            order = session.query(OrderModel).filter(OrderModel.order_id == order_id).first()
             if order:
                 order.status = status
                 session.commit()
@@ -277,6 +401,7 @@ class DatabaseManager:
             results = query.order_by(desc(OrderModel.created_at)).limit(limit).all()
             return [{
                 'id': r.id,
+                'order_id': r.order_id,
                 'account_id': r.account_id,
                 'account_type': r.account_type,
                 'symbol': r.symbol,
@@ -288,12 +413,10 @@ class DatabaseManager:
                 'status': r.status,
                 'filled_quantity': r.filled_quantity,
                 'filled_price': r.filled_price,
+                'commission': r.commission,
+                'user_id': r.user_id,
                 'created_at': r.created_at,
                 'updated_at': r.updated_at,
-                'order_ref': r.order_ref,
-                'strategy_id': r.strategy_id,
-                'signal_type': r.signal_type,
-                'comment': r.comment,
             } for r in results]
 
     # ==================== 交易记录操作 ====================
@@ -362,7 +485,6 @@ class DatabaseManager:
         from src.core.storage.orm.models import PositionModel
         try:
             with self.get_session() as session:
-                # 获取最新快照时间
                 latest_time = session.query(PositionModel.timestamp).order_by(
                     desc(PositionModel.timestamp)
                 ).first()
@@ -447,8 +569,17 @@ class DatabaseManager:
         """保存资金账户"""
         from src.core.storage.orm.models import FundingAccountModel
         with self.get_session() as session:
-            account = FundingAccountModel(**account_data)
-            session.add(account)
+            # 检查是否已存在
+            existing = session.query(FundingAccountModel).filter(
+                FundingAccountModel.id == account_data.get('id')
+            ).first()
+            if existing:
+                for key, value in account_data.items():
+                    setattr(existing, key, value)
+                existing.updated_at = datetime.now()
+            else:
+                account = FundingAccountModel(**account_data)
+                session.add(account)
             session.commit()
 
     def get_account(self, account_id: str):
@@ -466,7 +597,7 @@ class DatabaseManager:
             query = session.query(FundingAccountModel)
             if account_type:
                 query = query.filter(FundingAccountModel.account_type == account_type)
-            results = query.all()
+            results = query.order_by(desc(FundingAccountModel.created_at)).all()
             return [{
                 'id': r.id,
                 'name': r.name,
@@ -475,7 +606,13 @@ class DatabaseManager:
                 'account_number': r.account_number,
                 'encrypted_password': r.encrypted_password,
                 'encrypted_trade_password': r.encrypted_trade_password,
+                'user_id': r.user_id,
                 'status': r.status,
+                'balance': r.balance,
+                'available': r.available,
+                'frozen': r.frozen,
+                'margin_used': r.margin_used,
+                'last_connection': r.last_connection,
                 'created_at': r.created_at,
                 'updated_at': r.updated_at,
             } for r in results]
@@ -489,6 +626,7 @@ class DatabaseManager:
             ).first()
             if account:
                 account.status = status
+                account.updated_at = datetime.now()
                 session.commit()
                 return True
             return False
@@ -553,7 +691,7 @@ class DatabaseManager:
             )
             if source_type:
                 query = query.filter(ThirdPartyConfigModel.source_type == source_type)
-            results = query.all()
+            results = query.order_by(desc(ThirdPartyConfigModel.updated_at)).all()
             return [{
                 'id': r.id,
                 'source_type': r.source_type,
@@ -600,29 +738,27 @@ class DatabaseManager:
 
     # ==================== 通用查询 ====================
 
-    def execute(self, sql: str, params: tuple = ()):
+    def execute(self, sql: str, params: dict = None):
         """执行原生 SQL"""
         with self.get_session() as session:
-            result = session.execute(sql, params)
+            result = session.execute(text(sql), params or {})
             session.commit()
             return result
 
-    def fetch_one(self, sql: str, params: tuple = ()) -> Optional[Dict[str, Any]]:
+    def fetch_one(self, sql: str, params: dict = None) -> Optional[Dict[str, Any]]:
         """查询单条记录"""
         with self.get_session() as session:
-            result = session.execute(sql, params).first()
+            result = session.execute(text(sql), params or {}).first()
             if result:
-                # 处理 SQLAlchemy Row 对象
                 if hasattr(result, '_mapping'):
                     return dict(result._mapping)
-                # 处理元组结果
-                return dict(zip(result.keys(), result)) if hasattr(result, 'keys') else None
+                return None
             return None
 
-    def fetch_all(self, sql: str, params: tuple = ()) -> List[Dict[str, Any]]:
+    def fetch_all(self, sql: str, params: dict = None) -> List[Dict[str, Any]]:
         """查询多条记录"""
         with self.get_session() as session:
-            results = session.execute(sql, params).all()
+            results = session.execute(text(sql), params or {}).all()
             return [dict(r._mapping) for r in results]
 
 

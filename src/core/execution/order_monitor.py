@@ -95,7 +95,6 @@ class OrderMonitor:
         else:
             logger.error(f"订单重发失败，已达最大重试次数: {order_id}")
 
-        # 从待监控列表中移除
         if order_id in self._pending_orders:
             del self._pending_orders[order_id]
 

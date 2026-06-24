@@ -11,34 +11,80 @@
 2. 获取品种类型
 3. 转换代码格式
 4. 获取品种列表（支持搜索、分页、市场过滤）
+5. 获取品种统计信息
+6. 刷新品种注册表
+
+设计原则：
+- 使用 SymbolManager 和 SymbolRegistry 进行品种管理
+- 支持多数据源代码格式转换
+- 品种列表支持分页和搜索
 """
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, HTTPException
 from typing import Optional
 from src.core.utils.symbol_manager import SymbolManager
 from src.core.utils.symbol_registry import symbol_registry
 from src.core.utils.logger import logger
 
 router = APIRouter()
+
+
+# ============================================================
+# 初始化
+# ============================================================
+
 symbol_manager = SymbolManager()
 
 
+# ============================================================
+# API 接口
+# ============================================================
+
 @router.get("/parse/{symbol}")
 async def parse_symbol(symbol: str):
-    """解析内部代码"""
+    """
+    解析内部代码，返回品种详细信息
+
+    Args:
+        symbol: 内部代码（如 'rb2501.SHFE', '000001.SZ'）
+
+    Returns:
+        {
+            code: 代码,
+            exchange: 交易所,
+            full_symbol: 完整代码,
+            type: 品种类型 (stock/futures/fund/index),
+            name: 品种名称,
+            status: 交易状态
+        }
+
+    Raises:
+        HTTPException: 400 代码格式错误
+    """
     try:
         return symbol_manager.parse_symbol(symbol)
     except ValueError as e:
-        return {'error': str(e)}
+        raise HTTPException(400, str(e))
 
 
 @router.get("/type/{symbol}")
 async def get_symbol_type(symbol: str):
-    """获取品种类型"""
+    """
+    获取品种类型
+
+    Args:
+        symbol: 内部代码
+
+    Returns:
+        {symbol: 代码, type: 品种类型}
+    """
     try:
-        return {'symbol': symbol, 'type': symbol_manager.get_symbol_type(symbol)}
+        return {
+            'symbol': symbol,
+            'type': symbol_manager.get_symbol_type(symbol)
+        }
     except ValueError as e:
-        return {'error': str(e)}
+        raise HTTPException(400, str(e))
 
 
 @router.get("/convert")
@@ -46,7 +92,16 @@ async def convert_symbol(
     internal_symbol: str,
     target: str = Query(..., pattern='^(tqsdk|xtquant|vectorbt)$')
 ):
-    """转换代码格式"""
+    """
+    转换代码格式到目标数据源格式
+
+    Args:
+        internal_symbol: 内部代码
+        target: 目标格式 (tqsdk/xtquant/vectorbt)
+
+    Returns:
+        {internal: 原代码, target: 目标格式, converted: 转换后代码}
+    """
     try:
         if target == 'tqsdk':
             result = symbol_manager.to_tqsdk(internal_symbol)
@@ -54,9 +109,14 @@ async def convert_symbol(
             result = symbol_manager.to_xtquant(internal_symbol)
         else:
             result = internal_symbol
-        return {'internal': internal_symbol, 'target': target, 'converted': result}
+
+        return {
+            'internal': internal_symbol,
+            'target': target,
+            'converted': result
+        }
     except ValueError as e:
-        return {'error': str(e)}
+        raise HTTPException(400, str(e))
 
 
 @router.get("/list")
@@ -76,11 +136,11 @@ async def list_symbols(
 
     Returns:
         {
-            "items": [...],
-            "total": 100,
-            "page": 1,
-            "page_size": 20,
-            "total_pages": 5
+            "items": [品种信息列表],
+            "total": 总数量,
+            "page": 当前页码,
+            "page_size": 每页数量,
+            "total_pages": 总页数
         }
     """
     try:
@@ -149,7 +209,7 @@ async def get_symbol_stats():
 
 @router.post("/refresh")
 async def refresh_symbols():
-    """刷新品种注册表"""
+    """刷新品种注册表（重新加载所有映射文件）"""
     symbol_registry.refresh()
     stats = symbol_registry.stats()
     return {

@@ -30,7 +30,7 @@ class Position(BaseModel):
     包含持仓的所有信息，支持序列化/反序列化。
     """
     symbol: str                                      # 品种代码
-    direction: PositionDirection = PositionDirection.LONG  # 持仓方向
+    direction: PositionDirection = PositionDirection.LONG
     quantity: float                                  # 持仓数量
     avg_price: float                                 # 持仓均价
     current_price: float                             # 当前价格

@@ -62,7 +62,7 @@ class DynamicSlippageModel:
         base = self.base_slippage.get(base_code, self.base_slippage['default'])
 
         config = self.futures_manager.get_config(symbol)
-        price_tick = config.get('price_tick', 1.0) if config else 1.0
+        price_tick = config.get('tick_size', 1.0) if config else 1.0
 
         # 成交量因子：订单量占市场成交量比例越大，滑点越大
         volume_factor = 1.0

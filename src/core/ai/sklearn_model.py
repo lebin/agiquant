@@ -50,7 +50,6 @@ class SklearnPredictor(BaseAIModel):
     默认使用 RandomForestClassifier，可切换为其他分类器。
     """
 
-    # 支持的分类器
     CLASSIFIERS = {
         'random_forest': RandomForestClassifier,
         'gradient_boosting': GradientBoostingClassifier,
@@ -97,9 +96,7 @@ class SklearnPredictor(BaseAIModel):
         """获取分类器实例"""
         if self.classifier_type not in self.CLASSIFIERS:
             raise ValueError(f"不支持的分类型: {self.classifier_type}")
-
-        cls = self.CLASSIFIERS[self.classifier_type]
-        return cls(**self.classifier_kwargs)
+        return self.CLASSIFIERS[self.classifier_type](**self.classifier_kwargs)
 
     def preprocess(self, df: pd.DataFrame) -> pd.DataFrame:
         """
@@ -112,19 +109,16 @@ class SklearnPredictor(BaseAIModel):
             标准化后的特征 DataFrame
         """
         df = self.create_features(df)
-
         feature_cols = ['returns', 'log_returns', 'ma_5_diff', 'ma_10_diff',
                         'ma_20_diff', 'ma_50_diff', 'volatility_20', 'volume_ratio', 'rsi_14']
         df_features = df[feature_cols].copy()
 
-        # 标准化（Z-score）
         for col in df_features.columns:
             mean = df_features[col].rolling(100).mean()
             std = df_features[col].rolling(100).std()
             df_features[col] = (df_features[col] - mean) / (std + 1e-8)
 
         self.feature_columns = df_features.columns.tolist()
-
         return df_features
 
     def _prepare_labels(self, df: pd.DataFrame, lookahead: int = 5) -> pd.Series:
@@ -141,8 +135,7 @@ class SklearnPredictor(BaseAIModel):
             标签序列
         """
         future_returns = df['close'].shift(-lookahead) / df['close'] - 1
-        labels = (future_returns > 0).astype(int)
-        return labels
+        return (future_returns > 0).astype(int)
 
     def train(self, df: pd.DataFrame, test_size: float = 0.2,
               lookahead: int = 5) -> Dict:
@@ -219,8 +212,7 @@ class SklearnPredictor(BaseAIModel):
             features = features[self.feature_columns]
 
         if hasattr(self.model, 'predict_proba'):
-            proba = self.model.predict_proba(features.values)
-            return proba[:, 1]
+            return self.model.predict_proba(features.values)[:, 1]
         else:
             return self.model.predict(features.values)
 

@@ -60,6 +60,7 @@ class TradingSignal(BaseModel):
     stop_loss: Optional[float] = None                # 止损价格
     target_price: Optional[float] = None             # 目标价格
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)  # 置信度（0-1）
+    quantity: Optional[float] = None
     created_at: datetime = Field(default_factory=datetime.now)  # 创建时间
     strategy_id: Optional[str] = None                # 策略ID
     data: Optional[Dict[str, Any]] = None            # 附加数据
@@ -92,7 +93,6 @@ class TradingSignal(BaseModel):
         return self.action == SignalAction.FLAT
 
     def to_dict(self) -> dict:
-        """转换为字典"""
         return {
             'symbol': self.symbol,
             'signal_type': self.signal_type.value if hasattr(self.signal_type, 'value') else self.signal_type,
@@ -101,6 +101,7 @@ class TradingSignal(BaseModel):
             'stop_loss': self.stop_loss,
             'target_price': self.target_price,
             'confidence': self.confidence,
+            'quantity': self.quantity,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'strategy_id': self.strategy_id,
             'data': self.data,

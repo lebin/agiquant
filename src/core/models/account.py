@@ -50,6 +50,7 @@ class TradingAccount(BaseModel):
     available: float = 0                         # 可用资金
     frozen: float = 0                            # 冻结资金
     margin_used: float = 0                       # 已用保证金
+    user_id: Optional[str] = None                # 多租户隔离
     last_connection: Optional[datetime] = None   # 最后连接时间
     created_at: datetime = Field(default_factory=datetime.now)  # 创建时间
     updated_at: datetime = Field(default_factory=datetime.now)  # 更新时间
@@ -82,21 +83,4 @@ class TradingAccount(BaseModel):
         return self.status == AccountStatus.ACTIVE
 
     def to_dict(self) -> dict:
-        """转换为字典"""
-        return {
-            'id': self.id,
-            'name': self.name,
-            'type': self.type.value if hasattr(self.type, 'value') else self.type,
-            'broker': self.broker,
-            'account_number': self.account_number,
-            'encrypted_password': self.encrypted_password,
-            'encrypted_trade_password': self.encrypted_trade_password,
-            'status': self.status.value if hasattr(self.status, 'value') else self.status,
-            'balance': self.balance,
-            'available': self.available,
-            'frozen': self.frozen,
-            'margin_used': self.margin_used,
-            'last_connection': self.last_connection.isoformat() if self.last_connection else None,
-            'created_at': self.created_at.isoformat() if self.created_at else None,
-            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
-        }
+        return self.model_dump()

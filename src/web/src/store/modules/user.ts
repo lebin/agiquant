@@ -1,5 +1,13 @@
 // File: src/web/src/store/modules/user.ts
 
+/**
+ * 用户状态管理
+ * 功能：
+ * 1. Token管理（登录/登出）
+ * 2. 用户信息管理
+ * 3. 角色和权限管理
+ * 4. 持久化存储（localStorage）
+ */
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
@@ -20,7 +28,7 @@ export const useUserStore = defineStore('user', () => {
   function setUserInfo(info: any) {
     userInfo.value = info
     localStorage.setItem('userInfo', JSON.stringify(info))
-    
+
     if (info?.roles) {
       roles.value = info.roles
     }

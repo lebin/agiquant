@@ -16,6 +16,7 @@
 - 不依赖任何第三方数据源 SDK
 - 密码使用 EncryptionManager 加密
 - 账户信息缓存在内存中
+- 支持多租户隔离（user_id）
 """
 
 from typing import Dict, List, Optional
@@ -23,6 +24,7 @@ from src.core.storage.database import db_manager
 from src.core.security.encryption import EncryptionManager
 from src.core.models.account import TradingAccount, AccountType, AccountStatus
 from src.core.utils.logger import logger
+from sqlalchemy import text
 
 
 class AccountManager:
@@ -58,7 +60,18 @@ class AccountManager:
                     account_data['encrypted_trade_password']
                 )
 
-            self.db.save_account(account_data)
+            # 使用原生SQL插入
+            self.db.execute(text("""
+                INSERT INTO funding_accounts 
+                (id, name, account_type, broker, account_number, 
+                 encrypted_password, encrypted_trade_password, 
+                 user_id, status, balance, available, created_at, updated_at)
+                VALUES 
+                (:id, :name, :account_type, :broker, :account_number,
+                 :encrypted_password, :encrypted_trade_password,
+                 :user_id, :status, :balance, :available, :created_at, :updated_at)
+            """), account_data)
+
             self._cache[account.id] = account_data
             logger.info(f"资金账号已添加: {account.id}")
             return True
@@ -81,9 +94,12 @@ class AccountManager:
         if account_id in self._cache:
             data = self._cache[account_id]
         else:
-            data = self.db.get_account(account_id)
-            if not data:
+            row = self.db.fetch_one(text("""
+                SELECT * FROM funding_accounts WHERE id = :id
+            """), {"id": account_id})
+            if not row:
                 return None
+            data = dict(row)
             self._cache[account_id] = data
 
         # 解密密码字段
@@ -96,28 +112,37 @@ class AccountManager:
 
         return TradingAccount(**data)
 
-    def list_accounts(self, account_type: Optional[str] = None) -> List[TradingAccount]:
-        """
-        列出所有资金账号
+    def list_accounts(self, account_type: Optional[str] = None,
+                      user_id: Optional[str] = None) -> List[TradingAccount]:
+        """列出所有资金账号"""
+        conditions = []
+        params = {}
 
-        Args:
-            account_type: 账户类型过滤（sim/real）
+        if account_type:
+            conditions.append("account_type = :account_type")
+            params["account_type"] = account_type
 
-        Returns:
-            账户对象列表
-        """
-        data_list = self.db.get_all_accounts(account_type)
+        if user_id:
+            conditions.append("user_id = :user_id")
+            params["user_id"] = user_id
+
+        where_clause = " AND ".join(conditions) if conditions else "1=1"
+
+        rows = self.db.fetch_all(text(f"""
+            SELECT * FROM funding_accounts WHERE {where_clause}
+            ORDER BY created_at DESC
+        """), params)
+
         accounts = []
-
-        for data in data_list:
-            # 解密密码字段
-            if data.get('encrypted_password'):
-                data['encrypted_password'] = self.enc.decrypt(data['encrypted_password'])
-            if data.get('encrypted_trade_password'):
-                data['encrypted_trade_password'] = self.enc.decrypt(
-                    data['encrypted_trade_password']
+        for data in rows:
+            data_dict = dict(data)
+            if data_dict.get('encrypted_password'):
+                data_dict['encrypted_password'] = self.enc.decrypt(data_dict['encrypted_password'])
+            if data_dict.get('encrypted_trade_password'):
+                data_dict['encrypted_trade_password'] = self.enc.decrypt(
+                    data_dict['encrypted_trade_password']
                 )
-            accounts.append(TradingAccount(**data))
+            accounts.append(TradingAccount(**data_dict))
 
         return accounts
 
@@ -160,10 +185,10 @@ class AccountManager:
             False: 删除失败
         """
         try:
-            self.db.execute(
-                "UPDATE funding_accounts SET status = 'inactive' WHERE id = ?",
-                (account_id,)
-            )
+            self.db.execute(text("""
+                UPDATE funding_accounts SET status = 'inactive' WHERE id = :id
+            """), {"id": account_id})
+
             if account_id in self._cache:
                 del self._cache[account_id]
             logger.info(f"资金账号已删除: {account_id}")
