@@ -23,7 +23,7 @@ from datetime import datetime
 from src.core.data.data_source_factory import data_source_factory
 from src.core.execution.executor_factory import executor_factory
 from src.core.utils.logger import logger
-from src.api.dependencies import get_current_user, require_permission
+from src.api.dependencies import get_current_user, require_permission, require_permission
 
 router = APIRouter()
 

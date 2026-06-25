@@ -27,7 +27,7 @@ from src.core.strategy.strategy_manager import StrategyManager
 from src.core.strategy.strategy_params import StrategyParamManager
 from src.core.strategy.plugin_manager import plugin_manager
 from src.core.utils.logger import logger
-from src.api.dependencies import get_current_user, require_permission
+from src.api.dependencies import get_current_user, require_permission, require_permission
 
 router = APIRouter()
 

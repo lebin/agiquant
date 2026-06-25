@@ -36,7 +36,7 @@ from src.core.strategy.plugin_loader import plugin_loader
 from src.core.strategy.hot_loader import HotStrategyLoader
 from src.core.utils.logger import logger
 from sqlalchemy import text
-from src.api.dependencies import get_current_user, require_permission
+from src.api.dependencies import get_current_user, require_permission, require_permission
 
 router = APIRouter()
 

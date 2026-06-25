@@ -28,7 +28,7 @@ from src.core.analysis.brinson_attribution import BrinsonAttribution
 from src.core.analysis.monthly_heatmap import MonthlyHeatmapGenerator
 from src.core.storage import db_manager
 from src.core.utils.logger import logger
-from src.api.dependencies import get_current_user, require_permission
+from src.api.dependencies import get_current_user, require_permission, require_permission
 from sqlalchemy import text
 
 router = APIRouter()

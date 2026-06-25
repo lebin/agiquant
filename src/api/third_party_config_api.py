@@ -28,7 +28,7 @@ from sqlalchemy import text
 from src.core.storage.database import db_manager
 from src.core.security.encryption import encryption_manager
 from src.core.utils.logger import logger
-from src.api.dependencies import get_current_user, require_permission
+from src.api.dependencies import get_current_user, require_permission, require_permission
 
 router = APIRouter()
 
