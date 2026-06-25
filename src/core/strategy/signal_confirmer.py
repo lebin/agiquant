@@ -17,6 +17,7 @@
 - 超过30分钟未出现相同信号则重置计数
 """
 
+import pandas as pd
 from typing import Dict, Optional
 from collections import defaultdict
 from datetime import datetime

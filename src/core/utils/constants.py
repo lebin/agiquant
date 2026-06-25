@@ -45,6 +45,57 @@ class DataSourceType(str, Enum):
     OES = "oes"                  # 宽睿OES
     BUILTIN = "builtin"          # 内置数据源
 
+class Frequency(str, Enum):
+    """K线周期枚举（17种）"""
+    TICK = "tick"
+    MIN_1 = "1m"
+    MIN_3 = "3m"
+    MIN_5 = "5m"
+    MIN_15 = "15m"
+    MIN_30 = "30m"
+    MIN_45 = "45m"
+    HOUR_1 = "1h"
+    HOUR_2 = "2h"
+    HOUR_4 = "4h"
+    HOUR_6 = "6h"
+    HOUR_12 = "12h"
+    DAY_1 = "1d"
+    WEEK_1 = "1w"
+    MONTH_1 = "1M"
+    MONTH_3 = "3M"
+    YEAR_1 = "1Y"
+
+    def to_pandas_offset(self):
+        """转换为 pandas 偏移量"""
+        mapping = {
+            "tick": "1s",
+            "1m": "1min",
+            "3m": "3min",
+            "5m": "5min",
+            "15m": "15min",
+            "30m": "30min",
+            "45m": "45min",
+            "1h": "1h",
+            "2h": "2h",
+            "4h": "4h",
+            "6h": "6h",
+            "12h": "12h",
+            "1d": "1D",
+            "1w": "1W",
+            "1M": "1M",
+            "3M": "3M",
+            "1Y": "1Y",
+        }
+        return mapping.get(self.value, "1D")
+
+    def priority(self) -> int:
+        """返回周期优先级（数值越大周期越长）"""
+        order = [
+            "tick", "1m", "3m", "5m", "15m", "30m", "45m",
+            "1h", "2h", "4h", "6h", "12h",
+            "1d", "1w", "1M", "3M", "1Y"
+        ]
+        return order.index(self.value) if self.value in order else 0
 
 # ==================== 默认策略参数 ====================
 DEFAULT_STRATEGY_PARAMS = {

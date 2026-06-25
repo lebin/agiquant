@@ -115,7 +115,7 @@ async def get_current_user(token: Optional[str] = None) -> dict:
     return USERS_DB.get("admin", {"id": "user_001", "username": "admin"})
 
 
-async def require_permission(permission: str):
+def require_permission(permission: str):
     """
     权限校验依赖（RBAC）
 
