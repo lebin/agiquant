@@ -29,7 +29,7 @@ from src.core.backtest.data_loader import BacktestDataLoader
 from src.core.data.data_source_factory import data_source_factory
 from src.core.utils.logger import logger
 from sqlalchemy import text
-from src.api.dependencies import get_current_user, require_permission, require_permission
+from src.core.storage.session import get_db_session
 
 router = APIRouter()
 

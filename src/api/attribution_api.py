@@ -25,7 +25,7 @@ import pandas as pd
 from src.core.analysis.performance_attribution import PerformanceAttribution
 from src.core.analysis.brinson_attribution import BrinsonAttribution
 from src.core.utils.logger import logger
-from src.api.dependencies import get_current_user, require_permission, require_permission
+from src.core.storage.session import get_db_session
 
 router = APIRouter()
 

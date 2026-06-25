@@ -30,7 +30,7 @@ from src.core.storage.database import db_manager
 from src.core.strategy.plugin_manager import plugin_manager
 from src.core.strategy.plugin_loader import plugin_loader
 from src.core.utils.logger import logger
-from src.api.dependencies import get_current_user, require_permission, require_permission
+from src.core.storage.session import get_db_session
 from sqlalchemy import text
 
 router = APIRouter()

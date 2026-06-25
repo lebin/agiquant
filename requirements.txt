@@ -353,3 +353,11 @@ flake8>=7.0.0
 # - 静态类型检查
 # - 渐进式类型系统
 mypy>=1.8.0
+
+captcha>=0.7.1
+pillow>=12.2.0
+# FastAPI-Amis-Admin: 基于FastAPI和Amis的后台管理框架
+# - 提供开箱即用的管理界面
+# - 支持CRUD操作
+fastapi_amis_admin>=0.7.3
+fastapi_user_auth>=0.7.3

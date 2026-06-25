@@ -24,7 +24,7 @@ from typing import Optional
 from src.core.analysis.portfolio_manager import PortfolioManager
 from src.core.storage import db_manager
 from src.core.utils.logger import logger
-from src.api.dependencies import get_current_user, require_permission, require_permission
+from src.core.storage.session import get_db_session
 from sqlalchemy import text
 
 router = APIRouter()
