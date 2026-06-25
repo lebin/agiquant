@@ -1,0 +1,60 @@
+# AgiQuant 测试配置
+# File: test/fixtures/test_config.yaml
+
+# 系统配置
+system:
+  version: "5.3.0"
+  debug: true
+
+# 数据库配置
+database:
+  url: "sqlite:///:memory:"
+  echo: false
+
+# 测试数据
+test_data:
+  symbols:
+    futures: "rb2501.SHFE"
+    stock: "000001.SZ"
+    fund: "510050.SSE"
+    index: "zs_000001"
+  date_range:
+    start: "2025-01-01"
+    end: "2025-12-31"
+
+# 策略测试配置
+strategy:
+  test_strategy_id: "test_custom_strategy"
+  default_params:
+    stop_loss: 3
+    take_profit: 6
+
+# 数据源测试配置
+data_sources:
+  simulated:
+    enabled: true
+  tqsdk:
+    enabled: false
+    username: "test_user"
+    password: "test_pass"
+  tushare:
+    enabled: false
+    token: "test_token"
+
+# 执行器测试配置
+executors:
+  simulated:
+    enabled: true
+  ctp:
+    enabled: false
+    broker_id: "9999"
+    user_id: "test_user"
+    password: "test_pass"
+
+# 通知测试配置
+notification:
+  enabled: true
+  channels:
+    - inapp
+    - wecom
+    - dingtalk
