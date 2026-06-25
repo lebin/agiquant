@@ -32,8 +32,6 @@ from src.api.dependencies import get_current_user, require_permission, require_p
 
 router = APIRouter()
 
-# 加密管理器
-encryption_manager = EncryptionManager()
 
 # ============================================================
 # 预置配置模板

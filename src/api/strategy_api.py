@@ -22,7 +22,7 @@
 
 from fastapi import APIRouter, HTTPException, Query, Depends
 from pydantic import BaseModel
-from typing import Dict, Optional
+from typing import Dict, Optional, Any
 from src.core.strategy.strategy_manager import StrategyManager
 from src.core.strategy.strategy_params import StrategyParamManager
 from src.core.strategy.plugin_manager import plugin_manager
@@ -44,7 +44,7 @@ class ModeSwitchRequest(BaseModel):
 class ParamUpdateRequest(BaseModel):
     """参数更新请求"""
     mode: str = Query(..., pattern='^(sim|real)$', description="模式: sim(模拟) / real(实盘)")
-    params: Dict[str, any]
+    params: Dict[str, Any]
 
 
 class StrategyCreateRequest(BaseModel):
@@ -52,7 +52,7 @@ class StrategyCreateRequest(BaseModel):
     name: str
     strategy_id: str
     symbols: list[str]
-    params: Dict[str, any] = {}
+    params: Dict[str, Any] = {}
     mode: str = "sim"
 
 

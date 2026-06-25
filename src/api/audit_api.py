@@ -20,7 +20,7 @@
 """
 
 from fastapi import APIRouter, HTTPException, Query, Depends, Response
-from typing import Optional
+from typing import Optional, Dict
 from datetime import datetime
 import csv
 import io

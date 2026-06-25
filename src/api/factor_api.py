@@ -28,7 +28,7 @@ import uuid
 import pandas as pd
 from src.core.factors.factor_registry import FactorRegistry
 from src.core.factors.factor_engine import FactorEngine
-from src.core.factors.factor_evaluator import FactorEvaluator
+from src.core.analysis.factor_evaluator import FactorEvaluator
 from src.core.data.data_source_factory import data_source_factory
 from src.core.utils.logger import logger
 from src.api.dependencies import get_current_user, require_permission, require_permission
