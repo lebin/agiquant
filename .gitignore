@@ -1,5 +1,6 @@
 #docs
 # docs/*
+test/reports/*
 
 #data
 data/code/*

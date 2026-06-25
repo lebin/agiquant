@@ -4,125 +4,161 @@
 # File: test/run_all_tests.py
 
 """
-测试运行入口 - 运行所有测试用例
+AgiQuant 测试运行入口
+
+运行所有测试：
+    python test/run_all_tests.py
+
+运行特定测试：
+    python test/run_all_tests.py --api      # 只运行 API 测试
+    python test/run_all_tests.py --cli      # 只运行 CLI 测试
+    python test/run_all_tests.py --unit     # 只运行单元测试
+    python test/run_all_tests.py --coverage # 运行测试并生成覆盖率报告
 """
 
+import os
 import sys
-import time
-import unittest
+import argparse
+import subprocess
 from pathlib import Path
-from datetime import datetime
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
+# 添加项目根目录到路径
+PROJECT_ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
 
-def run_standalone_tests():
-    """运行独立测试函数"""
-    print("\n" + "=" * 60)
-    print("运行独立测试函数...")
+def run_pytest(args):
+    """运行 pytest 测试"""
+    cmd = ["pytest"]
+
+    # 添加参数
+    if args.api:
+        cmd.append("test/api/")
+    elif args.cli:
+        cmd.append("test/cli/")
+    elif args.unit:
+        cmd.append("test/unit/")
+
+    if args.coverage:
+        cmd.extend(["--cov=src", "--cov-report=html", "--cov-report=term"])
+
+    if args.verbose:
+        cmd.append("-v")
+
+    if args.failfast:
+        cmd.append("--maxfail=1")
+
+    if args.no_capture:
+        cmd.append("-s")
+
+    # 运行测试
+    print("=" * 60)
+    print("  AgiQuant 测试运行")
+    print("=" * 60)
+    print(f"  命令: {' '.join(cmd)}")
     print("=" * 60)
 
-    passed = 0
-    failed = 0
+    result = subprocess.run(cmd, cwd=str(PROJECT_ROOT))
 
-    try:
-        from test.test_signals import test_top_reversal_day
-        print("\n运行: test_top_reversal_day")
-        test_top_reversal_day()
-        passed += 1
-        print("✅ test_top_reversal_day 通过")
-    except Exception as e:
-        print(f"❌ test_top_reversal_day 失败: {e}")
-        failed += 1
-
-    try:
-        from test.test_symbol_manager import test_symbol_manager
-        print("\n运行: test_symbol_manager")
-        test_symbol_manager()
-        passed += 1
-        print("✅ test_symbol_manager 通过")
-    except Exception as e:
-        print(f"❌ test_symbol_manager 失败: {e}")
-        failed += 1
-
-    try:
-        from test.test_plugin_loader import test_plugin_loader
-        print("\n运行: test_plugin_loader")
-        test_plugin_loader()
-        passed += 1
-        print("✅ test_plugin_loader 通过")
-    except Exception as e:
-        print(f"❌ test_plugin_loader 失败: {e}")
-        failed += 1
-
-    return passed, failed
+    return result.returncode
 
 
-def run_unittest_tests():
-    """运行 unittest 测试用例"""
+def run_shell_tests():
+    """运行 shell 脚本测试"""
     print("\n" + "=" * 60)
-    print("运行 unittest 测试用例...")
+    print("  运行 Shell 脚本测试")
     print("=" * 60)
 
-    loader = unittest.TestLoader()
-    suite = unittest.TestSuite()
+    test_dir = PROJECT_ROOT / "test" / "cli"
 
-    try:
-        from test.test_signals import TestTopReversalDay
-        suite.addTests(loader.loadTestsFromTestCase(TestTopReversalDay))
-    except ImportError:
-        pass
+    scripts = [
+        "test_agiquant.sh",
+        "test_web.sh",
+        "test_manage.sh",
+        "test_verify.sh"
+    ]
 
-    try:
-        from test.test_symbol_manager import TestSymbolManager
-        suite.addTests(loader.loadTestsFromTestCase(TestSymbolManager))
-    except ImportError:
-        pass
+    all_passed = True
+    for script in scripts:
+        script_path = test_dir / script
+        if not script_path.exists():
+            print(f"⚠️  {script} 不存在，跳过")
+            continue
 
-    try:
-        from test.test_plugin_loader import TestPluginLoader
-        suite.addTests(loader.loadTestsFromTestCase(TestPluginLoader))
-    except ImportError:
-        pass
+        print(f"\n执行: {script}")
+        result = subprocess.run(
+            ["bash", str(script_path)],
+            cwd=str(PROJECT_ROOT)
+        )
+        if result.returncode != 0:
+            all_passed = False
+            print(f"❌ {script} 失败")
 
-    if suite.countTestCases() == 0:
-        print("⚠️ 没有找到 unittest 测试用例")
-        return None
+    return 0 if all_passed else 1
 
-    runner = unittest.TextTestRunner(verbosity=2)
-    return runner.run(suite)
+
+def run_python_shell_tests():
+    """运行 Python shell 脚本测试"""
+    print("\n" + "=" * 60)
+    print("  运行 Python Shell 脚本测试")
+    print("=" * 60)
+
+    test_file = PROJECT_ROOT / "test" / "cli" / "test_init_db.py"
+
+    if not test_file.exists():
+        print("⚠️  test_init_db.py 不存在，跳过")
+        return 0
+
+    result = subprocess.run(
+        [sys.executable, str(test_file)],
+        cwd=str(PROJECT_ROOT)
+    )
+
+    return result.returncode
 
 
 def main():
-    """主函数"""
-    print("=" * 60)
-    print("AgiQuant 测试运行器")
-    print("=" * 60)
-    print(f"Python: {sys.version}")
-    print(f"时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    parser = argparse.ArgumentParser(description="AgiQuant 测试运行工具")
+    parser.add_argument("--api", action="store_true", help="只运行 API 测试")
+    parser.add_argument("--cli", action="store_true", help="只运行 CLI 测试")
+    parser.add_argument("--unit", action="store_true", help="只运行单元测试")
+    parser.add_argument("--coverage", action="store_true", help="生成覆盖率报告")
+    parser.add_argument("--verbose", "-v", action="store_true", help="详细输出")
+    parser.add_argument("--failfast", "-x", action="store_true", help="首次失败即停止")
+    parser.add_argument("--no-capture", "-s", action="store_true", help="不捕获输出")
 
-    start_time = time.time()
+    args = parser.parse_args()
 
-    passed, failed = run_standalone_tests()
-    result = run_unittest_tests()
+    # 如果没有指定任何测试类型，运行所有
+    if not any([args.api, args.cli, args.unit]):
+        args.api = True
+        args.cli = True
+        args.unit = True
 
-    elapsed = time.time() - start_time
+    exit_code = 0
+
+    if args.api or args.unit:
+        ret = run_pytest(args)
+        if ret != 0:
+            exit_code = ret
+
+    if args.cli:
+        ret = run_shell_tests()
+        if ret != 0:
+            exit_code = ret
+
+        ret = run_python_shell_tests()
+        if ret != 0:
+            exit_code = ret
 
     print("\n" + "=" * 60)
-    print("测试报告")
-    print("=" * 60)
-    print(f"总耗时: {elapsed:.2f} 秒")
-    print(f"独立测试: 通过 {passed} 个，失败 {failed} 个")
-    if result:
-        print(f"Unittest: 运行 {result.testsRun} 个")
+    if exit_code == 0:
+        print("  ✅ 所有测试通过")
+    else:
+        print("  ❌ 部分测试失败")
     print("=" * 60)
 
-    if failed == 0 and (result is None or len(result.failures) == 0):
-        print("🎉 所有测试通过！")
-        sys.exit(0)
-    else:
-        print("⚠️ 有测试失败，请检查。")
-        sys.exit(1)
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":
