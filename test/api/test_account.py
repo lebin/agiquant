@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/api/test_account.py
 
-#!/usr/bin/env python3
 """
 账户接口完整测试
 

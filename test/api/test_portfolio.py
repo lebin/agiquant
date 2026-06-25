@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/api/test_portfolio.py
 
-#!/usr/bin/env python3
 """
 投资组合接口完整测试
 

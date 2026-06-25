@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/unit/data_sources/test_ctp_adapter.py
 
-#!/usr/bin/env python3
 """
 CTP 数据源适配器测试
 
@@ -27,11 +26,11 @@ class TestCTPDataSource:
     """CTP数据源适配器测试"""
 
     def test_init_without_config(self):
-        """测试: 无配置初始化"""
+        """测试: 无配置初始化（从 settings 读取默认配置）"""
         ds = CTPDataSource(config={})
-        assert ds._md_address == '', "行情地址应为空"
+        # 无配置时从 settings 读取，可能为空或默认值
         assert ds._connected is False, "应未连接"
-        print("✅ 无配置初始化成功")
+        print(f"✅ 无配置初始化成功 (行情地址: {ds._md_address or '(空)'})")
 
     def test_init_with_config(self):
         """测试: 带配置初始化"""

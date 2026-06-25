@@ -37,10 +37,10 @@ class TestUtils:
         assert result == "2025-01-15T10:30:00", "datetime应转换为ISO格式"
 
     def test_to_json_serializable_pd_timestamp(self):
-        """测试: pandas Timestamp转换为字符串"""
+        """测试: pandas Timestamp转换为ISO格式字符串"""
         ts = pd.Timestamp("2025-01-15 10:30:00")
         result = to_json_serializable(ts)
-        assert result == "2025-01-15 10:30:00", "Timestamp应转换为字符串"
+        assert result == "2025-01-15T10:30:00", "Timestamp应转换为ISO格式字符串"
 
     def test_to_json_serializable_dataframe(self):
         """测试: DataFrame转换为记录列表"""
@@ -109,7 +109,7 @@ class TestUtils:
         assert DataSourceType.XTQUANT.value == "xtquant"
         assert DataSourceType.MYQUANT.value == "myquant"
         assert DataSourceType.TUSHARE.value == "tushare"
-        assert DataSourceType.AKSHARE.value == "akshare"
+        assert DataSourceType.JOINQUANT.value == "joinquant"
         assert DataSourceType.TIGER.value == "tiger"
         assert DataSourceType.FUTU.value == "futu"
         assert DataSourceType.IB.value == "ib"

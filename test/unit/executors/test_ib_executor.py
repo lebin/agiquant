@@ -56,12 +56,14 @@ class TestIBExecutor:
         with patch('src.core.execution.ib_executor._IB_AVAILABLE', True), \
              patch('src.core.execution.ib_executor.ib') as mock_ib:
 
-            mock_ib.IB.return_value = MagicMock()
+            mock_ib_inst = MagicMock()
             mock_trade = MagicMock()
             mock_trade.order.orderId = 'IB_ORDER_001'
-            mock_ib.IB.return_value.placeOrder.return_value = mock_trade
+            mock_ib_inst.placeOrder.return_value = mock_trade
+            mock_ib.IB.return_value = mock_ib_inst
 
             executor = IBExecutor()
+            executor._ib = mock_ib_inst
             executor._connected = True
             result = executor.order_stock(
                 account='test_account',
@@ -80,11 +82,13 @@ class TestIBExecutor:
         with patch('src.core.execution.ib_executor._IB_AVAILABLE', True), \
              patch('src.core.execution.ib_executor.ib') as mock_ib:
 
-            mock_ib.IB.return_value = MagicMock()
+            mock_ib_inst = MagicMock()
+            mock_ib.IB.return_value = mock_ib_inst
 
             executor = IBExecutor()
+            executor._ib = mock_ib_inst
             executor._connected = True
-            result = executor.cancel_order('IB_ORDER_001')
+            result = executor.cancel_order(12345)  # IB 使用整数订单ID
 
             assert result is True, "撤单应成功"
             print("✅ 撤单成功")
@@ -94,16 +98,18 @@ class TestIBExecutor:
         with patch('src.core.execution.ib_executor._IB_AVAILABLE', True), \
              patch('src.core.execution.ib_executor.ib') as mock_ib:
 
-            mock_ib.IB.return_value = MagicMock()
+            mock_ib_inst = MagicMock()
             mock_pos = MagicMock()
             mock_pos.contract.symbol = 'AAPL'
             mock_pos.position = 100
             mock_pos.avgCost = 150.0
             mock_pos.marketPrice = 155.0
             mock_pos.unrealizedPNL = 500.0
-            mock_ib.IB.return_value.positions.return_value = [mock_pos]
+            mock_ib_inst.positions.return_value = [mock_pos]
+            mock_ib.IB.return_value = mock_ib_inst
 
             executor = IBExecutor()
+            executor._ib = mock_ib_inst
             executor._connected = True
             df = executor.get_positions()
 

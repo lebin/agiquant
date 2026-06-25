@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/unit/executors/test_ctp_executor.py
 
-#!/usr/bin/env python3
 """
 CTP 交易执行器测试
 
@@ -25,6 +24,17 @@ from test.fixtures.test_data import TEST_ORDER
 
 class TestCTPExecutor:
     """CTP交易执行器测试"""
+
+    def _setup_mock_executor(self, config=None):
+        """创建带 mock API 和执行器实例"""
+        mock_api = MagicMock()
+        mock_td_module = MagicMock()
+        executor = CTPExecutor(config=config or {'td_address': '127.0.0.1:10100'})
+        executor._api = mock_api
+        executor._login_success = True
+        executor._connected = True
+        executor._get_td_module = MagicMock(return_value=mock_td_module)
+        return executor, mock_api
 
     def test_init_with_config(self):
         """测试: 带配置初始化"""
@@ -63,16 +73,8 @@ class TestCTPExecutor:
 
     def test_order_stock(self):
         """测试: 下单"""
-        with patch('src.core.execution.ctp_executor._CTP_AVAILABLE', True), \
-             patch('src.core.execution.ctp_executor.td_std') as mock_td:
-
-            mock_api = MagicMock()
-            mock_td.CThostFtdcTraderApi.CreateFtdcTraderApi.return_value = mock_api
-
-            executor = CTPExecutor(config={'td_address': '127.0.0.1:10100'})
-            # 模拟登录成功
-            executor._login_success = True
-            executor._connected = True
+        with patch('src.core.execution.ctp_executor._CTP_AVAILABLE', True):
+            executor, mock_api = self._setup_mock_executor()
 
             result = executor.order_stock(
                 account='test_account',
@@ -88,15 +90,8 @@ class TestCTPExecutor:
 
     def test_cancel_order(self):
         """测试: 撤单"""
-        with patch('src.core.execution.ctp_executor._CTP_AVAILABLE', True), \
-             patch('src.core.execution.ctp_executor.td_std') as mock_td:
-
-            mock_api = MagicMock()
-            mock_td.CThostFtdcTraderApi.CreateFtdcTraderApi.return_value = mock_api
-
-            executor = CTPExecutor(config={'td_address': '127.0.0.1:10100'})
-            executor._login_success = True
-            executor._connected = True
+        with patch('src.core.execution.ctp_executor._CTP_AVAILABLE', True):
+            executor, mock_api = self._setup_mock_executor()
 
             result = executor.cancel_order('CTP_ORDER_001')
             assert result is True, "撤单应成功"
@@ -105,15 +100,8 @@ class TestCTPExecutor:
 
     def test_get_account_info(self):
         """测试: 获取账户资金"""
-        with patch('src.core.execution.ctp_executor._CTP_AVAILABLE', True), \
-             patch('src.core.execution.ctp_executor.td_std') as mock_td:
-
-            mock_api = MagicMock()
-            mock_td.CThostFtdcTraderApi.CreateFtdcTraderApi.return_value = mock_api
-
-            executor = CTPExecutor(config={'td_address': '127.0.0.1:10100'})
-            executor._login_success = True
-            executor._connected = True
+        with patch('src.core.execution.ctp_executor._CTP_AVAILABLE', True):
+            executor, mock_api = self._setup_mock_executor()
 
             info = executor.get_account_info()
             mock_api.ReqQryTradingAccount.assert_called_once()

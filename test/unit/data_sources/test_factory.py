@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/unit/data_sources/test_factory.py
 
-#!/usr/bin/env python3
 """
 数据源工厂测试
 
@@ -48,11 +47,13 @@ class TestDataSourceFactory:
         print("✅ 获取模拟数据源成功")
 
     def test_get_all_available_sources(self):
-        """测试: 获取所有可用数据源"""
+        """测试: 获取所有可用数据源（第三方适配器可用性检测）"""
         factory = DataSourceFactory()
         sources = factory.get_all_available_sources()
-        assert 'simulated' in sources, "应包含模拟数据源"
-        assert sources['simulated'] is True, "模拟数据源应可用"
+        # get_all_available_sources 返回 {'builtin': True} + 第三方适配器可用性
+        assert 'builtin' in sources, "应包含内置数据源"
+        assert sources['builtin'] is True, "内置数据源应可用"
+        assert isinstance(sources, dict), "应返回字典"
         print(f"✅ 获取所有可用数据源: {len(sources)} 个")
 
     def test_lazy_load_adapter(self):
@@ -61,7 +62,7 @@ class TestDataSourceFactory:
 
         # 模拟适配器未加载
         with patch.object(factory, '_source_classes', {'simulated': SimulatedDataSource}):
-            with patch('src.core.data.data_source_factory.__import__') as mock_import:
+            with patch('builtins.__import__') as mock_import:
                 mock_module = MagicMock()
                 mock_adapter_class = MagicMock()
                 mock_module.MyQuantDataSource = mock_adapter_class

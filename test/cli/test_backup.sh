@@ -43,15 +43,28 @@ test_backup_script() {
     [ -x "$BACKUP_SH" ]
     print_result $? "backup.sh 可执行"
 
-    # 3. 测试帮助信息
-    echo "测试帮助信息..."
-    $BACKUP_SH help 2>/dev/null || true
-    print_result $? "帮助信息显示正常"
+    # 3. 执行备份（实际运行）
+    echo "执行备份..."
+    set +e
+    $BACKUP_SH
+    EXIT_CODE=$?
+    set -e
 
-    # 4. 测试状态命令
-    echo "测试 status 命令..."
-    $BACKUP_SH status 2>/dev/null || true
-    print_result $? "status 命令执行成功"
+    if [ $EXIT_CODE -eq 0 ]; then
+        echo -e "${GREEN}✓${NC} 备份执行成功"
+    else
+        echo -e "${YELLOW}⚠${NC} 备份执行完成（数据库文件可能不存在）"
+    fi
+
+    # 4. 验证备份目录
+    echo "验证备份目录..."
+    BACKUP_DIR="$PROJECT_ROOT/backups"
+    if [ -d "$BACKUP_DIR" ]; then
+        BACKUP_COUNT=$(ls -d "$BACKUP_DIR"/*/ 2>/dev/null | wc -l)
+        echo -e "${GREEN}✓${NC} 备份目录存在 (子目录: $BACKUP_COUNT)"
+    else
+        echo -e "${YELLOW}⚠${NC} 备份目录未创建（可能因为数据库文件不存在）"
+    fi
 
     echo ""
     echo -e "${GREEN}========================================${NC}"

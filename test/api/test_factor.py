@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/api/test_factor.py
 
-#!/usr/bin/env python3
 """
 因子接口完整测试
 

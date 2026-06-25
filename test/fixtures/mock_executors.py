@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/fixtures/mock_executors.py
 
-#!/usr/bin/env python3
 """
 Mock执行器 - 用于模拟交易接口
 """

@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/unit/executors/test_executor_factory.py
 
-#!/usr/bin/env python3
 """
 执行器工厂测试
 
@@ -58,7 +57,7 @@ class TestExecutorFactory:
         factory = ExecutorFactory()
 
         with patch.object(factory, '_executor_classes', {}):
-            with patch('src.core.execution.executor_factory.__import__') as mock_import:
+            with patch('builtins.__import__') as mock_import:
                 mock_module = MagicMock()
                 mock_executor_class = MagicMock()
                 mock_module.MyQuantExecutor = mock_executor_class

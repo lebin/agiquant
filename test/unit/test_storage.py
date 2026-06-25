@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/unit/test_storage.py
 
-#!/usr/bin/env python3
 """
 存储层单元测试
 
@@ -94,21 +93,21 @@ class TestStorage:
         db_manager.create_tables()
 
         # 插入一条记录
-        db_manager.execute(text("""
+        db_manager.execute("""
             INSERT INTO risk_rules (name, rule_type, parameters, version)
             VALUES ('test_rule', 'test_type', '{}', 1)
-        """))
+        """)
 
         # 模拟并发更新 - 版本匹配
-        result1 = db_manager.execute(text("""
+        result1 = db_manager.execute("""
             UPDATE risk_rules SET name = 'updated', version = version + 1
             WHERE name = 'test_rule' AND version = 1
-        """))
+        """)
         assert result1.rowcount == 1, "第一次更新应成功"
 
         # 模拟并发更新 - 版本不匹配
-        result2 = db_manager.execute(text("""
+        result2 = db_manager.execute("""
             UPDATE risk_rules SET name = 'failed', version = version + 1
             WHERE name = 'updated' AND version = 1
-        """))
+        """)
         assert result2.rowcount == 0, "第二次更新应失败（版本不匹配）"

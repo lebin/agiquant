@@ -25,9 +25,11 @@ class TestFutuExecutor:
     """富途证券交易执行器测试"""
 
     def test_init_without_config(self):
-        """测试: 无配置初始化"""
-        with patch('src.core.execution.futu_executor._FUTU_AVAILABLE', True):
-            executor = FutuExecutor(host=None, port=None)
+        """测试: 无配置初始化（使用默认参数）"""
+        with patch('src.core.execution.futu_executor._FUTU_AVAILABLE', True), \
+             patch('src.core.execution.futu_executor.TrdMarket') as MockTrdMarket:
+            MockTrdMarket.return_value = 'HK'
+            executor = FutuExecutor()
             assert executor.host == '127.0.0.1', "host应为默认值"
             assert executor.port == 11111, "port应为默认值"
             assert executor._connected is False, "应未连接"
@@ -52,8 +54,16 @@ class TestFutuExecutor:
     def test_order_stock(self):
         """测试: 下单"""
         with patch('src.core.execution.futu_executor._FUTU_AVAILABLE', True), \
+             patch('src.core.execution.futu_executor.TrdMarket') as MockTrdMarket, \
+             patch('src.core.execution.futu_executor.OrderSide') as MockOrderSide, \
+             patch('src.core.execution.futu_executor.OrderType') as MockOrderType, \
+             patch('src.core.execution.futu_executor.TimeInForce') as MockTimeInForce, \
              patch('src.core.execution.futu_executor.OpenSecTradeContext') as MockContext:
 
+            MockTrdMarket.return_value = 'HK'
+            MockOrderSide.BUY = 'BUY'
+            MockOrderType.NORMAL = 'NORMAL'
+            MockTimeInForce.DAY = 'DAY'
             mock_ctx = MagicMock()
             mock_data = MagicMock()
             mock_data.order_id = 'FUTU_ORDER_001'
@@ -61,6 +71,7 @@ class TestFutuExecutor:
             MockContext.return_value = mock_ctx
 
             executor = FutuExecutor()
+            executor._trade_ctx = mock_ctx
             executor._connected = True
             result = executor.order_stock(
                 account='test_account',
@@ -77,13 +88,16 @@ class TestFutuExecutor:
     def test_cancel_order(self):
         """测试: 撤单"""
         with patch('src.core.execution.futu_executor._FUTU_AVAILABLE', True), \
+             patch('src.core.execution.futu_executor.TrdMarket') as MockTrdMarket, \
              patch('src.core.execution.futu_executor.OpenSecTradeContext') as MockContext:
 
+            MockTrdMarket.return_value = 'HK'
             mock_ctx = MagicMock()
             mock_ctx.modify_order.return_value = (0, None)
             MockContext.return_value = mock_ctx
 
             executor = FutuExecutor()
+            executor._trade_ctx = mock_ctx
             executor._connected = True
             result = executor.cancel_order('FUTU_ORDER_001')
 
@@ -93,8 +107,10 @@ class TestFutuExecutor:
     def test_get_positions(self):
         """测试: 获取持仓"""
         with patch('src.core.execution.futu_executor._FUTU_AVAILABLE', True), \
+             patch('src.core.execution.futu_executor.TrdMarket') as MockTrdMarket, \
              patch('src.core.execution.futu_executor.OpenSecTradeContext') as MockContext:
 
+            MockTrdMarket.return_value = 'HK'
             import pandas as pd
             mock_ctx = MagicMock()
             mock_df = pd.DataFrame({'symbol': ['AAPL'], 'qty': [100], 'price': [150.0]})
@@ -104,6 +120,7 @@ class TestFutuExecutor:
             MockContext.return_value = mock_ctx
 
             executor = FutuExecutor()
+            executor._trade_ctx = mock_ctx
             executor._connected = True
             df = executor.get_positions()
 

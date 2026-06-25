@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/security/test_permission_bypass.py
 
-#!/usr/bin/env python3
 """
 安全测试 - 权限绕过防护
 

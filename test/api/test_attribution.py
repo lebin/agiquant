@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/api/test_attribution.py
 
-#!/usr/bin/env python3
 """
 归因分析 API 测试
 

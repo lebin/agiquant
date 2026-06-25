@@ -50,8 +50,15 @@ class TestTigerExecutor:
     def test_order_stock(self):
         """测试: 下单"""
         with patch('src.core.execution.tiger_executor._TIGER_AVAILABLE', True), \
+             patch('src.core.execution.tiger_executor.OrderSide') as MockOrderSide, \
+             patch('src.core.execution.tiger_executor.TigerOrderType') as MockOrderType, \
+             patch('src.core.execution.tiger_executor.TimeInForce') as MockTimeInForce, \
              patch('src.core.execution.tiger_executor.TradeClient') as MockClient:
 
+            MockOrderSide.BUY = 'BUY'
+            MockOrderType.LMT = 'LMT'
+            MockOrderType.MKT = 'MKT'
+            MockTimeInForce.DAY = 'DAY'
             mock_client = MagicMock()
             mock_order = MagicMock()
             mock_order.order_id = 'TIGER_ORDER_001'
@@ -59,6 +66,7 @@ class TestTigerExecutor:
             MockClient.return_value = mock_client
 
             executor = TigerExecutor(tiger_id='test_id', private_key='test_key')
+            executor._client = mock_client
             executor._connected = True
             result = executor.order_stock(
                 account='test_account',
@@ -82,6 +90,7 @@ class TestTigerExecutor:
             MockClient.return_value = mock_client
 
             executor = TigerExecutor(tiger_id='test_id', private_key='test_key')
+            executor._client = mock_client
             executor._connected = True
             result = executor.cancel_order('TIGER_ORDER_001')
 
@@ -104,6 +113,7 @@ class TestTigerExecutor:
             MockClient.return_value = mock_client
 
             executor = TigerExecutor(tiger_id='test_id', private_key='test_key')
+            executor._client = mock_client
             executor._connected = True
             df = executor.get_positions()
 

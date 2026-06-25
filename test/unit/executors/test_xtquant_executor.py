@@ -52,6 +52,7 @@ class TestXtQuantExecutor:
     def test_order_stock_limit(self):
         """测试: 限价单"""
         with patch('src.core.execution.xtquant_executor._XTQUANT_AVAILABLE', True), \
+             patch('src.core.execution.xtquant_executor.StockAccount') as MockStockAccount, \
              patch('src.core.execution.xtquant_executor.xt_trader') as mock_xt_trader:
 
             mock_order = MagicMock()
@@ -75,6 +76,7 @@ class TestXtQuantExecutor:
     def test_order_stock_market(self):
         """测试: 市价单"""
         with patch('src.core.execution.xtquant_executor._XTQUANT_AVAILABLE', True), \
+             patch('src.core.execution.xtquant_executor.StockAccount') as MockStockAccount, \
              patch('src.core.execution.xtquant_executor.xt_trader') as mock_xt_trader:
 
             mock_order = MagicMock()
@@ -130,7 +132,7 @@ class TestXtQuantExecutor:
             print("✅ 获取持仓成功")
 
     def test_reconnect(self):
-        """测试: 重连"""
+        """测试: 重连（断开后重新建立连接）"""
         with patch('src.core.execution.xtquant_executor._XTQUANT_AVAILABLE', True), \
              patch('src.core.execution.xtquant_executor.xt_trader') as mock_xt_trader:
 
@@ -139,5 +141,6 @@ class TestXtQuantExecutor:
             executor = XtQuantExecutor(account_id='test_account')
             executor._connected = True
             executor.reconnect()
-            assert executor._connected is False, "重连后应重置连接状态"
+            # reconnect 会断开后重新连接，最终应处于已连接状态
+            assert executor._connected is True, "重连后应重新建立连接"
             print("✅ 重连成功")

@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/unit/executors/test_all_executors.py
 
-#!/usr/bin/env python3
 """
 所有执行器集成测试
 
@@ -12,6 +11,7 @@
 
 import pytest
 from src.core.execution.base_executor import BaseExecutor
+from src.core.execution import executor_factory
 
 
 class TestAllExecutors:
@@ -19,8 +19,8 @@ class TestAllExecutors:
 
     def test_all_executors_implement_base(self):
         """测试: 所有执行器实现BaseExecutor"""
-        from src.core.execution import executor_factory
-        factory = executor_factory.ExecutorFactory()
+        # executor_factory 是模块级别的单例实例
+        factory = executor_factory
 
         # 获取所有已注册的执行器
         executors = factory.get_all_available_executors()

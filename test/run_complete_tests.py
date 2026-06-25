@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/run_complete_tests.py
 
-#!/usr/bin/env python3
 """
 完整测试运行脚本
 

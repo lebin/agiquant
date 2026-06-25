@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # File: test/unit/test_risk_calculator.py
 
-#!/usr/bin/env python3
 """
 风险指标计算器单元测试
 

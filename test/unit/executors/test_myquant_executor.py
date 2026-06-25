@@ -152,6 +152,7 @@ class TestMyQuantExecutor:
             executor._login_success = True
 
             executor.reconnect()
-            assert executor._connected is False, "重连后应重置连接状态"
-            assert executor._login_success is False, "重连后应重置登录状态"
+            # reconnect 会断开后重新连接，最终应处于已连接状态
+            assert executor._connected is True, "重连后应重新建立连接"
+            assert executor._login_success is True, "重连后登录应成功"
             print("✅ 重连成功")

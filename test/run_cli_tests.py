@@ -36,6 +36,9 @@ def main():
         "test_web.sh",
         "test_manage.sh",
         "test_verify.sh",
+        "test_backup.sh",
+        "test_full_workflow.sh",
+        "test_cleanup.sh",
         "test_init_db.py",
     ]
 

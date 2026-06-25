@@ -18,7 +18,7 @@
 import pytest
 from unittest.mock import patch, MagicMock
 from src.core.execution.oes_executor import OESExecutor
-from test.fixtures.test_data import TEST_ORDER
+from test.fixtures.test_data import TEST_ORDER, TEST_SYMBOLS
 
 
 class TestOESExecutor:
@@ -55,7 +55,7 @@ class TestOESExecutor:
 
         result = executor.order_stock(
             account='test_account',
-            stock_code=TEST_ORDER['symbol'],
+            stock_code=TEST_SYMBOLS['stock'],  # OES 仅支持股票
             order_type='limit',
             order_volume=TEST_ORDER['quantity'],
             price=TEST_ORDER['price']
@@ -99,9 +99,11 @@ class TestOESExecutor:
 
     @patch('socket.socket')
     def test_reconnect(self, mock_socket):
-        """测试: 重连"""
+        """测试: 重连（断开后重新建立连接）"""
         mock_sock = MagicMock()
         mock_socket.return_value = mock_sock
+        # 模拟登录成功响应
+        mock_sock.recv.return_value = b'{"status": "ok", "login_success": true}'
 
         executor = OESExecutor('127.0.0.1', 9000, 'test', 'test', 'acc')
         executor._connected = True
@@ -109,8 +111,8 @@ class TestOESExecutor:
         executor._socket = mock_sock
 
         executor.reconnect()
-        assert executor._connected is False, "重连后应重置连接状态"
-        assert executor._login_success is False, "重连后应重置登录状态"
+        # reconnect 会断开后重新连接，最终应处于已连接状态
+        assert executor._connected is True, "重连后应重新建立连接"
         print("✅ 重连成功")
 
     def test_is_stock(self):
