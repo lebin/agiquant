@@ -121,21 +121,53 @@ const initEditor = () => {
   })
 }
 
-const saveDraft = () => {
+const saveDraft = async () => {
   const code = editor?.getValue() || ''
-  logs.value.push({ time: new Date().toLocaleTimeString(), level: 'info', msg: '策略已保存为草稿' })
-  ElMessage.success('保存成功')
+  logs.value.push({ time: new Date().toLocaleTimeString(), level: 'info', msg: '正在保存草稿...' })
+  try {
+    const { saveStrategyDraft } = await import('@/api/strategy')
+    await saveStrategyDraft({ name: strategyName.value || '未命名策略', code })
+    logs.value.push({ time: new Date().toLocaleTimeString(), level: 'info', msg: '策略已保存为草稿' })
+    ElMessage.success('保存成功')
+    // 刷新我的策略列表
+    const { getStrategyList } = await import('@/api/strategy')
+    const res = await getStrategyList()
+    myStrategies.value = (res.items || []).map((s: any) => ({ id: s.id, name: s.name, code: s.code }))
+  } catch {
+    // API 不可用时本地保存
+    localStorage.setItem(`strategy_draft_${strategyName.value}`, code)
+    logs.value.push({ time: new Date().toLocaleTimeString(), level: 'info', msg: '策略已保存为本地草稿' })
+    ElMessage.success('保存成功（本地）')
+  }
 }
 
-const verifyCode = () => {
+const verifyCode = async () => {
   const code = editor?.getValue() || ''
-  logs.value.push({ time: new Date().toLocaleTimeString(), level: 'info', msg: '验证通过' })
-  ElMessage.success('验证通过')
+  logs.value.push({ time: new Date().toLocaleTimeString(), level: 'info', msg: '正在验证代码...' })
+  try {
+    const { verifyStrategy } = await import('@/api/strategy')
+    const res = await verifyStrategy({ code })
+    logs.value.push({ time: new Date().toLocaleTimeString(), level: 'info', msg: `验证通过 - ${res.message || '无语法错误'}` })
+    ElMessage.success('验证通过')
+  } catch (e: any) {
+    logs.value.push({ time: new Date().toLocaleTimeString(), level: 'error', msg: `验证失败: ${e.message || '未知错误'}` })
+    ElMessage.error('验证失败，请查看日志')
+  }
 }
 
-const deployStrategy = () => {
-  logs.value.push({ time: new Date().toLocaleTimeString(), level: 'info', msg: '策略已部署' })
-  ElMessage.success('部署成功')
+const deployStrategy = async () => {
+  const code = editor?.getValue() || ''
+  if (!code.trim()) { ElMessage.warning('请先编写策略代码'); return }
+  logs.value.push({ time: new Date().toLocaleTimeString(), level: 'info', msg: '正在部署策略...' })
+  try {
+    const { deployStrategy: deployApi } = await import('@/api/strategy')
+    await deployApi({ name: strategyName.value || '自定义策略', code })
+    logs.value.push({ time: new Date().toLocaleTimeString(), level: 'info', msg: '策略已成功部署并开始运行' })
+    ElMessage.success('部署成功，策略已开始运行')
+  } catch (e: any) {
+    logs.value.push({ time: new Date().toLocaleTimeString(), level: 'error', msg: `部署失败: ${e.message || '未知错误'}` })
+    ElMessage.error('部署失败，请查看日志')
+  }
 }
 
 const loadStrategy = (node: any) => {

@@ -42,7 +42,9 @@
           <template #default="{ row }"><el-tag :type="row.side === 'buy' ? 'success' : 'danger'">{{ row.side === 'buy' ? '买入' : '卖出' }}</el-tag></template>
         </el-table-column>
         <el-table-column prop="quantity" label="数量" width="100" />
-        <el-table-column prop="price" label="价格" width="100">{{ row.price || '-' }}</el-table-column>
+        <el-table-column label="价格" width="100">
+          <template #default="{ row }">{{ row.price || '-' }}</template>
+        </el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }"><el-tag :type="getStatusType(row.status)">{{ getStatusText(row.status) }}</el-tag></template>
         </el-table-column>
@@ -124,8 +126,8 @@ const loadOrders = async () => {
 const showCreateDialog = () => { Object.assign(orderForm, { symbol: '', side: 'buy', type: 'limit', quantity: 1, price: 0 }); createDialogVisible.value = true }
 
 const submitOrder = async () => {
-  if (!orderForm.symbol || !orderForm.quantity) { ElMessage.warning('请填写完整') }
-  if (orderForm.type === 'limit' && !orderForm.price) { ElMessage.warning('限价单需填写价格') }
+  if (!orderForm.symbol || !orderForm.quantity) { ElMessage.warning('请填写完整'); return }
+  if (orderForm.type === 'limit' && !orderForm.price) { ElMessage.warning('限价单需填写价格'); return }
   try {
     await createOrder(orderForm); ElMessage.success('订单创建成功'); createDialogVisible.value = false; loadOrders()
   } catch { ElMessage.error('创建失败') }

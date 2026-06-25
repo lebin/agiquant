@@ -173,3 +173,30 @@ export function runStrategyBacktest(id: number) {
     method: 'post'
   })
 }
+
+// 保存策略草稿（策略工坊）
+export function saveStrategyDraft(data: { name: string; code: string }) {
+  return request({
+    url: '/v1/strategy/draft',
+    method: 'post',
+    data
+  })
+}
+
+// 验证策略代码
+export function verifyStrategy(data: { code: string }) {
+  return request({
+    url: '/v1/strategy/verify',
+    method: 'post',
+    data
+  })
+}
+
+// 部署策略
+export function deployStrategy(data: { name: string; code: string }) {
+  return request({
+    url: '/v1/strategy/deploy',
+    method: 'post',
+    data
+  })
+}

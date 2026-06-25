@@ -91,7 +91,9 @@ const userStore = useUserStore()
 const isCollapse = ref(false)
 
 const routes = computed(() => {
-  return route.matched[0]?.children || []
+  // 获取根路由的所有子路由，过滤掉 hidden 页面
+  const matched = route.matched[0]?.children || route.matched[0]?.children || []
+  return matched.filter((r: any) => !r.meta?.hidden)
 })
 
 const activeMenu = computed(() => {
@@ -121,7 +123,8 @@ const handleLogout = async () => {
     const token = userStore.token
     if (token) {
       try {
-        await import('@/api/auth').then(({ logout }) => logout(token))
+        const { logout } = await import('@/api/auth')
+        await logout()
       } catch (error) {
         console.error('登出API调用失败', error)
       }

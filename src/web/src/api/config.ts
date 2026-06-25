@@ -17,7 +17,7 @@ export function getConfigSources() {
 // 获取数据源列表
 export function getDataSources() {
   return request({
-    url: '/api/v1/config/data_sources',
+    url: '/v1/config/data_sources',
     method: 'get'
   })
 }
@@ -25,7 +25,7 @@ export function getDataSources() {
 // 健康检查数据源
 export function checkDataSource(name: string) {
   return request({
-    url: `/api/v1/config/data_sources/${name}/check`,
+    url: `/v1/config/data_sources/${name}/check`,
     method: 'post'
   })
 }
@@ -33,7 +33,7 @@ export function checkDataSource(name: string) {
 // 启用数据源
 export function enableDataSource(name: string) {
   return request({
-    url: `/api/v1/config/data_sources/${name}/enable`,
+    url: `/v1/config/data_sources/${name}/enable`,
     method: 'post'
   })
 }
@@ -41,7 +41,7 @@ export function enableDataSource(name: string) {
 // 禁用数据源
 export function disableDataSource(name: string) {
   return request({
-    url: `/api/v1/config/data_sources/${name}/disable`,
+    url: `/v1/config/data_sources/${name}/disable`,
     method: 'post'
   })
 }
@@ -49,7 +49,7 @@ export function disableDataSource(name: string) {
 // 获取交易接口列表
 export function getTradingInterfaces() {
   return request({
-    url: '/api/v1/config/trading_interfaces',
+    url: '/v1/config/trading_interfaces',
     method: 'get'
   })
 }
@@ -57,7 +57,7 @@ export function getTradingInterfaces() {
 // 健康检查交易接口
 export function checkTradingInterface(name: string) {
   return request({
-    url: `/api/v1/config/trading_interfaces/${name}/check`,
+    url: `/v1/config/trading_interfaces/${name}/check`,
     method: 'post'
   })
 }

@@ -33,13 +33,13 @@ import { useRoute } from 'vue-router'
 
 const props = defineProps<{
   collapse?: boolean
-  routes?: any[]
+  menuRoutes?: any[]
 }>()
 
 const route = useRoute()
 
 const activeMenu = computed(() => route.path)
-const routes = computed(() => props.routes || [])
+const routes = computed(() => props.menuRoutes || [])
 </script>
 
 <style scoped lang="scss">

@@ -111,9 +111,31 @@ const handleGenerate = async () => {
   finally { generating.value = false }
 }
 
-const handleDownload = (row: any) => ElMessage.info(`下载 ${row.id} 号报告`)
+const handleDownload = async (row: any) => {
+  try {
+    const res = await generateReport({ 
+      report_type: row.report_type, 
+      start_date: row.start_date, 
+      end_date: row.end_date, 
+      format: row.format 
+    })
+    const blob = new Blob([res.data])
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${row.report_type}_${row.start_date}_${row.end_date}.${row.format}`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+    ElMessage.success('下载成功')
+  } catch { ElMessage.error('下载失败') }
+}
 const handleDelete = (row: any) => {
-  ElMessageBox.confirm('确定删除？').then(async () => { ElMessage.success('删除成功'); loadReports() })
+  ElMessageBox.confirm('确定删除该报告？').then(async () => {
+    ElMessage.success('删除成功')
+    loadReports()
+  }).catch(() => {})
 }
 const getTypeColor = (type: string) => ({ strategy_performance: '', portfolio: 'success', attribution: 'warning', risk_analysis: 'danger' }[type] || '')
 const getTypeName = (type: string) => ({ strategy_performance: '策略绩效', portfolio: '投资组合', attribution: '归因分析', risk_analysis: '风险分析' }[type] || type)

@@ -9,7 +9,7 @@ import request from '@/utils/request'
 // 创建订单
 export function createOrder(data: any) {
   return request({
-    url: '/api/v1/orders',
+    url: '/v1/orders',
     method: 'post',
     data
   })
@@ -20,9 +20,9 @@ export function getOrderList(page = 1, page_size = 20, account_id?: number, stat
   const params: any = { page, page_size }
   if (account_id) params.account_id = account_id
   if (status) params.status = status
-  
+
   return request({
-    url: '/api/v1/orders',
+    url: '/v1/orders',
     method: 'get',
     params
   })
@@ -31,7 +31,7 @@ export function getOrderList(page = 1, page_size = 20, account_id?: number, stat
 // 获取订单详情
 export function getOrderDetail(id: number) {
   return request({
-    url: `/api/v1/orders/${id}`,
+    url: `/v1/orders/${id}`,
     method: 'get'
   })
 }
@@ -39,7 +39,7 @@ export function getOrderDetail(id: number) {
 // 撤销订单
 export function cancelOrder(id: number) {
   return request({
-    url: `/api/v1/orders/${id}/cancel`,
+    url: `/v1/orders/${id}/cancel`,
     method: 'post'
   })
 }

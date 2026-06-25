@@ -14,7 +14,7 @@ export function login(data: {
   uuid?: string
 }) {
   return request({
-    url: '/auth/login',
+    url: '/v1/auth/login',
     method: 'post',
     data
   })
@@ -23,7 +23,7 @@ export function login(data: {
 // 获取验证码
 export function getCodeImg() {
   return request({
-    url: '/auth/code',
+    url: '/v1/auth/code',
     method: 'get'
   })
 }
@@ -31,7 +31,7 @@ export function getCodeImg() {
 // 用户注册
 export function register(data: any) {
   return request({
-    url: '/auth/register',
+    url: '/v1/auth/register',
     method: 'post',
     data
   })
@@ -40,7 +40,7 @@ export function register(data: any) {
 // 获取用户信息
 export function getUserInfo() {
   return request({
-    url: '/auth/info',
+    url: '/v1/auth/info',
     method: 'get'
   })
 }
@@ -48,7 +48,7 @@ export function getUserInfo() {
 // 用户登出
 export function logout() {
   return request({
-    url: '/auth/logout',
+    url: '/v1/auth/logout',
     method: 'post'
   })
 }
@@ -56,7 +56,7 @@ export function logout() {
 // 刷新Token
 export function refreshToken() {
   return request({
-    url: '/auth/refresh',
+    url: '/v1/auth/refresh',
     method: 'post'
   })
 }
@@ -67,7 +67,7 @@ export function changePassword(data: {
   new_password: string
 }) {
   return request({
-    url: '/auth/password',
+    url: '/v1/auth/password',
     method: 'put',
     data
   })

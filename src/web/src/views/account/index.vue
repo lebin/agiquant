@@ -35,8 +35,12 @@
         <el-table-column prop="account_type" label="类型" width="100">
           <template #default="{ row }"><el-tag :type="getTypeColor(row.account_type)">{{ getTypeName(row.account_type) }}</el-tag></template>
         </el-table-column>
-        <el-table-column prop="balance" label="总资产" width="130" align="right">¥{{ formatMoney(row.balance) }}</el-table-column>
-        <el-table-column prop="available" label="可用" width="130" align="right">¥{{ formatMoney(row.available) }}</el-table-column>
+        <el-table-column label="总资产" width="130" align="right">
+          <template #default="{ row }">¥{{ formatMoney(row.balance) }}</template>
+        </el-table-column>
+        <el-table-column label="可用" width="130" align="right">
+          <template #default="{ row }">¥{{ formatMoney(row.available) }}</template>
+        </el-table-column>
         <el-table-column prop="status" label="状态" width="100">
           <template #default="{ row }"><el-tag :type="row.status === 'active' ? 'success' : 'info'">{{ row.status === 'active' ? '正常' : '禁用' }}</el-tag></template>
         </el-table-column>

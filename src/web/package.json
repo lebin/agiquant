@@ -18,6 +18,7 @@
     "element-plus": "^2.5.0",
     "klinecharts": "^9.8.0",
     "lodash-es": "^4.17.21",
+    "monaco-editor": "^0.45.0",
     "nprogress": "^0.2.0",
     "pinia": "^2.1.7",
     "vue": "^3.4.0",

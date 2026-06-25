@@ -11,13 +11,13 @@
   <div class="factors-container">
     <el-tabs v-model="activeTab">
       <el-tab-pane label="技术因子" name="technical">
-        <factor-list :factors="technicalFactors" category="technical" />
+        <factor-list :factors="technicalFactors" category="technical" @evaluate="handleFactorEvaluate" />
       </el-tab-pane>
       <el-tab-pane label="基本面因子" name="fundamental">
-        <factor-list :factors="fundamentalFactors" category="fundamental" />
+        <factor-list :factors="fundamentalFactors" category="fundamental" @evaluate="handleFactorEvaluate" />
       </el-tab-pane>
       <el-tab-pane label="自定义因子" name="custom">
-        <factor-list :factors="customFactors" category="custom" />
+        <factor-list :factors="customFactors" category="custom" @evaluate="handleFactorEvaluate" />
       </el-tab-pane>
     </el-tabs>
 
@@ -50,29 +50,41 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, defineComponent, h } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { getFactorList, registerFactor, evaluateFactor } from '@/api/factor'
 
-// 因子列表组件（内联简化）
-const FactorList = {
-  props: ['factors', 'category'],
-  template: `
-    <el-table :data="factors" stripe>
-      <el-table-column prop="name" label="因子名称" width="150" />
-      <el-table-column prop="category" label="分类" width="120">
-        <template #default="{ row }"><el-tag size="small">{{ row.category }}</el-tag></template>
-      </el-table-column>
-      <el-table-column prop="description" label="描述" min-width="250" show-overflow-tooltip />
-      <el-table-column label="操作" width="150">
-        <template #default="{ row }">
-          <el-button link type="primary" size="small" @click="evaluate(row)">评估</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-  `
-}
+// 因子列表组件（内联 defineComponent）
+const FactorList = defineComponent({
+  props: {
+    factors: { type: Array, default: () => [] },
+    category: { type: String, default: '' }
+  },
+  emits: ['evaluate'],
+  setup(props, { emit }) {
+    const handleEvaluate = (row: any) => {
+      emit('evaluate', row)
+    }
+    return () => h('div', { class: 'factor-list' }, [
+      h('el-table', { data: props.factors, stripe: true }, () => [
+        h('el-table-column', { prop: 'name', label: '因子名称', width: '150' }),
+        h('el-table-column', { prop: 'category', label: '分类', width: '120' }, {
+          default: ({ row }: any) => h('el-tag', { size: 'small' }, () => row.category)
+        }),
+        h('el-table-column', { prop: 'description', label: '描述', 'min-width': '250', 'show-overflow-tooltip': true }),
+        h('el-table-column', { label: '操作', width: '150' }, {
+          default: ({ row }: any) => h('el-button', {
+            link: true,
+            type: 'primary',
+            size: 'small',
+            onClick: () => handleEvaluate(row)
+          }, () => '评估')
+        })
+      ])
+    ])
+  }
+})
 
 const activeTab = ref('technical')
 const technicalFactors = ref<any[]>([])
@@ -101,7 +113,7 @@ const registerFactor = async () => {
   } catch { ElMessage.error('注册失败') }
 }
 
-const evaluate = async (row: any) => {
+const handleFactorEvaluate = async (row: any) => {
   ElMessage.info(`评估因子: ${row.name}`)
   try {
     const res = await evaluateFactor({ factor_name: row.name, symbol: '000001.SZ', start_date: '2025-01-01', end_date: '2026-01-01' })

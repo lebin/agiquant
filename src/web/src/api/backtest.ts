@@ -5,7 +5,7 @@ import request from '@/utils/request'
 // 获取回测列表
 export function getBacktests(params?: any) {
   return request({
-    url: '/backtest',
+    url: '/v1/backtest',
     method: 'get',
     params
   })
@@ -14,7 +14,7 @@ export function getBacktests(params?: any) {
 // 获取回测详情
 export function getBacktest(id: string) {
   return request({
-    url: `/backtest/${id}`,
+    url: `/v1/backtest/${id}`,
     method: 'get'
   })
 }
@@ -22,7 +22,7 @@ export function getBacktest(id: string) {
 // 创建回测任务
 export function createBacktest(data: any) {
   return request({
-    url: '/backtest',
+    url: '/v1/backtest',
     method: 'post',
     data
   })
@@ -31,7 +31,7 @@ export function createBacktest(data: any) {
 // 删除回测
 export function deleteBacktest(id: string) {
   return request({
-    url: `/backtest/${id}`,
+    url: `/v1/backtest/${id}`,
     method: 'delete'
   })
 }
@@ -39,7 +39,7 @@ export function deleteBacktest(id: string) {
 // 获取回测结果数据
 export function getBacktestResults(id: string, params?: any) {
   return request({
-    url: `/backtest/${id}/results`,
+    url: `/v1/backtest/${id}/results`,
     method: 'get',
     params
   })

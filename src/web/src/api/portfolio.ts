@@ -5,7 +5,7 @@ import request from '@/utils/request'
 // 获取投资组合列表
 export function getPortfolios(params?: any) {
   return request({
-    url: '/portfolio',
+    url: '/v1/portfolio',
     method: 'get',
     params
   })
@@ -14,7 +14,7 @@ export function getPortfolios(params?: any) {
 // 获取投资组合详情
 export function getPortfolio(id: string) {
   return request({
-    url: `/portfolio/${id}`,
+    url: `/v1/portfolio/${id}`,
     method: 'get'
   })
 }
@@ -22,7 +22,7 @@ export function getPortfolio(id: string) {
 // 创建投资组合
 export function createPortfolio(data: any) {
   return request({
-    url: '/portfolio',
+    url: '/v1/portfolio',
     method: 'post',
     data
   })
@@ -31,7 +31,7 @@ export function createPortfolio(data: any) {
 // 更新投资组合
 export function updatePortfolio(id: string, data: any) {
   return request({
-    url: `/portfolio/${id}`,
+    url: `/v1/portfolio/${id}`,
     method: 'put',
     data
   })
@@ -40,7 +40,7 @@ export function updatePortfolio(id: string, data: any) {
 // 删除投资组合
 export function deletePortfolio(id: string) {
   return request({
-    url: `/portfolio/${id}`,
+    url: `/v1/portfolio/${id}`,
     method: 'delete'
   })
 }
@@ -48,7 +48,7 @@ export function deletePortfolio(id: string) {
 // 获取投资组合收益曲线
 export function getPortfolioReturns(id: string, params?: any) {
   return request({
-    url: `/portfolio/${id}/returns`,
+    url: `/v1/portfolio/${id}/returns`,
     method: 'get',
     params
   })

@@ -167,8 +167,8 @@ const handleLogin = async () => {
 
       ElMessage.success('登录成功')
       router.push('/')
-    } catch (error: any) {
-      ElMessage.error(error.message || '登录失败')
+    } catch {
+      // 错误已在 request 拦截器中统一处理
       if (captchaEnabled.value) {
         getCaptcha()
       }
