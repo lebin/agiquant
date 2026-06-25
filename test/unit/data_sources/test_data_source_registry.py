@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# File: test/unit/data_sources/test_data_source_registry.py
+
+#!/usr/bin/env python3
 """
 数据源注册表测试
 

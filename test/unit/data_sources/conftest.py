@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# File: test/unit/data_sources/conftest.py
+
+#!/usr/bin/env python3
 """
 数据源测试配置
 """

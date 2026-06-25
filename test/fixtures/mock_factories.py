@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# File: test/fixtures/mock_factories.py
+
+#!/usr/bin/env python3
 """
 Mock工厂 - 用于模拟第三方依赖
 """

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# File: test/unit/executors/test_executor_factory.py
+
+#!/usr/bin/env python3
 """
 执行器工厂测试
 

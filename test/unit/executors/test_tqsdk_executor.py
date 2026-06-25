@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# File: test/unit/executors/test_tqsdk_executor.py
+
+#!/usr/bin/env python3
 """
 TqSdk 交易执行器测试
 
