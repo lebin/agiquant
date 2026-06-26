@@ -200,7 +200,7 @@ class AKShareDataSource(BaseDataSource):
         
         for attempt in range(max_retries + 1):
             try:
-                # 股票数据
+                # 股票 + 基金(ETF) 数据（基金ETF与股票共用同一套接口）
                 if exchange in ['SH', 'SZ', 'BJ']:
                     prefix = 'sz' if exchange == 'SZ' else ('sh' if exchange == 'SH' else 'bj')
                     full_code = f"{prefix}{code}"
@@ -208,13 +208,14 @@ class AKShareDataSource(BaseDataSource):
                     if frequency in ('1d', '1w', '1M'):
                         # 优先尝试 stock_zh_a_hist (东方财富)
                         period_map = {'1d': 'daily', '1w': 'weekly', '1M': 'monthly'}
+                        stock_df = pd.DataFrame()
                         try:
-                            df = ak.stock_zh_a_hist(
+                            stock_df = ak.stock_zh_a_hist(
                                 symbol=code, period=period_map.get(frequency, 'daily'),
                                 start_date=start_time, end_date=end_time
                             )
-                            if not df.empty:
-                                return df
+                            if not stock_df.empty:
+                                return stock_df
                         except Exception:
                             pass
                         
@@ -232,6 +233,21 @@ class AKShareDataSource(BaseDataSource):
                                 return df
                         except Exception:
                             pass
+
+                        # 基金ETF回退：fund_etf_hist_sina（如 159919 沪深300ETF）
+                        if exchange in ['SH', 'SZ']:
+                            try:
+                                df = ak.fund_etf_hist_sina(symbol=full_code)
+                                if not df.empty:
+                                    if 'date' in df.columns:
+                                        df['date'] = pd.to_datetime(df['date'])
+                                        if start_time:
+                                            df = df[df['date'] >= pd.to_datetime(start_time)]
+                                        if end_time:
+                                            df = df[df['date'] <= pd.to_datetime(end_time)]
+                                    return df
+                            except Exception:
+                                pass
                     else:
                         # 分钟线
                         try:
@@ -240,6 +256,36 @@ class AKShareDataSource(BaseDataSource):
                         except Exception:
                             pass
                     
+                    return pd.DataFrame()
+
+                # 指数数据 - 使用 index_zh_a_hist
+                elif exchange == 'INDEX':
+                    if frequency in ('1d', '1w', '1M'):
+                        period_map = {'1d': 'daily', '1w': 'weekly', '1M': 'monthly'}
+                        try:
+                            df = ak.index_zh_a_hist(
+                                symbol=code, period=period_map.get(frequency, 'daily'),
+                                start_date=start_time, end_date=end_time
+                            )
+                            if not df.empty:
+                                return df
+                        except Exception:
+                            pass
+                        # 回退：尝试 stock_zh_index_daily
+                        try:
+                            # akshare 指数代码需要 sh/sz 前缀，如 sh000001
+                            index_full = f"sh{code}" if code.startswith('000') or code.startswith('60') else f"sz{code}"
+                            df = ak.stock_zh_index_daily(symbol=index_full)
+                            if not df.empty:
+                                if 'date' in df.columns:
+                                    df['date'] = pd.to_datetime(df['date'])
+                                    if start_time:
+                                        df = df[df['date'] >= pd.to_datetime(start_time)]
+                                    if end_time:
+                                        df = df[df['date'] <= pd.to_datetime(end_time)]
+                                return df
+                        except Exception:
+                            pass
                     return pd.DataFrame()
 
                 # 期货数据 - 使用 akshare 新版本 API

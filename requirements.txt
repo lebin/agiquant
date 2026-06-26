@@ -181,7 +181,7 @@ akshare>=1.18.64
 # - 高频 Tick 数据
 # - API Key 认证
 # - 免费模式仅历史数据
-tickflow>=0.1.0
+tickflow>=0.1.24
 
 # WebSocket Client: WebSocket 客户端
 # - 用于实时数据连接
