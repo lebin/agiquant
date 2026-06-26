@@ -28,6 +28,7 @@ from src.core.storage.database import db_manager
 from src.core.utils.logger import logger
 from sqlalchemy import text
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_current_user
 
 router = APIRouter()
 
@@ -80,10 +81,11 @@ def check_idempotent(key: str) -> Optional[dict]:
 @router.post("/orders", summary="创建订单")
 async def create_order(
     order: OrderCreate,
+    current_user: dict = Depends(get_current_user)
 ):
     """创建新订单（支持幂等性）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         # 1. 幂等性检查
         idempotent_key = order.idempotent_key or generate_idempotent_key(
@@ -152,10 +154,11 @@ async def list_orders(
     account_id: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     symbol: Optional[str] = Query(None),
+    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的订单列表（多租户隔离）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
         offset = (page - 1) * page_size
 
         conditions = ["user_id = :user_id"]
@@ -207,10 +210,11 @@ async def list_orders(
 @router.get("/orders/{order_id}", summary="获取订单详情")
 async def get_order(
     order_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     """获取订单详情（校验所有权）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         row = db_manager.fetch_one(text("""
             SELECT * FROM orders WHERE id = :id AND user_id = :user_id
@@ -231,10 +235,11 @@ async def get_order(
 @router.post("/orders/{order_id}/cancel", summary="撤销订单")
 async def cancel_order(
     order_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     """撤销订单（校验所有权）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         # 检查订单状态和所有权
         order = db_manager.fetch_one(text("""

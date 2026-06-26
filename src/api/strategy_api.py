@@ -28,6 +28,7 @@ from src.core.strategy.strategy_params import StrategyParamManager
 from src.core.strategy.plugin_manager import plugin_manager
 from src.core.utils.logger import logger
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_current_user
 
 router = APIRouter()
 
@@ -146,6 +147,7 @@ async def get_strategy_status(
 @router.post("/{strategy_id}/start", summary="启动策略")
 async def start_strategy(
     strategy_id: str,
+    current_user: dict = Depends(get_current_user)
 ):
     """启动策略"""
     strategy = get_strategy_manager().get_strategy(strategy_id)
@@ -159,6 +161,7 @@ async def start_strategy(
 @router.post("/{strategy_id}/stop", summary="停止策略")
 async def stop_strategy(
     strategy_id: str,
+    current_user: dict = Depends(get_current_user)
 ):
     """停止策略"""
     strategy = get_strategy_manager().get_strategy(strategy_id)

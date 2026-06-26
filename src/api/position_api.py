@@ -27,6 +27,7 @@ from src.core.storage.database import db_manager
 from src.core.utils.logger import logger
 from sqlalchemy import text
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_current_user
 import asyncio
 
 router = APIRouter()
@@ -50,10 +51,11 @@ class PositionSyncRequest(BaseModel):
 async def list_positions(
     account_id: Optional[str] = Query(None, description="账户ID筛选"),
     symbol: Optional[str] = Query(None, description="品种筛选"),
+    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的持仓列表（多租户隔离）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         conditions = ["user_id = :user_id"]
         params = {"user_id": user_id}
@@ -95,10 +97,11 @@ async def list_positions(
 @router.get("/positions/{symbol}", summary="获取单个品种持仓")
 async def get_position(
     symbol: str,
+    current_user: dict = Depends(get_current_user)
 ):
     """获取单个品种的持仓详情"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         row = db_manager.fetch_one(text("""
             SELECT * FROM positions WHERE symbol = :symbol AND user_id = :user_id
@@ -127,10 +130,11 @@ async def get_position(
 @router.post("/positions/sync", summary="同步持仓")
 async def sync_positions(
     request: PositionSyncRequest,
+    current_user: dict = Depends(get_current_user)
 ):
     """同步指定账户的持仓数据"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
         logger.info(f"开始同步持仓: account_id={request.account_id}, user={user_id}")
 
         # 模拟从交易接口获取持仓数据
@@ -155,10 +159,11 @@ async def sync_positions(
 
 @router.post("/positions/sync/all", summary="同步所有账户持仓")
 async def sync_all_positions(
+    current_user: dict = Depends(get_current_user)
 ):
     """同步当前用户所有账户的持仓数据"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         # 获取用户的所有账户
         accounts = db_manager.fetch_all(text("""
@@ -187,10 +192,11 @@ async def sync_all_positions(
 @router.get("/positions/summary", summary="持仓汇总")
 async def get_position_summary(
     account_id: Optional[str] = Query(None),
+    current_user: dict = Depends(get_current_user)
 ):
     """获取持仓汇总信息"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         conditions = ["user_id = :user_id"]
         params = {"user_id": user_id}

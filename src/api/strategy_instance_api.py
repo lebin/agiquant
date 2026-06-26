@@ -28,6 +28,7 @@ from src.core.storage.database import db_manager
 from src.core.utils.logger import logger
 from sqlalchemy import text
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_current_user
 
 router = APIRouter()
 
@@ -64,10 +65,11 @@ class StrategyInstanceUpdate(BaseModel):
 @router.post("/instances", summary="创建策略实例")
 async def create_strategy_instance(
     instance: StrategyInstanceCreate,
+    current_user: dict = Depends(get_current_user)
 ):
     """创建新的策略实例"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         # 插入数据库
         result = db_manager.execute(text("""
@@ -112,10 +114,11 @@ async def list_strategy_instances(
     page_size: int = Query(20, ge=1, le=100),
     status: Optional[str] = Query(None, description="状态筛选"),
     strategy_code: Optional[str] = Query(None, description="策略代码筛选"),
+    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的策略实例列表（多租户隔离）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
         offset = (page - 1) * page_size
 
         # 构建查询条件（必须包含 user_id 过滤）
@@ -175,10 +178,11 @@ async def list_strategy_instances(
 @router.get("/instances/{instance_id}", summary="获取策略实例详情")
 async def get_strategy_instance(
     instance_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     """获取策略实例详情（校验所有权）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         row = db_manager.fetch_one(text("""
             SELECT * FROM strategy_instances WHERE id = :id AND user_id = :user_id
@@ -207,10 +211,11 @@ async def get_strategy_instance(
 async def update_strategy_instance(
     instance_id: int,
     update_data: StrategyInstanceUpdate,
+    current_user: dict = Depends(get_current_user)
 ):
     """更新策略实例（校验所有权 + 乐观锁）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         # 检查实例是否存在并校验所有权
         existing = db_manager.fetch_one(text("""
@@ -271,10 +276,11 @@ async def update_strategy_instance(
 @router.delete("/instances/{instance_id}", summary="删除策略实例")
 async def delete_strategy_instance(
     instance_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     """删除策略实例（校验所有权）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         # 检查是否存在并校验所有权
         existing = db_manager.fetch_one(text("""
@@ -301,10 +307,11 @@ async def delete_strategy_instance(
 @router.post("/instances/{instance_id}/activate", summary="激活策略实例")
 async def activate_strategy_instance(
     instance_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     """激活策略实例（校验所有权）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         existing = db_manager.fetch_one(text("""
             SELECT id FROM strategy_instances WHERE id = :id AND user_id = :user_id
@@ -332,10 +339,11 @@ async def activate_strategy_instance(
 @router.post("/instances/{instance_id}/deactivate", summary="停用策略实例")
 async def deactivate_strategy_instance(
     instance_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     """停用策略实例（校验所有权）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         existing = db_manager.fetch_one(text("""
             SELECT id FROM strategy_instances WHERE id = :id AND user_id = :user_id
@@ -363,10 +371,11 @@ async def deactivate_strategy_instance(
 @router.post("/instances/{instance_id}/backtest", summary="执行策略回测")
 async def run_strategy_backtest(
     instance_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     """执行策略回测（校验所有权）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         # 获取策略实例
         instance = await get_strategy_instance(instance_id)

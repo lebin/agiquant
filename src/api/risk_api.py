@@ -26,6 +26,7 @@ from src.core.storage.database import db_manager
 from src.core.utils.logger import logger
 from sqlalchemy import text
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_current_user
 
 router = APIRouter()
 
@@ -70,10 +71,11 @@ class CircuitBreakerCreate(BaseModel):
 @router.post("/risk/rules", summary="创建风控规则")
 async def create_risk_rule(
     rule: RiskRuleCreate,
+    current_user: dict = Depends(get_current_user)
 ):
     """创建风控规则"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         result = db_manager.execute(text("""
             INSERT INTO risk_rules 
@@ -106,10 +108,11 @@ async def list_risk_rules(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     rule_type: Optional[str] = Query(None),
+    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的风控规则列表（多租户隔离）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
         offset = (page - 1) * page_size
 
         conditions = ["user_id = :user_id"]
@@ -159,10 +162,11 @@ async def list_risk_rules(
 async def update_risk_rule(
     rule_id: int,
     update_data: RiskRuleUpdate,
+    current_user: dict = Depends(get_current_user)
 ):
     """更新风控规则（乐观锁）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         # 检查规则存在并校验所有权
         existing = db_manager.fetch_one(text("""
@@ -222,10 +226,11 @@ async def update_risk_rule(
 @router.delete("/risk/rules/{rule_id}", summary="删除风控规则")
 async def delete_risk_rule(
     rule_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     """删除风控规则"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         existing = db_manager.fetch_one(text("""
             SELECT id FROM risk_rules WHERE id = :id AND user_id = :user_id
@@ -251,10 +256,11 @@ async def delete_risk_rule(
 @router.post("/risk/rules/{rule_id}/enable", summary="启用风控规则")
 async def enable_risk_rule(
     rule_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     """启用风控规则（乐观锁）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         result = db_manager.execute(text("""
             UPDATE risk_rules 
@@ -278,10 +284,11 @@ async def enable_risk_rule(
 @router.post("/risk/rules/{rule_id}/disable", summary="禁用风控规则")
 async def disable_risk_rule(
     rule_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     """禁用风控规则（乐观锁）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         result = db_manager.execute(text("""
             UPDATE risk_rules 
@@ -305,10 +312,11 @@ async def disable_risk_rule(
 @router.post("/risk/check/{order_id}", summary="订单风控检查")
 async def check_order_risk(
     order_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     """对订单进行风控检查"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         # 获取订单信息
         order = db_manager.fetch_one(text("""
@@ -364,10 +372,11 @@ async def check_order_risk(
 
 @router.get("/risk/monitor", summary="风险监控面板")
 async def get_risk_monitor(
+    current_user: dict = Depends(get_current_user)
 ):
     """获取风险监控面板数据"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         # TODO: 实现实时监控逻辑
         return {
@@ -389,9 +398,10 @@ async def get_risk_monitor(
 
 @router.get("/risk/circuit-breaker/rules", summary="获取熔断规则列表")
 async def list_circuit_breaker_rules(
+    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的所有熔断规则"""
-    user_id = current_user.get("id")
+    user_id = current_user.get("user_id")
 
     # TODO: 从数据库查询熔断规则
     return {"items": []}

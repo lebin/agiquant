@@ -30,6 +30,7 @@ from src.core.utils.logger import logger
 from src.core.storage.database import db_manager
 from sqlalchemy import text
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_current_user
 
 router = APIRouter()
 
@@ -70,6 +71,7 @@ class AccountUpdate(BaseModel):
 @router.get("/", summary="列出所有资金账号")
 async def list_accounts(
     account_type: Optional[str] = Query(None, pattern='^(sim|real)$'),
+    current_user: dict = Depends(get_current_user)
 ):
     """
     列出当前用户的所有资金账号
@@ -81,7 +83,7 @@ async def list_accounts(
     Returns:
         账户列表
     """
-    user_id = current_user.get("id")
+    user_id = current_user.get("user_id")
 
     # 从数据库查询（仅当前用户）
     rows = db_manager.fetch_all(text("""

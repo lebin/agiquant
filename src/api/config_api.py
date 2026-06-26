@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from src.config.config_center import ConfigCenter
 from src.core.utils.logger import logger
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_current_user
 
 router = APIRouter()
 
@@ -70,11 +71,12 @@ async def get_data_source(
 async def set_data_source(
     symbol: str,
     request: SourceUpdateRequest,
+    current_user: dict = Depends(get_current_user)
 ):
     """设置指定品种的数据源"""
     try:
         get_config_center().set_data_source(symbol, request.source_name)
-        logger.info(f"数据源已设置: {symbol} -> {request.source_name}, user={current_user.get('id')}")
+        logger.info(f"数据源已设置: {symbol} -> {request.source_name}, user={current_user.get('user_id')}")
         return {
             'status': 'success',
             'symbol': symbol,
@@ -99,11 +101,12 @@ async def get_trading_source(
 async def set_trading_source(
     symbol: str,
     request: SourceUpdateRequest,
+    current_user: dict = Depends(get_current_user)
 ):
     """设置指定品种的交易接口"""
     try:
         get_config_center().set_trading_source(symbol, request.source_name)
-        logger.info(f"交易接口已设置: {symbol} -> {request.source_name}, user={current_user.get('id')}")
+        logger.info(f"交易接口已设置: {symbol} -> {request.source_name}, user={current_user.get('user_id')}")
         return {
             'status': 'success',
             'symbol': symbol,

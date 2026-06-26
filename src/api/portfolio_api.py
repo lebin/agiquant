@@ -25,6 +25,7 @@ from src.core.analysis.portfolio_manager import PortfolioManager
 from src.core.storage import db_manager
 from src.core.utils.logger import logger
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_current_user
 from sqlalchemy import text
 
 router = APIRouter()
@@ -45,6 +46,7 @@ def get_portfolio_manager():
 
 @router.get("/summary", summary="获取投资组合概览")
 async def get_portfolio_summary(
+    current_user: dict = Depends(get_current_user)
 ):
     """
     获取投资组合概览
@@ -52,7 +54,7 @@ async def get_portfolio_summary(
     Returns:
         包含总权益、现金、持仓数量、总收益率等信息
     """
-    user_id = current_user.get("id")
+    user_id = current_user.get("user_id")
 
     pm = get_portfolio_manager()
 
@@ -149,6 +151,7 @@ async def get_trades(
 
 @router.post("/refresh", summary="手动刷新快照")
 async def refresh_portfolio(
+    current_user: dict = Depends(get_current_user)
 ):
     """
     手动刷新快照
@@ -158,5 +161,5 @@ async def refresh_portfolio(
     """
     pm = get_portfolio_manager()
     pm.snapshot()
-    logger.info(f"组合快照已刷新, user={current_user.get('id')}")
+    logger.info(f"组合快照已刷新, user={current_user.get('user_id')}")
     return {'status': 'success', 'message': '快照已刷新'}

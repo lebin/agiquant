@@ -31,6 +31,7 @@ from src.core.storage.database import db_manager
 from src.core.utils.logger import logger
 from sqlalchemy import text
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_current_user
 
 router = APIRouter()
 
@@ -73,6 +74,7 @@ optimizer = StrategyOptimizer(runner)
 @router.post("/run", summary="执行参数优化")
 async def run_optimization(
     request: OptimizeRequest,
+    current_user: dict = Depends(get_current_user)
 ):
     """
     执行参数优化
@@ -84,7 +86,7 @@ async def run_optimization(
         优化结果
     """
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
         run_id = f"OPT{datetime.now().strftime('%Y%m%d%H%M%S')}{uuid.uuid4().hex[:6].upper()}"
 
         df = loader.load_data(request.symbol, request.start_date, request.end_date)
@@ -147,6 +149,7 @@ async def run_optimization(
 async def get_optimization_history(
     symbol: Optional[str] = Query(None),
     limit: int = Query(20, ge=1, le=100),
+    current_user: dict = Depends(get_current_user)
 ):
     """
     获取优化历史
@@ -159,7 +162,7 @@ async def get_optimization_history(
         优化历史列表
     """
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         conditions = []
         params = {"limit": limit}
@@ -192,6 +195,7 @@ async def get_optimization_history(
 @router.post("/portfolio", summary="组合优化")
 async def optimize_portfolio(
     request: PortfolioOptimizeRequest,
+    current_user: dict = Depends(get_current_user)
 ):
     """
     组合优化

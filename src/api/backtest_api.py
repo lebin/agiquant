@@ -31,6 +31,7 @@ from src.core.storage.database import db_manager
 from src.core.utils.logger import logger
 from sqlalchemy import text
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_current_user
 
 router = APIRouter()
 
@@ -72,6 +73,7 @@ loader = BacktestDataLoader(data_source_factory)
 @router.post("/run", summary="执行回测")
 async def run_backtest(
     request: BacktestRequest,
+    current_user: dict = Depends(get_current_user)
 ):
     """
     执行回测（VectorBT）
@@ -83,7 +85,7 @@ async def run_backtest(
         回测结果
     """
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
         task_id = f"BT{datetime.now().strftime('%Y%m%d%H%M%S')}{uuid.uuid4().hex[:6].upper()}"
 
         df = loader.load_data(request.symbol, request.start_date, request.end_date)
@@ -134,6 +136,7 @@ async def run_backtest(
 @router.post("/compare", summary="执行回测对比")
 async def compare_backtest(
     request: CompareRequest,
+    current_user: dict = Depends(get_current_user)
 ):
     """执行回测对比"""
     try:
@@ -166,10 +169,11 @@ async def list_backtest_tasks(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     status: Optional[str] = Query(None),
+    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的回测任务列表（多租户隔离）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
         offset = (page - 1) * page_size
 
         conditions = ["user_id = :user_id"]
@@ -210,10 +214,11 @@ async def list_backtest_tasks(
 @router.get("/tasks/{task_id}", summary="获取回测任务详情")
 async def get_backtest_task(
     task_id: str,
+    current_user: dict = Depends(get_current_user)
 ):
     """获取回测任务详情及结果"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         row = db_manager.fetch_one(text("""
             SELECT * FROM backtest_tasks WHERE id = :id AND user_id = :user_id
@@ -241,10 +246,11 @@ async def get_backtest_task(
 @router.delete("/tasks/{task_id}", summary="删除回测任务")
 async def delete_backtest_task(
     task_id: str,
+    current_user: dict = Depends(get_current_user)
 ):
     """删除回测任务"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id")
 
         existing = db_manager.fetch_one(text("""
             SELECT id FROM backtest_tasks WHERE id = :id AND user_id = :user_id
