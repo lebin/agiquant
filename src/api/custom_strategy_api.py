@@ -35,6 +35,7 @@ from src.core.security.encryption import encryption_manager
 from src.core.strategy.plugin_loader import plugin_loader
 from src.core.strategy.hot_loader import HotStrategyLoader
 from src.core.utils.logger import logger
+from src.api.dependencies import get_optional_user
 from sqlalchemy import text
 from src.core.storage.session import get_db_session
 
@@ -131,10 +132,11 @@ def security_scan(code: str) -> tuple[bool, str]:
 @router.post("/save", summary="保存自定义策略")
 async def save_strategy(
     data: StrategyCodeCreate,
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """保存用户编写的策略代码"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id", "default") if current_user else "default"
 
         # 1. 安全检查
         is_safe, error_msg = security_scan(data.code)
@@ -176,10 +178,11 @@ async def save_strategy(
 @router.get("/list", summary="获取自定义策略列表")
 async def list_strategies(
     status: Optional[str] = None,
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """获取当前用户的所有自定义策略"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id", "default") if current_user else "default"
 
         conditions = ["user_id = :user_id"]
         params = {"user_id": user_id}
@@ -208,10 +211,11 @@ async def list_strategies(
 @router.get("/{strategy_id}", summary="获取自定义策略源码")
 async def get_strategy(
     strategy_id: str,
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """获取策略详情和源码（解密后）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id", "default") if current_user else "default"
 
         row = db_manager.fetch_one(text("""
             SELECT * FROM user_strategies 
@@ -241,10 +245,11 @@ async def get_strategy(
 @router.delete("/{strategy_id}", summary="删除自定义策略")
 async def delete_strategy(
     strategy_id: str,
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """删除自定义策略（如果未部署）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id", "default") if current_user else "default"
 
         row = db_manager.fetch_one(text("""
             SELECT status FROM user_strategies 
@@ -275,10 +280,11 @@ async def delete_strategy(
 @router.post("/{strategy_id}/verify", summary="验证策略语法")
 async def verify_strategy(
     strategy_id: str,
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """验证策略是否符合BaseStrategy规范"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id", "default") if current_user else "default"
 
         row = db_manager.fetch_one(text("""
             SELECT code FROM user_strategies 
@@ -337,10 +343,11 @@ async def verify_strategy(
 async def deploy_strategy(
     strategy_id: str,
     environment: str = "sim",
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """将自定义策略部署到运行时环境（热加载）"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id", "default") if current_user else "default"
 
         row = db_manager.fetch_one(text("""
             SELECT code, name FROM user_strategies 
@@ -389,10 +396,11 @@ async def deploy_strategy(
 @router.post("/{strategy_id}/undeploy", summary="卸载策略")
 async def undeploy_strategy(
     strategy_id: str,
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """从运行时环境卸载策略"""
     try:
-        user_id = current_user.get("id")
+        user_id = current_user.get("user_id", "default") if current_user else "default"
 
         row = db_manager.fetch_one(text("""
             SELECT status FROM user_strategies 

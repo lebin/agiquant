@@ -378,18 +378,68 @@ async def get_risk_monitor(
     try:
         user_id = current_user.get("user_id")
 
-        # TODO: 实现实时监控逻辑
+        # 查询实时持仓统计
+        positions = db_manager.fetch_all(text("""
+            SELECT COUNT(*) as total_positions, 
+                   COALESCE(SUM(market_value), 0) as total_exposure
+            FROM positions 
+            WHERE user_id = :user_id AND quantity > 0
+        """), {"user_id": user_id})
+
+        total_positions = positions[0]['total_positions'] if positions else 0
+        total_exposure = float(positions[0]['total_exposure'] or 0) if positions else 0
+
+        # 查询今日盈亏
+        today = datetime.now().strftime('%Y-%m-%d')
+        today_pnl = db_manager.fetch_one(text("""
+            SELECT COALESCE(SUM(realized_pnl + unrealized_pnl), 0) as daily_pnl
+            FROM daily_equity 
+            WHERE user_id = :user_id AND date = :today
+        """), {"user_id": user_id, "today": today})
+
+        daily_pnl = float(today_pnl['daily_pnl'] or 0) if today_pnl else 0
+
+        # 查询活跃预警
+        alerts = db_manager.fetch_all(text("""
+            SELECT id, name, rule_type, description 
+            FROM risk_rules 
+            WHERE user_id = :user_id AND is_active = 1
+            ORDER BY priority DESC
+            LIMIT 5
+        """), {"user_id": user_id})
+
+        alert_list = [dict(a) for a in alerts] if alerts else []
+
+        # 查询未读通知作为预警
+        notifications = db_manager.fetch_all(text("""
+            SELECT id, title, content, type, created_at
+            FROM notifications 
+            WHERE user_id = :user_id AND is_read = 0
+            ORDER BY created_at DESC
+            LIMIT 10
+        """), {"user_id": user_id})
+
+        unread_notifications = [dict(n) for n in notifications] if notifications else []
+
+        return {
+            "timestamp": datetime.now().isoformat(),
+            "total_positions": total_positions,
+            "total_exposure": round(total_exposure, 2),
+            "daily_pnl": round(daily_pnl, 2),
+            "alerts": alert_list,
+            "unread_notifications": unread_notifications
+        }
+
+    except Exception as e:
+        logger.error(f"获取风险监控数据失败: {e}")
         return {
             "timestamp": datetime.now().isoformat(),
             "total_positions": 0,
             "total_exposure": 0,
             "daily_pnl": 0,
-            "alerts": []
+            "alerts": [],
+            "unread_notifications": []
         }
-
-    except Exception as e:
-        logger.error(f"获取风险监控数据失败: {e}")
-        raise HTTPException(500, str(e))
 
 
 # ============================================================
@@ -403,29 +453,99 @@ async def list_circuit_breaker_rules(
     """获取当前用户的所有熔断规则"""
     user_id = current_user.get("user_id")
 
-    # TODO: 从数据库查询熔断规则
-    return {"items": []}
+    try:
+        rows = db_manager.fetch_all(text("""
+            SELECT * FROM risk_rules 
+            WHERE user_id = :user_id AND rule_type LIKE 'circuit_breaker%'
+            ORDER BY priority DESC, created_at DESC
+        """), {"user_id": user_id})
+
+        rules = []
+        for row in rows:
+            rule_dict = dict(row)
+            try:
+                rule_dict['parameters'] = eval(rule_dict['parameters']) if rule_dict['parameters'] else {}
+            except:
+                rule_dict['parameters'] = {}
+            rules.append(rule_dict)
+
+        return {"items": rules}
+    except Exception as e:
+        logger.error(f"获取熔断规则列表失败: {e}")
+        return {"items": []}
 
 
 @router.post("/risk/circuit-breaker/rules", summary="创建熔断规则")
 async def create_circuit_breaker_rule(
     rule: CircuitBreakerCreate,
+    current_user: dict = Depends(get_current_user)
 ):
     """创建熔断规则"""
-    user_id = current_user.get("id")
+    user_id = current_user.get("user_id")
 
-    # TODO: 保存到数据库
-    logger.info(f"熔断规则创建: {rule.name}, user={user_id}")
-    return {"id": 1, "message": "熔断规则创建成功"}
+    try:
+        params = {
+            "type": rule.type,
+            "threshold": rule.threshold,
+            "level": rule.level,
+            "duration": rule.duration,
+            "auto_recover": rule.auto_recover,
+            "description": rule.description
+        }
+
+        result = db_manager.execute(text("""
+            INSERT INTO risk_rules 
+            (name, rule_type, parameters, priority, user_id, description, is_active, version, created_at, updated_at)
+            VALUES 
+            (:name, :rule_type, :parameters, :priority, :user_id, :description, 1, 1, :created_at, :updated_at)
+        """), {
+            "name": rule.name,
+            "rule_type": f"circuit_breaker_{rule.type}",
+            "parameters": str(params),
+            "priority": 50,
+            "user_id": user_id,
+            "description": rule.description,
+            "created_at": datetime.now(),
+            "updated_at": datetime.now()
+        })
+
+        rule_id = result.lastrowid
+        logger.info(f"熔断规则创建成功: {rule_id}, user={user_id}")
+        return {"id": rule_id, "message": "熔断规则创建成功"}
+
+    except Exception as e:
+        logger.error(f"创建熔断规则失败: {e}")
+        raise HTTPException(500, str(e))
 
 
 @router.post("/risk/circuit-breaker/{rule_id}/reset", summary="重置熔断")
 async def reset_circuit_breaker(
     rule_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     """手动重置熔断"""
-    user_id = current_user.get("id")
+    user_id = current_user.get("user_id")
 
-    # TODO: 重置熔断状态
-    logger.info(f"熔断已重置: {rule_id}, user={user_id}")
-    return {"message": "熔断已重置"}
+    try:
+        existing = db_manager.fetch_one(text("""
+            SELECT id FROM risk_rules WHERE id = :id AND user_id = :user_id
+        """), {"id": rule_id, "user_id": user_id})
+
+        if not existing:
+            raise HTTPException(404, "熔断规则不存在或无权限")
+
+        # 重置为启用状态
+        db_manager.execute(text("""
+            UPDATE risk_rules 
+            SET is_active = 1, updated_at = :updated_at
+            WHERE id = :id AND user_id = :user_id
+        """), {"id": rule_id, "updated_at": datetime.now(), "user_id": user_id})
+
+        logger.info(f"熔断已重置: {rule_id}, user={user_id}")
+        return {"message": "熔断已重置"}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"重置熔断失败: {e}")
+        raise HTTPException(500, str(e))

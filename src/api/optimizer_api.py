@@ -164,10 +164,9 @@ async def get_optimization_history(
     try:
         user_id = current_user.get("user_id")
 
-        conditions = []
-        params = {"limit": limit}
+        conditions = ["user_id = :user_id"]
+        params = {"user_id": user_id, "limit": limit}
 
-        # TODO: 添加 user_id 过滤
         if symbol:
             conditions.append("symbol = :symbol")
             params["symbol"] = symbol

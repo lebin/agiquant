@@ -124,8 +124,23 @@ function loadRiskRules() {
             var id = this.dataset.id;
             var action = this.dataset.action;
             if (confirm('确认' + (action === 'enable' ? '启用' : '禁用') + '该规则？')) {
-                // TODO: 调用 API
-                loadRiskRules();
+                // 调用 API
+                fetch('/admin/api/risk/rules/' + id + '/' + action + '/', {
+                    method: 'POST',
+                    headers: {'X-CSRFToken': getCookie('csrftoken')}
+                })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.message) {
+                        loadRiskRules();
+                        loadMonitorData();
+                    } else {
+                        alert('操作失败');
+                    }
+                })
+                .catch(function() {
+                    alert('请求失败');
+                });
             }
         });
     });

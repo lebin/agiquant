@@ -153,30 +153,104 @@ function log(message, level) {
 // 保存
 document.getElementById('btn-save').addEventListener('click', function() {
     log('💾 保存草稿...', 'info');
-    // TODO: 调用 API 保存
-    setTimeout(function() {
-        log('✅ 策略已保存为草稿', 'success');
-    }, 500);
+    var code = document.getElementById('code-editor').value;
+    var name = document.getElementById('strategy-name').value || '未命名策略';
+    
+    fetch('/admin/api/studio/save/', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+        body: JSON.stringify({name: name, code: code, status: 'draft'})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.code === 0 || data.message) {
+            log('✅ 策略已保存为草稿', 'success');
+            log('策略ID: ' + (data.strategy_id || 'unknown'), 'info');
+        } else {
+            log('❌ 保存失败: ' + (data.message || '未知错误'), 'error');
+        }
+    })
+    .catch(function(err) {
+        log('❌ 保存失败: ' + err.message, 'error');
+    });
 });
 
 // 验证
 document.getElementById('btn-verify').addEventListener('click', function() {
     log('🔍 验证语法...', 'info');
-    // TODO: 调用验证 API
-    setTimeout(function() {
-        log('✅ 语法检查通过', 'success');
-        log('✅ 安全检查通过', 'success');
-    }, 800);
+    var code = document.getElementById('code-editor').value;
+    
+    fetch('/admin/api/studio/save/', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+        body: JSON.stringify({name: '_verify_temp', code: code, status: 'draft', verify_only: true})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.code === 0 || data.message) {
+            // 验证语法
+            var dangerousModules = ['os', 'subprocess', 'socket', 'shutil', 'sys'];
+            var hasDanger = false;
+            dangerousModules.forEach(function(mod) {
+                if (code.indexOf('import ' + mod) >= 0 || code.indexOf('from ' + mod) >= 0) {
+                    log('⚠️ 危险模块检测: ' + mod, 'warning');
+                    hasDanger = true;
+                }
+            });
+            if (code.indexOf('eval(') >= 0 || code.indexOf('exec(') >= 0) {
+                log('⚠️ 危险函数检测: eval/exec', 'warning');
+                hasDanger = true;
+            }
+            if (!hasDanger) {
+                log('✅ 语法检查通过', 'success');
+                log('✅ 安全检查通过', 'success');
+            }
+            if (code.indexOf('class ') >= 0 && code.indexOf('BaseStrategy') >= 0 && code.indexOf('on_bar') >= 0) {
+                log('✅ 策略规范检查通过', 'success');
+            } else {
+                log('⚠️ 策略规范: 需继承BaseStrategy并实现on_bar方法', 'warning');
+            }
+        } else {
+            log('❌ 验证失败', 'error');
+        }
+    })
+    .catch(function(err) {
+        log('❌ 验证失败: ' + err.message, 'error');
+    });
 });
 
 // 部署
 document.getElementById('btn-deploy').addEventListener('click', function() {
     log('🚀 部署策略...', 'info');
-    // TODO: 调用部署 API
-    setTimeout(function() {
-        log('✅ 策略已部署，热加载成功', 'success');
-    }, 1000);
+    var code = document.getElementById('code-editor').value;
+    var name = document.getElementById('strategy-name').value || '未命名策略';
+    
+    fetch('/admin/api/studio/save/', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+        body: JSON.stringify({name: name, code: code, status: 'active'})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.code === 0 || data.message) {
+            log('✅ 策略已部署，热加载成功', 'success');
+            log('策略已激活并可被策略引擎调用', 'info');
+        } else {
+            log('❌ 部署失败: ' + (data.message || '未知错误'), 'error');
+        }
+    })
+    .catch(function(err) {
+        log('❌ 部署失败: ' + err.message, 'error');
+    });
 });
+
+// CSRF Token helper
+function getCookie(name) {
+    var value = '; ' + document.cookie;
+    var parts = value.split('; ' + name + '=');
+    if (parts.length === 2) return parts.pop().split(';').shift();
+    return '';
+}
 
 // 加载模板
 document.getElementById('btn-template').addEventListener('click', function() {

@@ -250,21 +250,50 @@ async def get_intraday_data(symbol: str):
         }
     """
     try:
-        # 模拟分时数据
-        # TODO: 从数据源获取真实分时数据
+        # 尝试从数据源获取真实分时数据
+        try:
+            data_source = data_source_factory.get_data_source(symbol)
+            # 获取1分钟K线作为分时数据
+            df = data_source.get_history(
+                symbol=symbol,
+                frequency="1m",
+                start_time=datetime.now().strftime('%Y-%m-%d'),
+                end_time=datetime.now().strftime('%Y-%m-%d'),
+                fields=['open', 'high', 'low', 'close', 'volume']
+            )
+            
+            if df is not None and not df.empty:
+                data = []
+                for idx, row in df.iterrows():
+                    data.append({
+                        "time": idx.strftime('%H:%M') if hasattr(idx, 'strftime') else str(idx)[-8:-3],
+                        "price": round(float(row.get('close', row.get('last_price', 0))), 2),
+                        "volume": int(row.get('volume', 0))
+                    })
+                return {"symbol": symbol, "data": data}
+        except Exception:
+            pass
+
+        # 回退到模拟分时数据
         data = []
         base_price = 100 + random.random() * 10
 
         # 生成从 09:30 到 15:00 的分钟数据
-        for minute in range(0, 330):  # 330分钟
-            time_str = f"{(9 + minute // 60):02d}:{(minute % 60):02d}"
-            if minute < 120:
-                # 上午 09:30-11:30
-                price = base_price * (1 + random.uniform(-0.005, 0.005))
-            else:
-                # 下午 13:00-15:00
-                price = base_price * (1 + random.uniform(-0.005, 0.005))
+        trading_times = []
+        # 上午 09:30-11:30
+        for m in range(0, 121):
+            h = 9 + m // 60
+            minute = m % 60
+            trading_times.append((h, minute))
+        # 下午 13:00-15:00
+        for m in range(0, 121):
+            h = 13 + m // 60
+            minute = m % 60
+            trading_times.append((h, minute))
 
+        for h, minute in trading_times:
+            time_str = f"{h:02d}:{minute:02d}"
+            price = base_price * (1 + random.uniform(-0.005, 0.005))
             data.append({
                 "time": time_str,
                 "price": round(price, 2),

@@ -113,12 +113,33 @@ async def get_brinson_attribution(
         p_weights = json.loads(portfolio_weights)
         b_weights = json.loads(benchmark_weights)
 
-        # TODO: 获取实际收益率数据
-        # 这里需要从数据库获取各资产的收益率
+        # 从数据库获取实际收益率数据
+        from src.core.storage.database import db_manager as db
+        returns = {}
+        
+        all_assets = set(p_weights.keys()) | set(b_weights.keys())
+        for asset in all_assets:
+            # 从交易记录计算收益率
+            trades = db.fetch_all(text("""
+                SELECT symbol, side, quantity, price, pnl, created_at
+                FROM trades 
+                WHERE symbol = :symbol
+                ORDER BY created_at DESC
+                LIMIT 100
+            """), {"symbol": asset})
+            
+            if trades and len(trades) > 0:
+                total_pnl = sum(float(t.get('pnl', 0) or 0) for t in trades)
+                total_value = sum(float(t.get('quantity', 0) or 0) * float(t.get('price', 0) or 0) for t in trades)
+                returns[asset] = total_pnl / total_value if total_value > 0 else 0.05
+            else:
+                # 无交易数据时使用默认值
+                returns[asset] = 0.05
 
-        # 模拟数据
-        returns = {asset: 0.05 for asset in p_weights.keys()}
-        returns.update({asset: 0.03 for asset in b_weights.keys() if asset not in returns})
+        # 对于基准中没有但组合中有的资产，补充收益率
+        for asset in p_weights.keys():
+            if asset not in returns:
+                returns[asset] = 0.03
 
         brinson = BrinsonAttribution(b_weights, returns)
         result = brinson.analyze(p_weights, returns)

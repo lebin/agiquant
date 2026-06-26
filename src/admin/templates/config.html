@@ -92,7 +92,20 @@ document.querySelectorAll('.config-tab').forEach(function(tab) {
         });
         this.style.background = '#409EFF';
         this.style.color = '#fff';
-        // TODO: 切换内容
+        // 切换内容
+        var tabName = this.dataset.tab;
+        document.querySelectorAll('.config-panel').forEach(function(panel) {
+            panel.style.display = panel.id === 'panel-' + tabName ? 'block' : 'none';
+        });
+        if (tabName === 'datasource') {
+            fetch('/admin/api/datasource/list/')
+                .then(function(r) { return r.json(); })
+                .then(function(data) { loadDataSources(data); });
+        } else if (tabName === 'trading') {
+            loadTradingInterfaces();
+        } else if (tabName === 'thirdparty') {
+            loadThirdPartyConfigs();
+        }
     });
 });
 

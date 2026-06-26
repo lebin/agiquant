@@ -25,6 +25,7 @@ from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
 from datetime import datetime
 import uuid
+import numpy as np
 import pandas as pd
 from src.core.factors.factor_registry import FactorRegistry
 from src.core.factors.factor_engine import FactorEngine
@@ -32,6 +33,7 @@ from src.core.analysis.factor_evaluator import FactorEvaluator
 from src.core.data.data_source_factory import data_source_factory
 from src.core.utils.logger import logger
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_optional_user
 from sqlalchemy import text
 
 router = APIRouter()
@@ -82,8 +84,28 @@ async def list_factors(
         # 获取内置因子
         factors = registry.list(category)
 
-        # TODO: 从数据库获取自定义因子
-        custom_factors = []
+        # 从数据库获取自定义因子
+        from src.core.storage.database import db_manager as db
+        try:
+            rows = db.fetch_all(text("""
+                SELECT name, category, description, params_schema, is_active, created_at
+                FROM factor_definitions 
+                WHERE category = :category OR :category IS NULL
+            """), {"category": category})
+
+            custom_factors = []
+            for row in rows:
+                custom_factors.append({
+                    "name": row['name'],
+                    "category": row['category'],
+                    "description": row['description'] or '',
+                    "params_schema": eval(row['params_schema']) if row['params_schema'] else {},
+                    "is_active": bool(row['is_active']),
+                    "is_builtin": False,
+                    "created_at": str(row['created_at']) if row['created_at'] else ''
+                })
+        except Exception:
+            custom_factors = []
 
         all_factors = factors + custom_factors
 
@@ -125,9 +147,10 @@ async def get_factor_detail(
 @router.post("/register", summary="注册自定义因子")
 async def register_factor(
     request: FactorRegisterRequest,
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """注册自定义因子"""
-    user_id = current_user.get("id")
+    user_id = current_user.get("user_id", "default") if current_user else "default"
 
     try:
         # 检查是否已存在
@@ -135,16 +158,46 @@ async def register_factor(
         if existing:
             raise HTTPException(400, f"因子已存在: {request.name}")
 
+        # 解析formula为可调用函数
+        func = None
+        if request.formula:
+            try:
+                # 安全地编译formula为lambda函数
+                namespace = {'pd': pd, 'np': np}
+                func_code = compile(request.formula, '<factor_formula>', 'eval')
+                func = lambda df, **kwargs: eval(func_code, {"df": df, **namespace, **kwargs})
+            except Exception as parse_err:
+                logger.warning(f"因子formula解析失败，将以pass注册: {parse_err}")
+
         # 注册到因子注册中心
-        # 注意：实际注册需要将formula转换为可调用函数
         registry.register(
             name=request.name,
             category=request.category,
-            func=None,  # TODO: 解析formula为可调用函数
+            func=func,
             params_schema=request.params_schema
         )
 
-        # TODO: 保存到数据库
+        # 保存到数据库
+        from src.core.storage.database import db_manager as db
+        try:
+            db.execute(text("""
+                INSERT INTO factor_definitions 
+                (name, category, description, formula, params_schema, user_id, is_active, created_at, updated_at)
+                VALUES 
+                (:name, :category, :description, :formula, :params_schema, :user_id, 1, :created_at, :updated_at)
+            """), {
+                "name": request.name,
+                "category": request.category,
+                "description": request.description,
+                "formula": request.formula,
+                "params_schema": str(request.params_schema),
+                "user_id": user_id,
+                "created_at": datetime.now(),
+                "updated_at": datetime.now()
+            })
+        except Exception as db_err:
+            logger.warning(f"因子保存到数据库失败: {db_err}")
+
         logger.info(f"自定义因子注册成功: {request.name}, user={user_id}")
         return {
             "message": "因子注册成功",
@@ -161,6 +214,7 @@ async def register_factor(
 @router.post("/evaluate", summary="评估因子有效性")
 async def evaluate_factor(
     request: FactorEvaluateRequest,
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """
     评估因子有效性
@@ -206,7 +260,8 @@ async def evaluate_factor(
             period=request.period
         )
 
-        logger.info(f"因子评估完成: {request.factor_name}, user={current_user.get('id')}")
+        user_id = current_user.get("user_id", "default") if current_user else "default"
+        logger.info(f"因子评估完成: {request.factor_name}, user={user_id}")
         return result
 
     except HTTPException:

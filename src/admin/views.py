@@ -104,8 +104,41 @@ def dashboard_returns_api(request):
 
 @staff_member_required
 def dashboard_allocation_api(request):
-    """仪表盘资产配置数据 API"""
-    # 模拟数据（实际可从 FastAPI 获取）
+    """仪表盘资产配置数据 API - 从 FastAPI 获取真实数据"""
+    try:
+        # 尝试从 FastAPI 获取投资组合数据
+        result = call_fastapi("portfolio/summary")
+        if result and result.get("code", -1) == 0:
+            return JsonResponse(result)
+        
+        # 回退：从持仓数据计算资产配置
+        positions = call_fastapi("position/list")
+        if positions and positions.get("items"):
+            allocation = {}
+            for pos in positions.get("items", []):
+                market_value = float(pos.get("market_value", 0))
+                symbol = pos.get("symbol", "")
+                # 根据品种代码判断类型
+                if any(c.isalpha() and c.islower() for c in symbol):
+                    category = "期货"
+                elif symbol.isdigit() and len(symbol) == 6:
+                    category = "股票"
+                elif symbol.startswith("5") or symbol.startswith("1"):
+                    category = "基金"
+                else:
+                    category = "其他"
+                
+                allocation[category] = allocation.get(category, 0) + market_value
+            
+            if allocation:
+                total = sum(allocation.values())
+                data = [{"name": k, "value": round(v / total * 100, 1) if total > 0 else 0} 
+                        for k, v in allocation.items()]
+                return JsonResponse({"code": 0, "data": data})
+    except Exception:
+        pass
+
+    # 默认模拟数据
     return JsonResponse({
         "code": 0,
         "data": [

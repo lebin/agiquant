@@ -130,8 +130,24 @@ document.getElementById('btn-generate').addEventListener('click', function() {
         format: document.getElementById('report-format').value
     };
 
-    // TODO: 调用 API
-    alert('📄 报告生成功能开发中');
+    // 调用 API 生成报告
+    fetch('/admin/api/report/generate/', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+        body: JSON.stringify(data)
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(result) {
+        if (result.report_id || result.message) {
+            alert('📄 报告生成成功！报告ID: ' + (result.report_id || ''));
+            loadReports();
+        } else {
+            alert('❌ 报告生成失败: ' + (result.message || '未知错误'));
+        }
+    })
+    .catch(function(err) {
+        alert('❌ 请求失败: ' + err.message);
+    });
 });
 
 document.addEventListener('DOMContentLoaded', function() {

@@ -122,7 +122,24 @@ function loadDataSources() {
 document.getElementById('btn-refresh').addEventListener('click', loadDataSources);
 document.getElementById('btn-check-all').addEventListener('click', function() {
     alert('🔍 正在检查所有数据源...');
-    // TODO: 批量检查
+    // 批量检查所有数据源
+    var checkButtons = document.querySelectorAll('.btn-check');
+    var promises = [];
+    checkButtons.forEach(function(btn) {
+        var name = btn.dataset.name;
+        promises.push(
+            fetch('/admin/api/datasource/' + encodeURIComponent(name) + '/check/', {method: 'POST'})
+            .then(function(r) { return r.json(); })
+        );
+    });
+    
+    Promise.all(promises).then(function(results) {
+        alert('✅ 数据源检查完成，共检查 ' + results.length + ' 个数据源');
+        loadDataSources();
+    }).catch(function() {
+        alert('⚠️ 部分数据源检查失败');
+        loadDataSources();
+    });
 });
 
 document.addEventListener('DOMContentLoaded', loadDataSources);

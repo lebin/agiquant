@@ -18,12 +18,13 @@
 """
 
 from fastapi import APIRouter, HTTPException, Depends
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from datetime import datetime
 from src.core.data.data_source_factory import data_source_factory
 from src.core.execution.executor_factory import executor_factory
 from src.core.utils.logger import logger
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_optional_user
 
 router = APIRouter()
 
@@ -349,16 +350,38 @@ async def check_data_source(
             ds["status"] = "connected"
             return result
 
-        # TODO: 实际连接测试逻辑
+        # 实际连接测试逻辑
+        import time
+        start_time = time.time()
+        connected = False
+        message = "连接正常"
+        
+        try:
+            # 通过数据源工厂尝试获取数据源实例
+            ds_instance = data_source_factory.get_data_source(name.lower())
+            if ds_instance:
+                # 尝试获取一个简单的数据来验证连接
+                test_data = ds_instance.get_full_tick([name])
+                connected = test_data is not None
+                if connected:
+                    message = "连接正常"
+                else:
+                    message = "连接成功但无数据返回"
+        except Exception as check_err:
+            connected = False
+            message = f"连接失败: {str(check_err)}"
+        
+        latency_ms = int((time.time() - start_time) * 1000)
+        
         result = {
             "name": name,
-            "status": "connected",
-            "message": "连接正常",
+            "status": "connected" if connected else "error",
+            "message": message,
             "checked_at": datetime.now().isoformat(),
-            "latency_ms": 150
+            "latency_ms": latency_ms
         }
 
-        ds["status"] = "connected"
+        ds["status"] = "connected" if connected else "error"
         return result
 
     except HTTPException:
@@ -374,6 +397,7 @@ async def check_data_source(
 @router.post("/data_sources/{name}/enable", summary="启用数据源")
 async def enable_data_source(
     name: str,
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """启用指定数据源"""
     try:
@@ -382,7 +406,8 @@ async def enable_data_source(
             raise HTTPException(404, f"数据源 '{name}' 不存在")
 
         ds["enabled"] = True
-        logger.info(f"数据源已启用: {name}, user={current_user.get('id')}")
+        user_id = current_user.get("user_id", "default") if current_user else "default"
+        logger.info(f"数据源已启用: {name}, user={user_id}")
         return {"message": f"数据源 '{name}' 已启用"}
 
     except HTTPException:
@@ -395,6 +420,7 @@ async def enable_data_source(
 @router.post("/data_sources/{name}/disable", summary="禁用数据源")
 async def disable_data_source(
     name: str,
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """禁用指定数据源"""
     try:
@@ -403,7 +429,8 @@ async def disable_data_source(
             raise HTTPException(404, f"数据源 '{name}' 不存在")
 
         ds["enabled"] = False
-        logger.info(f"数据源已禁用: {name}, user={current_user.get('id')}")
+        user_id = current_user.get("user_id", "default") if current_user else "default"
+        logger.info(f"数据源已禁用: {name}, user={user_id}")
         return {"message": f"数据源 '{name}' 已禁用"}
 
     except HTTPException:
@@ -437,15 +464,35 @@ async def check_trading_interface(
         if not ti:
             raise HTTPException(404, f"交易接口 '{name}' 不存在")
 
-        # TODO: 实际连接测试逻辑
+        # 实际连接测试逻辑
+        import time
+        start_time = time.time()
+        connected = False
+        message = "连接正常"
+        
+        try:
+            # 通过执行器工厂尝试获取执行器实例
+            ti_instance = executor_factory.get_executor(name.lower())
+            if ti_instance:
+                connected = True
+                message = "连接正常"
+            else:
+                message = "执行器未配置或不可用"
+        except Exception as check_err:
+            connected = False
+            message = f"连接失败: {str(check_err)}"
+        
+        latency_ms = int((time.time() - start_time) * 1000)
+        
         result = {
             "name": name,
-            "status": "connected",
-            "message": "连接正常",
-            "checked_at": datetime.now().isoformat()
+            "status": "connected" if connected else "error",
+            "message": message,
+            "checked_at": datetime.now().isoformat(),
+            "latency_ms": latency_ms
         }
 
-        ti["status"] = "connected"
+        ti["status"] = "connected" if connected else "error"
         return result
 
     except HTTPException:

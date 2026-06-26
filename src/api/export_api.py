@@ -31,6 +31,7 @@ from src.core.strategy.plugin_manager import plugin_manager
 from src.core.strategy.plugin_loader import plugin_loader
 from src.core.utils.logger import logger
 from src.core.storage.session import get_db_session
+from src.api.dependencies import get_optional_user
 from sqlalchemy import text
 
 router = APIRouter()
@@ -77,6 +78,7 @@ class StrategyExporter:
         """导出为Backtrader兼容格式"""
         params = strategy_info.get("params", {})
         indicators = strategy_info.get("indicators", [])
+        rules = strategy_info.get("rules", [])
         name = strategy_info.get("name", strategy_id)
 
         code = f'''#coding:utf-8
@@ -106,17 +108,34 @@ class {name.replace(" ", "_")}(bt.Strategy):
 '''
 
         for ind in indicators:
-            code += f'''        self.{ind["var_name"]} = self.I(
-            lambda x: {ind["expression"]},
-            self.data.close
+            code += f'''        self.{ind["var_name"]} = bt.indicators.{ind.get("type", "SMA")}(
+            self.data.close, period={ind.get("period", 20)}
         )
 '''
 
         code += '''
     def next(self):
-        """策略逻辑"""
-        # TODO: 实现策略逻辑
-        pass
+        """策略逻辑 - 基于策略规则执行"""
+'''
+        # 根据规则类型生成对应的交易逻辑
+        if rules:
+            code += _generate_backtrader_rules(rules)
+        else:
+            # 默认使用简单的SMA交叉策略逻辑
+            code += '''
+        # 默认SMA交叉策略逻辑
+        if len(self.datas[0]) < max(self.params.fast if hasattr(self.params, 'fast') else 5, self.params.slow if hasattr(self.params, 'slow') else 20):
+            return
+
+        # 使用通用参数或默认参数
+        fast = getattr(self.params, 'fast', 5)
+        slow = getattr(self.params, 'slow', 20)
+
+        if hasattr(self, 'sma_fast') and hasattr(self, 'sma_slow'):
+            if self.sma_fast[0] > self.sma_slow[0] and self.sma_fast[-1] <= self.sma_slow[-1]:
+                self.buy()
+            elif self.sma_fast[0] < self.sma_slow[0] and self.sma_fast[-1] >= self.sma_slow[-1]:
+                self.sell()
 '''
         return code
 
@@ -124,6 +143,7 @@ class {name.replace(" ", "_")}(bt.Strategy):
     def export_vnpy(strategy_id: str, strategy_info: Dict) -> str:
         """导出为vnpy兼容格式"""
         params = strategy_info.get("params", {})
+        indicators = strategy_info.get("indicators", [])
         name = strategy_info.get("name", strategy_id)
 
         code = f'''#coding:utf-8
@@ -151,17 +171,22 @@ class {name.replace(" ", "_")}Strategy(CtaTemplate):
 
     author = "AgiQuant"
 
+    # 策略参数
 '''
-
         for key, value in params.items():
             code += f"    {key} = {repr(value)}\n"
 
         code += '''
     def __init__(self, cta_engine, strategy_name, vt_symbol, setting):
         super().__init__(cta_engine, strategy_name, vt_symbol, setting)
-        # 初始化指标
+        self.bg = BarGenerator(self.on_bar)
         self.am = ArrayManager()
+'''
+        # 初始化指标变量
+        for ind in indicators:
+            code += f'        self.{ind.get("var_name", "ind")} = ArrayManager()\n'
 
+        code += '''
     def on_init(self):
         """策略初始化"""
         self.write_log("策略初始化")
@@ -175,14 +200,39 @@ class {name.replace(" ", "_")}Strategy(CtaTemplate):
         """策略停止"""
         self.write_log("策略停止")
 
-    def on_bar(self, bar: BarData):
-        """K线事件处理"""
-        # TODO: 实现策略逻辑
-        pass
-
     def on_tick(self, tick: TickData):
         """Tick事件处理"""
-        pass
+        self.bg.update_tick(tick)
+
+    def on_bar(self, bar: BarData):
+        """K线事件处理"""
+        self.am.update_bar(bar)
+        if not self.am.inited:
+            return
+
+        # 获取参数（使用默认值）
+        fast = getattr(self, 'fast_ma', 5)
+        slow = getattr(self, 'slow_ma', 20)
+
+        # 计算指标
+        fast_ma = self.am.sma(fast, array=True)
+        slow_ma = self.am.sma(slow, array=True)
+
+        # 交易逻辑：金叉买入，死叉卖出
+        if len(fast_ma) < 2 or len(slow_ma) < 2:
+            return
+
+        cross_over = fast_ma[-2] <= slow_ma[-2] and fast_ma[-1] > slow_ma[-1]
+        cross_below = fast_ma[-2] >= slow_ma[-2] and fast_ma[-1] < slow_ma[-1]
+
+        if cross_over:
+            if self.pos == 0:
+                self.buy(bar.close_price, 1)
+        elif cross_below:
+            if self.pos > 0:
+                self.sell(bar.close_price, abs(self.pos))
+
+        self.put_event()
 
     def on_order(self, order: OrderData):
         """订单事件处理"""
@@ -190,7 +240,7 @@ class {name.replace(" ", "_")}Strategy(CtaTemplate):
 
     def on_trade(self, trade: TradeData):
         """成交事件处理"""
-        pass
+        self.put_event()
 
     def on_stop_order(self, stop_order: StopOrder):
         """止损单事件处理"""
@@ -202,6 +252,7 @@ class {name.replace(" ", "_")}Strategy(CtaTemplate):
     def export_miniqmt(strategy_id: str, strategy_info: Dict) -> str:
         """导出为miniQMT兼容格式"""
         params = strategy_info.get("params", {})
+        indicators = strategy_info.get("indicators", [])
         name = strategy_info.get("name", strategy_id)
 
         code = f'''#coding:gbk
@@ -224,20 +275,44 @@ class {name.replace(" ", "_")}(Strategy):
 
     # 策略参数
 '''
-
         for key, value in params.items():
             code += f"    {key} = {repr(value)}\n"
 
         code += '''
     def init(self):
         """初始化：计算技术指标"""
-        # TODO: 实现指标计算
-        pass
+        # 计算SMA指标
+        fast = getattr(self, 'fast_ma', 5)
+        slow = getattr(self, 'slow_ma', 20)
 
+        self.fast_ma = self.I(
+            lambda x: pd.Series(x).rolling(fast).mean(),
+            self.data.Close
+        )
+        self.slow_ma = self.I(
+            lambda x: pd.Series(x).rolling(slow).mean(),
+            self.data.Close
+        )
+'''
+        # 添加额外指标
+        for ind in indicators:
+            code += f'''
+        # {ind.get("name", "指标")}
+        self.{ind.get("var_name", "ind")} = self.I(
+            lambda x: pd.Series(x).rolling({ind.get("period", 20)}).mean(),
+            self.data.Close
+        )
+'''
+
+        code += '''
     def next(self):
         """每根K线的交易逻辑"""
-        # TODO: 实现策略逻辑
-        pass
+        # 金叉买入，死叉卖出
+        if crossover(self.fast_ma, self.slow_ma):
+            self.buy()
+        elif crossover(self.slow_ma, self.fast_ma):
+            self.sell()
+
 
 def get_miniqmt_data(symbol: str, start_date: str, end_date: str, period: str = '1d'):
     """使用miniQMT获取历史数据"""
@@ -267,9 +342,10 @@ if __name__ == "__main__":
 @router.post("/strategy", summary="导出策略")
 async def export_strategy(
     request: ExportRequest,
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """导出策略到指定格式"""
-    user_id = current_user.get("id")
+    user_id = current_user.get("user_id", "default") if current_user else "default"
 
     try:
         # 获取策略信息
@@ -325,9 +401,10 @@ async def export_strategy(
 async def batch_export(
     strategy_ids: List[str],
     format: str = Query("json"),
+    current_user: Optional[dict] = Depends(get_optional_user),
 ):
     """批量导出策略为ZIP包"""
-    user_id = current_user.get("id")
+    user_id = current_user.get("user_id", "default") if current_user else "default"
 
     try:
         zip_buffer = io.BytesIO()
@@ -370,6 +447,56 @@ async def batch_export(
 # ============================================================
 # 内部函数
 # ============================================================
+
+def _generate_backtrader_rules(rules: List[Dict]) -> str:
+    """根据规则列表生成Backtrader交易逻辑代码"""
+    code = ''
+    for rule in rules:
+        rule_type = rule.get('type', '')
+        if rule_type == 'ma_cross':
+            code += '''
+        # 移动平均线交叉策略
+        if hasattr(self, 'sma_fast') and hasattr(self, 'sma_slow'):
+            if self.sma_fast[0] > self.sma_slow[0] and self.sma_fast[-1] <= self.sma_slow[-1]:
+                self.buy()
+            elif self.sma_fast[0] < self.sma_slow[0] and self.sma_fast[-1] >= self.sma_slow[-1]:
+                self.sell()
+'''
+        elif rule_type == 'breakout':
+            code += '''
+        # 突破策略
+        if hasattr(self, 'highest') and hasattr(self, 'lowest'):
+            if self.data.close[0] > self.highest[-1]:
+                self.buy()
+            elif self.data.close[0] < self.lowest[-1]:
+                self.sell()
+'''
+        elif rule_type == 'rsi':
+            code += '''
+        # RSI策略
+        if hasattr(self, 'rsi'):
+            if self.rsi[0] < 30 and self.rsi[-1] >= 30:
+                self.buy()
+            elif self.rsi[0] > 70 and self.rsi[-1] <= 70:
+                self.sell()
+'''
+        elif rule_type == 'stop_loss':
+            code += '''
+        # 止损止盈
+        if self.position:
+            pnl_pct = (self.data.close[0] - self.position.price) / self.position.price
+            if pnl_pct <= -self.params.stop_loss:
+                self.close()
+            elif pnl_pct >= self.params.take_profit:
+                self.close()
+'''
+    if not code:
+        code += '''
+        # 默认策略逻辑
+        pass
+'''
+    return code
+
 
 def _get_strategy_info(strategy_id: str, user_id: str) -> Dict:
     """获取策略信息"""
