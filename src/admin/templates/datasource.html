@@ -1,0 +1,124 @@
+{#
+  SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  File: src/admin/templates/datasource.html
+#}
+{# 
+  ============================================================
+  数据源管理页面
+  ============================================================
+  功能：
+  1. 数据源列表（13个）
+  2. 健康检查
+  3. 启用/禁用
+  
+  数据来源：
+  - GET /admin/api/config/datasource/list/ 获取数据源列表
+  - POST /admin/api/config/datasource/{name}/check/ 健康检查
+  ============================================================
+#}
+
+{% extends "base_site.html" %}
+{% load static %}
+
+{% block title %}数据源管理 - AgiQuant{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/custom.css' %}">
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module">
+        <h2>🔌 数据源管理</h2>
+
+        {# ============================================================
+          操作按钮
+          ============================================================ #}
+        <div style="display:flex;gap:10px;margin-bottom:20px;">
+            <button id="btn-check-all" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔍 全部检查</button>
+            <button id="btn-refresh" style="padding:6px 16px;background:#67c23a;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔄 刷新</button>
+        </div>
+
+        {# ============================================================
+          数据源列表
+          ============================================================ #}
+        <div id="datasource-list"></div>
+    </div>
+</div>
+
+{# ============================================================
+  JavaScript 逻辑
+  ============================================================ #}
+<script>
+function loadDataSources() {
+    var sources = [
+        { name: '模拟数据源', markets: '期货/股票', history: true, realtime: true, status: 'connected' },
+        { name: 'Tushare', markets: '股票/期货', history: true, realtime: false, status: 'not_configured' },
+        { name: 'TqSdk', markets: '期货', history: true, realtime: true, status: 'disconnected' },
+        { name: 'AKShare', markets: '股票/期货', history: true, realtime: true, status: 'connected' },
+        { name: 'CTP', markets: '期货', history: false, realtime: true, status: 'disconnected' },
+        { name: 'XTQuant', markets: '股票', history: true, realtime: true, status: 'not_configured' },
+        { name: 'MyQuant', markets: '股票/期货', history: true, realtime: true, status: 'not_configured' },
+        { name: 'JoinQuant', markets: '股票/期货', history: true, realtime: false, status: 'not_configured' },
+        { name: 'RiceQuant', markets: '股票/期货', history: true, realtime: true, status: 'not_configured' },
+        { name: 'TickFlow', markets: '股票/期货', history: true, realtime: true, status: 'not_configured' },
+        { name: '老虎证券', markets: '港股/美股', history: true, realtime: true, status: 'not_configured' },
+        { name: '富途证券', markets: '港股/美股', history: true, realtime: true, status: 'not_configured' },
+        { name: '盈透证券', markets: '全球市场', history: true, realtime: true, status: 'not_configured' }
+    ];
+
+    var html = '<table style="width:100%;border-collapse:collapse;">';
+    html += '<tr style="background:#f5f7fa;"><th>数据源</th><th>市场</th><th>历史K线</th><th>实时行情</th><th>状态</th><th>操作</th></tr>';
+    sources.forEach(function(item) {
+        var statusMap = {
+            'connected': { label: '🟢 连接正常', color: '#67c23a' },
+            'disconnected': { label: '🔴 未连接', color: '#f56c6c' },
+            'not_configured': { label: '🟡 未配置', color: '#e6a23c' },
+            'error': { label: '❌ 错误', color: '#f56c6c' }
+        };
+        var statusInfo = statusMap[item.status] || statusMap['not_configured'];
+
+        html += '<tr style="border-bottom:1px solid #ebeef5;">';
+        html += '<td>' + item.name + '</td>';
+        html += '<td>' + item.markets + '</td>';
+        html += '<td>' + (item.history ? '✅' : '❌') + '</td>';
+        html += '<td>' + (item.realtime ? '✅' : '❌') + '</td>';
+        html += '<td><span style="color:' + statusInfo.color + ';">' + statusInfo.label + '</span></td>';
+        html += '<td>';
+        html += '<button class="check-btn" data-name="' + item.name + '" style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">检查</button> ';
+        if (item.status !== 'not_configured') {
+            html += '<button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button>';
+        }
+        html += '</td></tr>';
+    });
+    html += '</table>';
+    document.getElementById('datasource-list').innerHTML = html;
+
+    // 检查按钮事件
+    document.querySelectorAll('.check-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var name = this.dataset.name;
+            fetch('/admin/api/config/datasource/' + encodeURIComponent(name) + '/check/', { method: 'POST' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    alert(name + ' 检查完成: ' + (data.message || '成功'));
+                    loadDataSources();
+                })
+                .catch(function() {
+                    alert('⚠️ 检查失败');
+                });
+        });
+    });
+}
+
+document.getElementById('btn-refresh').addEventListener('click', loadDataSources);
+document.getElementById('btn-check-all').addEventListener('click', function() {
+    alert('🔍 正在检查所有数据源...');
+    // TODO: 批量检查
+});
+
+document.addEventListener('DOMContentLoaded', loadDataSources);
+</script>
+{% endblock %}

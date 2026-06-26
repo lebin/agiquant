@@ -1,0 +1,139 @@
+{#
+  SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  File: src/admin/templates/circuit_breaker.html
+#}
+{# 
+  ============================================================
+  熔断管理页面
+  ============================================================
+  功能：
+  1. 熔断状态概览
+  2. 熔断规则列表
+  3. 熔断历史记录
+  
+  设计说明：
+  熔断是风控的高级功能，提供4级熔断机制：
+  - 预警（仅通知）
+  - 限制（禁止新开仓）
+  - 暂停（禁止所有交易）
+  - 紧急（强制平仓）
+  ============================================================
+#}
+
+{% extends "base_site.html" %}
+{% load static %}
+
+{% block title %}熔断管理 - AgiQuant{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/custom.css' %}">
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module">
+        <h2>🛑 熔断管理</h2>
+
+        {# ============================================================
+          熔断状态概览
+          ============================================================ #}
+        <div class="dashboard-stats">
+            <div class="stat-card color-success">
+                <div class="stat-title">熔断状态</div>
+                <div class="stat-value" style="color:#67c23a;">🟢 正常</div>
+            </div>
+            <div class="stat-card color-warning">
+                <div class="stat-title">活跃熔断</div>
+                <div class="stat-value">0</div>
+            </div>
+            <div class="stat-card color-danger">
+                <div class="stat-title">历史触发</div>
+                <div class="stat-value">3</div>
+            </div>
+        </div>
+
+        {# ============================================================
+          熔断规则列表
+          ============================================================ #}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:20px;">
+            <h3 style="margin:0;">📋 熔断规则</h3>
+            <button style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">➕ 添加熔断规则</button>
+        </div>
+
+        <div style="margin-top:10px;">
+            <table style="width:100%;border-collapse:collapse;">
+                <tr style="background:#f5f7fa;">
+                    <th>名称</th><th>类型</th><th>阈值</th><th>级别</th><th>状态</th><th>操作</th>
+                </tr>
+                <tr style="border-bottom:1px solid #ebeef5;">
+                    <td>价格涨跌幅熔断</td>
+                    <td>价格涨跌幅</td>
+                    <td>5%</td>
+                    <td><span style="color:#e6a23c;">⚠️ 限制</span></td>
+                    <td><span style="color:#67c23a;">启用</span></td>
+                    <td>
+                        <button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">编辑</button>
+                        <button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button>
+                    </td>
+                </tr>
+                <tr style="border-bottom:1px solid #ebeef5;">
+                    <td>亏损熔断</td>
+                    <td>亏损</td>
+                    <td>10%</td>
+                    <td><span style="color:#f56c6c;">🔴 暂停</span></td>
+                    <td><span style="color:#67c23a;">启用</span></td>
+                    <td>
+                        <button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">编辑</button>
+                        <button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button>
+                    </td>
+                </tr>
+            </table>
+        </div>
+
+        {# ============================================================
+          熔断历史
+          ============================================================ #}
+        <h3 style="margin-top:30px;">📋 熔断历史</h3>
+        <div>
+            <table style="width:100%;border-collapse:collapse;">
+                <tr style="background:#f5f7fa;">
+                    <th>时间</th><th>规则</th><th>级别</th><th>状态</th>
+                </tr>
+                <tr style="border-bottom:1px solid #ebeef5;">
+                    <td>2026-01-15 09:30</td>
+                    <td>亏损熔断</td>
+                    <td><span style="color:#e6a23c;">⚠️ 限制</span></td>
+                    <td><span style="color:#67c23a;">已恢复</span></td>
+                </tr>
+                <tr style="border-bottom:1px solid #ebeef5;">
+                    <td>2026-01-10 14:20</td>
+                    <td>价格涨跌幅熔断</td>
+                    <td><span style="color:#f56c6c;">🔴 暂停</span></td>
+                    <td><span style="color:#67c23a;">已恢复</span></td>
+                </tr>
+                <tr style="border-bottom:1px solid #ebeef5;">
+                    <td>2025-12-20 11:00</td>
+                    <td>回撤熔断</td>
+                    <td><span style="color:#e6a23c;">⚠️ 限制</span></td>
+                    <td><span style="color:#67c23a;">已恢复</span></td>
+                </tr>
+            </table>
+        </div>
+
+        {# ============================================================
+          熔断级别说明
+          ============================================================ #}
+        <div style="margin-top:20px;background:#f5f7fa;padding:15px;border-radius:4px;">
+            <h4 style="margin-top:0;">📖 熔断级别说明</h4>
+            <table style="width:100%;border-collapse:collapse;">
+                <tr><td style="padding:4px 8px;"><span style="color:#e6a23c;">🟡 预警</span></td><td>仅通知，不干预交易</td></tr>
+                <tr><td style="padding:4px 8px;"><span style="color:#e6a23c;">🟠 限制</span></td><td>禁止新开仓，可平仓</td></tr>
+                <tr><td style="padding:4px 8px;"><span style="color:#f56c6c;">🔴 暂停</span></td><td>禁止所有交易</td></tr>
+                <tr><td style="padding:4px 8px;"><span style="color:#f56c6c;">⛔ 紧急</span></td><td>强制平仓，系统锁定</td></tr>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

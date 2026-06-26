@@ -1,0 +1,95 @@
+{#
+  SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  File: src/admin/templates/config.html
+#}
+{# 
+  ============================================================
+  配置中心页面
+  ============================================================
+  功能：
+  1. 第三方配置列表
+  2. 配置管理（编辑/启用/禁用）
+  
+  数据来源：
+  - GET /admin/api/config/datasource/list/ 获取配置列表
+  ============================================================
+#}
+
+{% extends "base_site.html" %}
+{% load static %}
+
+{% block title %}配置中心 - AgiQuant{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/custom.css' %}">
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module">
+        <h2>⚙️ 配置中心</h2>
+
+        {# ============================================================
+          Tab 切换
+          ============================================================ #}
+        <div style="display:flex;gap:10px;margin-bottom:20px;">
+            <button class="config-tab active" data-tab="thirdparty" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔐 第三方配置</button>
+            <button class="config-tab" data-tab="datasource" style="padding:6px 16px;background:#e4e7ed;color:#303133;border:none;border-radius:4px;cursor:pointer;">📊 数据源管理</button>
+            <button class="config-tab" data-tab="factors" style="padding:6px 16px;background:#e4e7ed;color:#303133;border:none;border-radius:4px;cursor:pointer;">📊 因子库管理</button>
+        </div>
+
+        {# ============================================================
+          第三方配置列表
+          ============================================================ #}
+        <div id="config-content">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <h3 style="margin:0;">📋 第三方配置</h3>
+                <button style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">➕ 添加配置</button>
+            </div>
+            <div id="config-list" style="margin-top:10px;"></div>
+        </div>
+    </div>
+</div>
+
+{# ============================================================
+  JavaScript 逻辑
+  ============================================================ #}
+<script>
+function loadConfigs() {
+    var html = '<table style="width:100%;border-collapse:collapse;">';
+    html += '<tr style="background:#f5f7fa;"><th>服务类型</th><th>配置名称</th><th>认证类型</th><th>状态</th><th>操作</th></tr>';
+    html += '<tr style="border-bottom:1px solid #ebeef5;">' +
+            '<td>tushare</td><td>default</td><td>token</td>' +
+            '<td><span style="color:#e6a23c;">🟡 未配置</span></td>' +
+            '<td><button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">配置</button></td></tr>';
+    html += '<tr style="border-bottom:1px solid #ebeef5;">' +
+            '<td>tqsdk</td><td>default</td><td>username+password</td>' +
+            '<td><span style="color:#67c23a;">🟢 已配置</span></td>' +
+            '<td><button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">编辑</button> ' +
+            '<button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button></td></tr>';
+    html += '<tr style="border-bottom:1px solid #ebeef5;">' +
+            '<td>ctp</td><td>default</td><td>user_id+password</td>' +
+            '<td><span style="color:#f56c6c;">🔴 未连接</span></td>' +
+            '<td><button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">配置</button></td></tr>';
+    html += '</table>';
+    document.getElementById('config-list').innerHTML = html;
+}
+
+// Tab 切换
+document.querySelectorAll('.config-tab').forEach(function(tab) {
+    tab.addEventListener('click', function() {
+        document.querySelectorAll('.config-tab').forEach(function(t) {
+            t.style.background = '#e4e7ed';
+            t.style.color = '#303133';
+        });
+        this.style.background = '#409EFF';
+        this.style.color = '#fff';
+        // TODO: 切换内容
+    });
+});
+
+document.addEventListener('DOMContentLoaded', loadConfigs);
+</script>
+{% endblock %}

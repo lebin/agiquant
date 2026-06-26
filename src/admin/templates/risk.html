@@ -1,0 +1,140 @@
+{#
+  SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  File: src/admin/templates/risk.html
+#}
+{# 
+  ============================================================
+  风险控制页面
+  ============================================================
+  功能：
+  1. 实时监控面板（总持仓、风险敞口、今日盈亏、活跃预警）
+  2. 风控规则列表（CRUD）
+  3. 规则启用/禁用
+  
+  数据来源：
+  - GET /admin/api/risk/rules/ 获取规则列表
+  - POST /admin/api/risk/rules/{id}/enable/ 启用规则
+  - POST /admin/api/risk/rules/{id}/disable/ 禁用规则
+  ============================================================
+#}
+
+{% extends "base_site.html" %}
+{% load static %}
+
+{% block title %}风险控制 - AgiQuant{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/custom.css' %}">
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module">
+        <h2>🛡️ 风险控制</h2>
+
+        {# ============================================================
+          监控面板
+          ============================================================ #}
+        <div class="dashboard-stats">
+            <div class="stat-card color-primary">
+                <div class="stat-title">总持仓数</div>
+                <div class="stat-value" id="monitor-positions">8</div>
+            </div>
+            <div class="stat-card color-warning">
+                <div class="stat-title">风险敞口</div>
+                <div class="stat-value" id="monitor-exposure">¥500,000</div>
+            </div>
+            <div class="stat-card color-success">
+                <div class="stat-title">今日盈亏</div>
+                <div class="stat-value" id="monitor-pnl" style="color:#67c23a;">+¥12,345</div>
+            </div>
+            <div class="stat-card color-danger">
+                <div class="stat-title">活跃预警</div>
+                <div class="stat-value" id="monitor-alerts">2</div>
+            </div>
+        </div>
+
+        {# ============================================================
+          预警列表
+          ============================================================ #}
+        <div id="alert-list" style="margin-bottom:20px;"></div>
+
+        {# ============================================================
+          风控规则列表
+          ============================================================ #}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:20px;">
+            <h3 style="margin:0;">📋 风控规则</h3>
+            <button id="btn-add-rule" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">➕ 添加规则</button>
+        </div>
+        <div id="risk-rules" style="margin-top:10px;"></div>
+    </div>
+</div>
+
+{# ============================================================
+  JavaScript 逻辑
+  ============================================================ #}
+<script>
+/**
+ * 加载风控规则
+ */
+function loadRiskRules() {
+    // 模拟数据
+    var rules = [
+        { id: 1, name: '单笔限制', type: '单笔最大金额', priority: 10, active: true, desc: '单笔不超过100万' },
+        { id: 2, name: '仓位限制', type: '仓位限制', priority: 20, active: true, desc: '仓位不超过80%' },
+        { id: 3, name: '止损限制', type: '止损止盈', priority: 5, active: false, desc: '单笔亏损不超过5%' }
+    ];
+
+    var html = '<table style="width:100%;border-collapse:collapse;">';
+    html += '<tr style="background:#f5f7fa;"><th>规则名称</th><th>类型</th><th>优先级</th><th>状态</th><th>描述</th><th>操作</th></tr>';
+    rules.forEach(function(rule) {
+        var statusColor = rule.active ? '#67c23a' : '#909399';
+        var statusText = rule.active ? '✅ 启用' : '⛔ 禁用';
+        html += '<tr style="border-bottom:1px solid #ebeef5;">';
+        html += '<td>' + rule.name + '</td>';
+        html += '<td>' + rule.type + '</td>';
+        html += '<td>' + rule.priority + '</td>';
+        html += '<td><span style="color:' + statusColor + ';">' + statusText + '</span></td>';
+        html += '<td>' + rule.desc + '</td>';
+        html += '<td>';
+        if (rule.active) {
+            html += '<button class="toggle-rule" data-id="' + rule.id + '" data-action="disable" style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button> ';
+        } else {
+            html += '<button class="toggle-rule" data-id="' + rule.id + '" data-action="enable" style="padding:2px 8px;background:#67c23a;color:#fff;border:none;border-radius:3px;cursor:pointer;">启用</button> ';
+        }
+        html += '<button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">编辑</button>';
+        html += '</td></tr>';
+    });
+    html += '</table>';
+    document.getElementById('risk-rules').innerHTML = html;
+
+    // 切换事件
+    document.querySelectorAll('.toggle-rule').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var id = this.dataset.id;
+            var action = this.dataset.action;
+            if (confirm('确认' + (action === 'enable' ? '启用' : '禁用') + '该规则？')) {
+                // TODO: 调用 API
+                loadRiskRules();
+            }
+        });
+    });
+
+    // 模拟预警
+    var alertsHtml = '<div style="background:#fdf6ec;border-left:3px solid #e6a23c;padding:10px 15px;border-radius:4px;">';
+    alertsHtml += '<span style="font-weight:600;">⚠️ 风险预警</span><br>';
+    alertsHtml += '<span style="font-size:13px;color:#606266;">• 仓位限制: 总仓位已达78%（阈值80%）</span><br>';
+    alertsHtml += '<span style="font-size:13px;color:#606266;">• 单笔限制: 订单金额 1,200,000 超过限制 1,000,000</span>';
+    alertsHtml += '</div>';
+    document.getElementById('alert-list').innerHTML = alertsHtml;
+}
+
+document.getElementById('btn-add-rule').addEventListener('click', function() {
+    alert('添加规则功能开发中');
+});
+
+document.addEventListener('DOMContentLoaded', loadRiskRules);
+</script>
+{% endblock %}

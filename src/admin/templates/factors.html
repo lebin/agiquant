@@ -1,0 +1,161 @@
+{#
+  SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  File: src/admin/templates/factors.html
+#}
+{# 
+  ============================================================
+  因子库管理页面
+  ============================================================
+  功能：
+  1. 因子分类 Tab（技术/基本面/自定义）
+  2. 因子统计
+  3. 因子列表
+  4. 因子评估
+  5. 注册自定义因子
+  
+  数据来源：
+  - GET /admin/api/config/factors/list/ 获取因子列表
+  - POST /admin/api/config/factors/evaluate/ 因子评估
+  ============================================================
+#}
+
+{% extends "base_site.html" %}
+{% load static %}
+
+{% block title %}因子库管理 - AgiQuant{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/custom.css' %}">
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module">
+        <h2>📊 因子库管理</h2>
+
+        {# ============================================================
+          Tab 切换 + 统计
+          ============================================================ #}
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:15px;">
+            <button class="factor-tab active" data-category="technical" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">📊 技术因子</button>
+            <button class="factor-tab" data-category="fundamental" style="padding:6px 16px;background:#e4e7ed;color:#303133;border:none;border-radius:4px;cursor:pointer;">📈 基本面因子</button>
+            <button class="factor-tab" data-category="custom" style="padding:6px 16px;background:#e4e7ed;color:#303133;border:none;border-radius:4px;cursor:pointer;">✏️ 自定义因子</button>
+            <span style="margin-left:auto;color:#909399;font-size:13px;">
+                技术: <span id="count-technical">17</span> | 
+                基本面: <span id="count-fundamental">16</span> | 
+                自定义: <span id="count-custom">0</span>
+            </span>
+        </div>
+
+        {# ============================================================
+          操作按钮
+          ============================================================ #}
+        <div style="display:flex;gap:10px;margin-bottom:15px;">
+            <button id="btn-register" style="padding:6px 16px;background:#67c23a;color:#fff;border:none;border-radius:4px;cursor:pointer;">➕ 注册因子</button>
+            <button id="btn-refresh-factors" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔄 刷新</button>
+        </div>
+
+        {# ============================================================
+          因子列表
+          ============================================================ #}
+        <div id="factor-list"></div>
+    </div>
+</div>
+
+{# ============================================================
+  JavaScript 逻辑
+  ============================================================ #}
+<script>
+var currentCategory = 'technical';
+
+function loadFactors(category) {
+    category = category || currentCategory;
+    var url = '/admin/api/config/factors/list/?category=' + category;
+
+    fetch(url)
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var html = '<table style="width:100%;border-collapse:collapse;">';
+            html += '<tr style="background:#f5f7fa;"><th>因子名称</th><th>分类</th><th>描述</th><th>参数</th><th>操作</th></tr>';
+
+            var factors = [];
+            if (data.code === 0 && data.data && data.data.items) {
+                factors = data.data.items;
+            } else {
+                // 模拟数据
+                var mockData = {
+                    technical: [
+                        { name: 'RSI', category: 'technical', description: '相对强弱指标', params: '{"period":14}' },
+                        { name: 'MACD', category: 'technical', description: '指数平滑异同平均线', params: '{"fast":12,"slow":26}' },
+                        { name: 'BOLL', category: 'technical', description: '布林带', params: '{"period":20,"std":2}' }
+                    ],
+                    fundamental: [
+                        { name: 'ROE', category: 'fundamental', description: '净资产收益率', params: '{}' },
+                        { name: 'PE_TTM', category: 'fundamental', description: '市盈率', params: '{}' },
+                        { name: 'PB', category: 'fundamental', description: '市净率', params: '{}' }
+                    ],
+                    custom: []
+                };
+                factors = mockData[category] || [];
+            }
+
+            factors.forEach(function(item) {
+                html += '<tr style="border-bottom:1px solid #ebeef5;">';
+                html += '<td><strong>' + item.name + '</strong></td>';
+                html += '<td><span style="color:#909399;font-size:12px;">' + (item.category || '-') + '</span></td>';
+                html += '<td>' + (item.description || '-') + '</td>';
+                html += '<td><code style="font-size:11px;background:#f5f7fa;padding:2px 6px;border-radius:3px;">' + (item.params_schema ? JSON.stringify(item.params_schema) : '{}') + '</code></td>';
+                html += '<td>';
+                html += '<button class="eval-btn" data-name="' + item.name + '" style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">📊 评估</button> ';
+                if (item.category === 'custom') {
+                    html += '<button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">🗑 删除</button>';
+                }
+                html += '</td></tr>';
+            });
+
+            html += '</table>';
+            document.getElementById('factor-list').innerHTML = html;
+
+            // 评估按钮事件
+            document.querySelectorAll('.eval-btn').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    var name = this.dataset.name;
+                    alert('📊 因子评估功能开发中\n因子: ' + name);
+                });
+            });
+        })
+        .catch(function() {
+            document.getElementById('factor-list').innerHTML = 
+                '<p style="color:#f56c6c;text-align:center;padding:20px;">⚠️ 加载失败</p>';
+        });
+}
+
+// Tab 切换
+document.querySelectorAll('.factor-tab').forEach(function(tab) {
+    tab.addEventListener('click', function() {
+        document.querySelectorAll('.factor-tab').forEach(function(t) {
+            t.style.background = '#e4e7ed';
+            t.style.color = '#303133';
+        });
+        this.style.background = '#409EFF';
+        this.style.color = '#fff';
+        currentCategory = this.dataset.category;
+        loadFactors(currentCategory);
+    });
+});
+
+document.getElementById('btn-register').addEventListener('click', function() {
+    alert('🔧 注册因子功能开发中');
+});
+
+document.getElementById('btn-refresh-factors').addEventListener('click', function() {
+    loadFactors(currentCategory);
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadFactors('technical');
+});
+</script>
+{% endblock %}

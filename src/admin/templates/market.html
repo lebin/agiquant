@@ -1,0 +1,123 @@
+{#
+  SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  File: src/admin/templates/market.html
+#}
+{# 
+  ============================================================
+  行情中心页面
+  ============================================================
+  功能：
+  1. 品种搜索（按代码/名称）
+  2. 行情列表展示（代码、名称、交易所、最新价、涨跌幅）
+  3. 跳转到K线图
+  
+  数据来源：
+  - GET /admin/api/market/data/ 获取品种列表
+  ============================================================
+#}
+
+{% extends "base_site.html" %}
+{% load static %}
+
+{% block title %}行情中心 - AgiQuant{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/custom.css' %}">
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module">
+        <h2>📈 行情中心</h2>
+
+        {# ============================================================
+          搜索栏
+          ============================================================ #}
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin:15px 0;">
+            <input type="text" id="search-input" placeholder="搜索品种（代码/名称）..." 
+                   style="padding:6px 12px;border:1px solid #dcdfe6;border-radius:4px;width:300px;">
+            <button id="search-btn" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔍 搜索</button>
+            <button id="refresh-btn" style="padding:6px 16px;background:#67c23a;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔄 刷新</button>
+        </div>
+
+        {# ============================================================
+          行情列表
+          ============================================================ #}
+        <div id="market-table"></div>
+    </div>
+</div>
+
+{# ============================================================
+  JavaScript 逻辑
+  ============================================================ #}
+<script>
+/**
+ * 加载行情数据
+ * @param {number} page - 页码
+ * @param {string} keyword - 搜索关键词
+ */
+function loadMarketData(page, keyword) {
+    var url = '/admin/api/market/data/?page=' + page + '&page_size=20';
+    if (keyword) url += '&keyword=' + encodeURIComponent(keyword);
+    
+    fetch(url)
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var html = '<table style="width:100%;border-collapse:collapse;">';
+            html += '<tr style="background:#f5f7fa;">' +
+                    '<th>代码</th><th>名称</th><th>交易所</th><th>最新价</th><th>涨跌幅</th><th>操作</th>' +
+                    '</tr>';
+            
+            if (data.code === 0 && data.data && data.data.items) {
+                data.data.items.forEach(function(item) {
+                    var change = item.change_pct || 0;
+                    var color = change >= 0 ? '#67c23a' : '#f56c6c';
+                    var sign = change >= 0 ? '+' : '';
+                    html += '<tr style="border-bottom:1px solid #ebeef5;">';
+                    html += '<td>' + (item.symbol || '-') + '</td>';
+                    html += '<td>' + (item.name || '-') + '</td>';
+                    html += '<td>' + (item.exchange || '-') + '</td>';
+                    html += '<td>' + (item.last_price || '-') + '</td>';
+                    html += '<td style="color:' + color + ';">' + sign + (change || 0).toFixed(2) + '%</td>';
+                    html += '<td><a href="/admin/kline/' + encodeURIComponent(item.symbol) + '/">📊 K线</a></td>';
+                    html += '</tr>';
+                });
+            } else {
+                html += '<tr><td colspan="6" style="text-align:center;padding:20px;color:#909399;">暂无数据</td></tr>';
+            }
+            html += '</table>';
+            document.getElementById('market-table').innerHTML = html;
+        })
+        .catch(function() {
+            document.getElementById('market-table').innerHTML = 
+                '<p style="color:#f56c6c;text-align:center;padding:20px;">⚠️ 加载失败，请检查网络连接</p>';
+        });
+}
+
+// 页面加载完成时自动加载
+document.addEventListener('DOMContentLoaded', function() {
+    loadMarketData(1);
+    
+    // 搜索按钮
+    document.getElementById('search-btn').addEventListener('click', function() {
+        var keyword = document.getElementById('search-input').value;
+        loadMarketData(1, keyword);
+    });
+    
+    // 回车搜索
+    document.getElementById('search-input').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            var keyword = this.value;
+            loadMarketData(1, keyword);
+        }
+    });
+    
+    // 刷新按钮
+    document.getElementById('refresh-btn').addEventListener('click', function() {
+        loadMarketData(1);
+    });
+});
+</script>
+{% endblock %}

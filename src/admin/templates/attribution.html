@@ -1,0 +1,211 @@
+{#
+  SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  File: src/admin/templates/attribution.html
+#}
+{# 
+  ============================================================
+  归因分析页面
+  ============================================================
+  功能：
+  1. 时间范围选择
+  2. 汇总指标展示
+  3. 方向归因（多头/空头柱状图）
+  4. 品种归因列表
+  5. Brinson 归因（配置效应/择股效应/交互效应）
+  
+  数据来源：
+  - GET /admin/api/attribution/data/ 获取归因数据
+  ============================================================
+#}
+
+{% extends "base_site.html" %}
+{% load static %}
+
+{% block title %}归因分析 - AgiQuant{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/custom.css' %}">
+{% endblock %}
+
+{% block extrahead %}
+{{ block.super }}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module">
+        <h2>📊 归因分析</h2>
+
+        {# ============================================================
+          时间选择
+          ============================================================ #}
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:20px;">
+            <label style="font-weight:600;">开始:</label>
+            <input type="date" id="attr-start" value="2025-01-01" style="padding:6px 12px;border:1px solid #dcdfe6;border-radius:4px;">
+            <label style="font-weight:600;">结束:</label>
+            <input type="date" id="attr-end" value="2025-12-31" style="padding:6px 12px;border:1px solid #dcdfe6;border-radius:4px;">
+            <button id="btn-query" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔍 查询</button>
+        </div>
+
+        {# ============================================================
+          汇总指标
+          ============================================================ #}
+        <div id="attr-summary" style="display:flex;gap:15px;flex-wrap:wrap;margin-bottom:20px;"></div>
+
+        {# ============================================================
+          方向归因
+          ============================================================ #}
+        <div class="chart-container">
+            <div class="chart-title">📊 按交易方向归因</div>
+            <div class="chart-body" id="direction-chart" style="height:280px;"></div>
+        </div>
+
+        {# ============================================================
+          品种归因
+          ============================================================ #}
+        <h3 style="margin-top:20px;">📋 按品种归因</h3>
+        <div id="symbol-attribution"></div>
+
+        {# ============================================================
+          Brinson 归因
+          ============================================================ #}
+        <div id="brinson-container" style="margin-top:20px;background:#f5f7fa;padding:20px;border-radius:4px;">
+            <h3 style="margin-top:0;">📊 Brinson 归因</h3>
+            <div id="brinson-content"><p style="color:#909399;">请点击查询加载数据</p></div>
+        </div>
+    </div>
+</div>
+
+{# ============================================================
+  JavaScript 逻辑
+  ============================================================ #}
+<script>
+var dirChart = null;
+
+/**
+ * 加载归因数据
+ */
+function loadAttribution() {
+    var start = document.getElementById('attr-start').value;
+    var end = document.getElementById('attr-end').value;
+    var url = '/admin/api/attribution/data/?start_date=' + start + '&end_date=' + end;
+
+    fetch(url)
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.code === 0 && data.data) {
+                var d = data.data;
+
+                // 汇总指标
+                var summaryHtml = '';
+                var metrics = [
+                    { label: '总收益', value: d.total_return || 0, unit: '%' },
+                    { label: '多头收益', value: d.long_return || 0, unit: '%' },
+                    { label: '空头收益', value: d.short_return || 0, unit: '%' },
+                    { label: '交易次数', value: d.trade_count || 0 }
+                ];
+                metrics.forEach(function(m) {
+                    var cls = m.unit === '%' ? (m.value >= 0 ? 'positive' : 'negative') : '';
+                    var displayValue = typeof m.value === 'number' ? m.value.toFixed(2) : m.value;
+                    summaryHtml += '<div class="metric-card"><div class="value ' + cls + '">' + displayValue + (m.unit || '') + '</div><div class="label">' + m.label + '</div></div>';
+                });
+                document.getElementById('attr-summary').innerHTML = summaryHtml;
+
+                // 方向归因
+                renderDirectionChart(d);
+
+                // 品种归因
+                renderSymbolAttribution(d);
+
+                // Brinson 归因
+                renderBrinson(d);
+            }
+        })
+        .catch(function() {
+            alert('⚠️ 加载归因数据失败');
+        });
+}
+
+/**
+ * 渲染方向归因图表
+ */
+function renderDirectionChart(data) {
+    if (!dirChart) {
+        var dom = document.getElementById('direction-chart');
+        dirChart = echarts.init(dom);
+    }
+    var option = {
+        tooltip: { trigger: 'axis', formatter: function(params) {
+            return params[0].axisValue + '<br/>' + params[0].value.toFixed(2) + '%';
+        }},
+        grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+        xAxis: { type: 'category', data: ['多头', '空头'] },
+        yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
+        series: [{
+            type: 'bar',
+            data: [
+                { value: data.long_return || 0, itemStyle: { color: '#67c23a' } },
+                { value: data.short_return || 0, itemStyle: { color: '#f56c6c' } }
+            ],
+            barWidth: '40%',
+            label: { show: true, position: 'top', formatter: function(p) { return p.value.toFixed(2) + '%'; } }
+        }]
+    };
+    dirChart.setOption(option);
+    dirChart.resize();
+}
+
+/**
+ * 渲染品种归因
+ */
+function renderSymbolAttribution(data) {
+    var html = '<table style="width:100%;border-collapse:collapse;">';
+    html += '<tr style="background:#f5f7fa;"><th>品种</th><th>交易次数</th><th>胜率</th><th>总盈亏</th><th>贡献占比</th></tr>';
+    if (data.by_symbol && data.by_symbol.length > 0) {
+        data.by_symbol.forEach(function(item) {
+            html += '<tr style="border-bottom:1px solid #ebeef5;">';
+            html += '<td>' + (item.symbol || '-') + '</td>';
+            html += '<td>' + (item.trade_count || 0) + '</td>';
+            html += '<td>' + (item.win_rate ? (item.win_rate * 100).toFixed(1) + '%' : '-') + '</td>';
+            html += '<td style="color:' + (item.pnl >= 0 ? '#67c23a' : '#f56c6c') + ';">' + (item.pnl || 0).toFixed(2) + '</td>';
+            html += '<td>' + (item.contribution ? item.contribution.toFixed(1) + '%' : '-') + '</td>';
+            html += '</tr>';
+        });
+    } else {
+        html += '<tr><td colspan="5" style="text-align:center;padding:20px;color:#909399;">暂无品种归因数据</td></tr>';
+    }
+    html += '</table>';
+    document.getElementById('symbol-attribution').innerHTML = html;
+}
+
+/**
+ * 渲染 Brinson 归因
+ */
+function renderBrinson(data) {
+    var html = '';
+    if (data.brinson) {
+        var b = data.brinson;
+        html += '<div style="display:flex;gap:30px;flex-wrap:wrap;">';
+        html += '<div><strong>总超额收益</strong><br><span style="font-size:24px;font-weight:600;color:' + (b.total_excess >= 0 ? '#67c23a' : '#f56c6c') + ';">' + (b.total_excess || 0).toFixed(2) + '%</span></div>';
+        html += '<div><strong>资产配置效应</strong><br><span style="font-size:20px;color:#409EFF;">' + (b.allocation_effect || 0).toFixed(2) + '%</span> <span style="color:#909399;font-size:14px;">(' + (b.allocation_pct || 0).toFixed(1) + '%)</span></div>';
+        html += '<div><strong>择股效应</strong><br><span style="font-size:20px;color:#67c23a;">' + (b.selection_effect || 0).toFixed(2) + '%</span> <span style="color:#909399;font-size:14px;">(' + (b.selection_pct || 0).toFixed(1) + '%)</span></div>';
+        html += '<div><strong>交互效应</strong><br><span style="font-size:20px;color:#e6a23c;">' + (b.interaction_effect || 0).toFixed(2) + '%</span> <span style="color:#909399;font-size:14px;">(' + (b.interaction_pct || 0).toFixed(1) + '%)</span></div>';
+        html += '</div>';
+    } else {
+        html = '<p style="color:#909399;">暂无 Brinson 归因数据</p>';
+    }
+    document.getElementById('brinson-content').innerHTML = html;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadAttribution();
+    document.getElementById('btn-query').addEventListener('click', loadAttribution);
+    window.addEventListener('resize', function() {
+        if (dirChart) dirChart.resize();
+    });
+});
+</script>
+{% endblock %}

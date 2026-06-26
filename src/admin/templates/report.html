@@ -1,0 +1,134 @@
+{#
+  SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  File: src/admin/templates/report.html
+#}
+{# 
+  ============================================================
+  报告中心页面
+  ============================================================
+  功能：
+  1. 生成新报告（类型、日期、格式）
+  2. 报告列表（下载/删除）
+  3. 定时报告配置
+  
+  数据来源：
+  - POST /admin/api/report/generate/ 生成报告
+  ============================================================
+#}
+
+{% extends "base_site.html" %}
+{% load static %}
+
+{% block title %}报告中心 - AgiQuant{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/custom.css' %}">
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module">
+        <h2>📄 报告中心</h2>
+
+        {# ============================================================
+          生成报告
+          ============================================================ #}
+        <div style="background:#f5f7fa;padding:20px;border-radius:4px;margin-bottom:20px;">
+            <h3 style="margin-top:0;">📊 生成新报告</h3>
+            <div style="display:flex;gap:15px;flex-wrap:wrap;align-items:center;">
+                <label style="font-weight:600;">类型:</label>
+                <select id="report-type" style="padding:6px 12px;border:1px solid #dcdfe6;border-radius:4px;">
+                    <option value="strategy_performance">策略绩效报告</option>
+                    <option value="portfolio">投资组合报告</option>
+                    <option value="attribution">归因分析报告</option>
+                    <option value="risk_analysis">风险分析报告</option>
+                </select>
+                <label style="font-weight:600;">日期:</label>
+                <input type="date" id="report-start" value="2025-01-01" style="padding:6px 12px;border:1px solid #dcdfe6;border-radius:4px;">
+                <span>至</span>
+                <input type="date" id="report-end" value="2025-12-31" style="padding:6px 12px;border:1px solid #dcdfe6;border-radius:4px;">
+                <label style="font-weight:600;">格式:</label>
+                <select id="report-format" style="padding:6px 12px;border:1px solid #dcdfe6;border-radius:4px;">
+                    <option value="html">HTML</option>
+                    <option value="pdf">PDF</option>
+                    <option value="excel">Excel</option>
+                </select>
+                <button id="btn-generate" style="padding:8px 24px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;">▶ 生成报告</button>
+            </div>
+        </div>
+
+        {# ============================================================
+          报告列表
+          ============================================================ #}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:20px;">
+            <h3 style="margin:0;">📋 历史报告</h3>
+            <span style="color:#909399;font-size:13px;">共 3 个报告</span>
+        </div>
+        <div id="report-list" style="margin-top:10px;"></div>
+
+        {# ============================================================
+          定时报告
+          ============================================================ #}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:30px;">
+            <h3 style="margin:0;">⏰ 定时报告</h3>
+            <button style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">➕ 添加定时任务</button>
+        </div>
+        <div id="schedule-list" style="margin-top:10px;"></div>
+    </div>
+</div>
+
+{# ============================================================
+  JavaScript 逻辑
+  ============================================================ #}
+<script>
+function loadReports() {
+    var html = '<table style="width:100%;border-collapse:collapse;">';
+    html += '<tr style="background:#f5f7fa;"><th>类型</th><th>日期范围</th><th>格式</th><th>生成时间</th><th>操作</th></tr>';
+    html += '<tr style="border-bottom:1px solid #ebeef5;">' +
+            '<td>策略绩效</td><td>2025-01-01 ~ 2025-12-31</td><td>PDF</td><td>2026-01-15 10:30</td>' +
+            '<td><button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">📥 下载</button> ' +
+            '<button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">🗑 删除</button></td></tr>';
+    html += '<tr style="border-bottom:1px solid #ebeef5;">' +
+            '<td>投资组合</td><td>2025-07-01 ~ 2025-12-31</td><td>HTML</td><td>2026-01-14 09:00</td>' +
+            '<td><button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">📥 下载</button> ' +
+            '<button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">🗑 删除</button></td></tr>';
+    html += '<tr style="border-bottom:1px solid #ebeef5;">' +
+            '<td>归因分析</td><td>2025-01-01 ~ 2025-06-30</td><td>Excel</td><td>2026-01-13 14:00</td>' +
+            '<td><button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">📥 下载</button> ' +
+            '<button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">🗑 删除</button></td></tr>';
+    html += '</table>';
+    document.getElementById('report-list').innerHTML = html;
+}
+
+function loadSchedules() {
+    var html = '<table style="width:100%;border-collapse:collapse;">';
+    html += '<tr style="background:#f5f7fa;"><th>任务</th><th>类型</th><th>频率</th><th>时间</th><th>渠道</th><th>状态</th><th>操作</th></tr>';
+    html += '<tr style="border-bottom:1px solid #ebeef5;">' +
+            '<td>每日报告</td><td>策略绩效</td><td>每日</td><td>09:00</td><td>邮件</td>' +
+            '<td><span style="color:#67c23a;">✅ 启用</span></td>' +
+            '<td><button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">编辑</button> ' +
+            '<button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button></td></tr>';
+    html += '</table>';
+    document.getElementById('schedule-list').innerHTML = html;
+}
+
+document.getElementById('btn-generate').addEventListener('click', function() {
+    var data = {
+        report_type: document.getElementById('report-type').value,
+        start_date: document.getElementById('report-start').value,
+        end_date: document.getElementById('report-end').value,
+        format: document.getElementById('report-format').value
+    };
+    
+    // TODO: 调用 API
+    alert('📄 报告生成功能开发中');
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadReports();
+    loadSchedules();
+});
+</script>
+{% endblock %}

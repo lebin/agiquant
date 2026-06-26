@@ -53,9 +53,7 @@ logs/
 .env.*.local
 
 # Reports
-reports/
-*.pdf
-*.html
+reports/*
 
 # Models
 data/models/*.h5

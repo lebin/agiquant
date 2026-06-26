@@ -1,0 +1,215 @@
+{#
+  SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  File: src/admin/templates/optimizer.html
+#}
+{# 
+  ============================================================
+  参数优化页面
+  ============================================================
+  功能：
+  1. 优化配置（品种、目标、试验次数）
+  2. 参数范围设置
+  3. 执行优化
+  4. 优化结果展示（收敛图、最佳参数）
+  
+  数据来源：
+  - POST /admin/api/optimizer/run/ 执行优化
+  ============================================================
+#}
+
+{% extends "base_site.html" %}
+{% load static %}
+
+{% block title %}参数优化 - AgiQuant{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/custom.css' %}">
+<style>
+    .opt-config { background:#f5f7fa; padding:20px; border-radius:4px; margin-bottom:20px; }
+    .opt-config .row { display:flex; gap:15px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+    .opt-config label { font-weight:600; min-width:60px; }
+    .opt-config input, .opt-config select { padding:6px 12px; border:1px solid #dcdfe6; border-radius:4px; }
+    .range-slider { display:flex; gap:10px; align-items:center; }
+    .range-slider input[type="range"] { width:120px; }
+    .range-slider span { font-size:13px; color:#606266; }
+</style>
+{% endblock %}
+
+{% block extrahead %}
+{{ block.super }}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module">
+        <h2>🎯 参数优化</h2>
+
+        {# ============================================================
+          优化配置
+          ============================================================ #}
+        <div class="opt-config">
+            <div class="row">
+                <label>品种:</label>
+                <input type="text" id="opt-symbol" value="rb2501.SHFE" style="width:150px;">
+                <label>目标:</label>
+                <select id="opt-target" style="width:150px;">
+                    <option value="sharpe_ratio">夏普比率</option>
+                    <option value="total_return">总收益</option>
+                    <option value="win_rate">胜率</option>
+                </select>
+                <label>试验次数:</label>
+                <input type="number" id="opt-trials" value="50" style="width:80px;">
+                <button id="btn-optimize" style="padding:8px 24px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;">▶ 执行优化</button>
+            </div>
+            <div class="row">
+                <label>参数范围:</label>
+                <span style="color:#606266;">fast: 5-20</span>
+                <input type="range" id="range-fast" min="5" max="20" value="10" style="width:120px;">
+                <span id="range-fast-val">10</span>
+                <span style="color:#606266;margin-left:15px;">slow: 15-50</span>
+                <input type="range" id="range-slow" min="15" max="50" value="30" style="width:120px;">
+                <span id="range-slow-val">30</span>
+            </div>
+        </div>
+
+        {# ============================================================
+          优化结果
+          ============================================================ #}
+        <div id="opt-results" style="display:none;">
+            <div id="opt-metrics" style="display:flex;gap:15px;flex-wrap:wrap;margin-bottom:20px;"></div>
+            <div style="height:300px;" id="opt-chart"></div>
+            <div id="opt-best-params" style="margin-top:20px;background:#f5f7fa;padding:15px;border-radius:4px;"></div>
+        </div>
+
+        {# ============================================================
+          优化历史
+          ============================================================ #}
+        <h3 style="margin-top:30px;">📋 优化历史</h3>
+        <div id="opt-history"></div>
+    </div>
+</div>
+
+{# ============================================================
+  JavaScript 逻辑
+  ============================================================ #}
+<script>
+var optChart = null;
+
+// 滑块值同步
+document.getElementById('range-fast').addEventListener('input', function() {
+    document.getElementById('range-fast-val').textContent = this.value;
+});
+document.getElementById('range-slow').addEventListener('input', function() {
+    document.getElementById('range-slow-val').textContent = this.value;
+});
+
+// 执行优化
+document.getElementById('btn-optimize').addEventListener('click', function() {
+    var data = {
+        symbol: document.getElementById('opt-symbol').value,
+        target_metric: document.getElementById('opt-target').value,
+        n_trials: parseInt(document.getElementById('opt-trials').value),
+        param_ranges: {
+            fast: [5, 20],
+            slow: [15, 50]
+        },
+        start_date: '2025-01-01',
+        end_date: '2025-12-31'
+    };
+
+    document.getElementById('btn-optimize').textContent = '⏳ 优化中...';
+    document.getElementById('btn-optimize').disabled = true;
+
+    fetch('/admin/api/optimizer/run/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(result) {
+        document.getElementById('btn-optimize').textContent = '▶ 执行优化';
+        document.getElementById('btn-optimize').disabled = false;
+
+        if (result.code === 0 && result.data) {
+            document.getElementById('opt-results').style.display = 'block';
+            var r = result.data;
+
+            // 指标
+            var metricsHtml = '';
+            var metrics = [
+                { label: '最佳值', value: r.best_value || 0, unit: '' },
+                { label: '试验次数', value: r.n_trials || 0, unit: '' }
+            ];
+            metrics.forEach(function(m) {
+                var displayValue = typeof m.value === 'number' ? m.value.toFixed(4) : m.value;
+                metricsHtml += '<div class="metric-card"><div class="value positive">' + displayValue + m.unit + '</div><div class="label">' + m.label + '</div></div>';
+            });
+            document.getElementById('opt-metrics').innerHTML = metricsHtml;
+
+            // 最佳参数
+            var paramsHtml = '<strong>🏆 最佳参数:</strong> ';
+            var best = r.best_params || {};
+            for (var key in best) {
+                paramsHtml += '<span style="background:#e4e7ed;padding:2px 10px;border-radius:3px;margin:0 5px;">' + key + ' = ' + best[key] + '</span>';
+            }
+            document.getElementById('opt-best-params').innerHTML = paramsHtml;
+
+            // 收敛图
+            if (!optChart) {
+                var dom = document.getElementById('opt-chart');
+                optChart = echarts.init(dom);
+            }
+            var history = r.history || [];
+            var values = history.map(function(h) { return h.value; });
+            var option = {
+                tooltip: { trigger: 'axis' },
+                grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+                xAxis: { type: 'category', data: history.map(function(_, i) { return i+1; }) },
+                yAxis: { type: 'value' },
+                series: [{
+                    type: 'line',
+                    smooth: true,
+                    data: values,
+                    lineStyle: { color: '#409EFF', width: 2 },
+                    markLine: {
+                        data: [{ yAxis: Math.max.apply(null, values) }],
+                        lineStyle: { color: '#67c23a', type: 'dashed' }
+                    }
+                }]
+            };
+            optChart.setOption(option);
+            optChart.resize();
+
+            loadOptimizerHistory();
+        } else {
+            alert('优化失败: ' + (result.message || '未知错误'));
+        }
+    })
+    .catch(function() {
+        document.getElementById('btn-optimize').textContent = '▶ 执行优化';
+        document.getElementById('btn-optimize').disabled = false;
+        alert('⚠️ 优化请求失败');
+    });
+});
+
+// 加载优化历史
+function loadOptimizerHistory() {
+    var html = '<table style="width:100%;border-collapse:collapse;">';
+    html += '<tr style="background:#f5f7fa;"><th>运行ID</th><th>品种</th><th>目标</th><th>最佳值</th><th>试验次数</th></tr>';
+    html += '<tr style="border-bottom:1px solid #ebeef5;"><td>OPT001</td><td>rb2501.SHFE</td><td>夏普比率</td><td>1.82</td><td>50</td></tr>';
+    html += '<tr style="border-bottom:1px solid #ebeef5;"><td>OPT002</td><td>cu2502.SHFE</td><td>总收益</td><td>18.5%</td><td>30</td></tr>';
+    html += '</table>';
+    document.getElementById('opt-history').innerHTML = html;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadOptimizerHistory();
+    window.addEventListener('resize', function() {
+        if (optChart) optChart.resize();
+    });
+});
+</script>
+{% endblock %}
