@@ -149,10 +149,10 @@ SIMPLEUI_HOME_TEXT = "AgiQuant 量化交易管理后台"
 # 因此 LOGO 路径为: /static/img/logo.png
 
 # 侧边栏 LOGO（推荐尺寸: 200x50）
-SIMPLEUI_LOGO = "/static/img/logo.svg"
+SIMPLEUI_LOGO = "/admin/static/img/logo.svg"
 
 # 登录页 LOGO（推荐尺寸: 200x80）
-SIMPLEUI_LOGIN_LOGO = "/static/img/logo.svg"
+SIMPLEUI_LOGIN_LOGO = "/admin/static/img/logo.svg"
 
 # ★ 品牌名称（如果不想用图片 LOGO，可以只显示文字）
 # 如果 LOGO 图片加载失败，会显示此文字
