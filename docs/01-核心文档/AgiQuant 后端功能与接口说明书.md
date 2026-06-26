@@ -1,7 +1,8 @@
 # AgiQuant 后端功能与接口说明书
 
-**文档版本**：V1.0
+**文档版本**：V1.1
 **制定日期**：2026年6月26日
+**最后更新**：2026年6月26日
 **项目名称**：AgiQuant（吉宽）
 **系统版本**：V5.3.0
 **技术方案**：FastAPI + Django Admin（统一用户管理）
@@ -1701,17 +1702,17 @@ Admin专用接口由 Django Admin 自动生成，通过 `/admin/` 路径访问�
 | 删除 | 确认删除 |
 
 **数据模型对应路径**：
-- 策略实例：`/admin/apps/core/strategyinstance/`
-- 订单：`/admin/apps/core/order/`
-- 交易记录：`/admin/apps/core/trade/`
-- 每日权益：`/admin/apps/core/dailyequity/`
-- 持仓快照：`/admin/apps/core/position/`
-- 资金账户：`/admin/apps/core/fundingaccount/`
-- 回测任务：`/admin/apps/core/backtesttask/`
-- 风控规则：`/admin/apps/core/riskrule/`
-- 第三方配置：`/admin/apps/core/thirdpartyconfig/`
-- 通知消息：`/admin/apps/core/notification/`
-- 审计日志：`/admin/apps/core/auditlog/`
+- 策略实例：`/admin/agiquant/strategyinstance/`
+- 订单：`/admin/agiquant/order/`
+- 交易记录：`/admin/agiquant/trade/`
+- 每日权益：`/admin/agiquant/dailyequity/`
+- 持仓快照：`/admin/agiquant/position/`
+- 资金账户：`/admin/agiquant/fundingaccount/`
+- 回测任务：`/admin/agiquant/backtesttask/`
+- 风控规则：`/admin/agiquant/riskrule/`
+- 第三方配置：`/admin/agiquant/thirdpartyconfig/`
+- 通知消息：`/admin/agiquant/notification/`
+- 审计日志：`/admin/agiquant/auditlog/`
 
 
 ### 6.6 WebSocket 接口
@@ -2176,17 +2177,28 @@ Django Admin 作为 AgiQuant 的内部管理后台，提供用户管理、角色
 src/admin/
 ├── __init__.py
 ├── manage.py                      # Django 管理工具
+├── apps.py                        # Django 应用配置
+├── admin.py                       # Admin 注册（12个模型）
+├── models.py                      # Django ORM 模型（与 FastAPI 共用数据库）
+├── views.py                       # 自定义视图（39个视图/API函数）
 ├── config/
-│   ├── settings.py                # Django 配置
-│   ├── urls.py                    # URL 路由
+│   ├── __init__.py
+│   ├── settings.py                # Django 配置（含 SimpleUI 品牌/LOGO）
+│   ├── urls.py                    # URL 路由（59条路由）
 │   └── wsgi.py                    # WSGI 入口
-├── apps/
-│   └── core/
-│       ├── models.py              # Django 模型（共用数据库）
-│       └── admin.py               # Admin 注册
-└── templates/
-    └── admin/
-        └── base_site.html         # 自定义模板
+├── templates/                     # HTML 模板（17个文件）
+│   ├── base_site.html
+│   ├── dashboard.html
+│   └── ...（共17个模板文件）
+└── static/                        # 静态文件
+    ├── css/
+    │   └── custom.css
+    ├── js/
+    │   ├── dashboard.js
+    │   └── kline.js
+    └── img/
+        ├── logo.png
+        └── login_logo.png
 ```
 
 ### 15.3 管理功能
@@ -2194,21 +2206,21 @@ src/admin/
 | 模块 | 功能 | 访问路径 |
 |------|------|----------|
 | 用户管理 | CRUD、角色分配 | `/admin/auth/user/` |
-| 策略实例 | 查看、搜索、筛选 | `/admin/apps/core/strategyinstance/` |
-| 订单管理 | 查看、搜索、筛选 | `/admin/apps/core/order/` |
-| 交易记录 | 查看交易明细 | `/admin/apps/core/trade/` |
-| 每日权益 | 查看权益曲线 | `/admin/apps/core/dailyequity/` |
-| 持仓快照 | 查看持仓历史 | `/admin/apps/core/position/` |
-| 资金账户 | CRUD | `/admin/apps/core/fundingaccount/` |
-| 回测任务 | 查看回测记录 | `/admin/apps/core/backtesttask/` |
-| 风控规则 | CRUD | `/admin/apps/core/riskrule/` |
-| 审计日志 | 查看（只读） | `/admin/apps/core/auditlog/` |
+| 策略实例 | 查看、搜索、筛选 | `/admin/agiquant/strategyinstance/` |
+| 订单管理 | 查看、搜索、筛选 | `/admin/agiquant/order/` |
+| 交易记录 | 查看交易明细 | `/admin/agiquant/trade/` |
+| 每日权益 | 查看权益曲线 | `/admin/agiquant/dailyequity/` |
+| 持仓快照 | 查看持仓历史 | `/admin/agiquant/position/` |
+| 资金账户 | CRUD | `/admin/agiquant/fundingaccount/` |
+| 回测任务 | 查看回测记录 | `/admin/agiquant/backtesttask/` |
+| 风控规则 | CRUD | `/admin/agiquant/riskrule/` |
+| 审计日志 | 查看（只读） | `/admin/agiquant/auditlog/` |
 
 ### 15.4 数据共享
 
 Django ORM 与 FastAPI SQLAlchemy 共用同一数据库：
 - 表结构由 SQLAlchemy 定义（`src/core/storage/orm/models.py`）
-- Django 模型与之对应（`src/admin/apps/core/models.py`）
+- Django 模型与之对应（`src/admin/models.py`）
 - 两者共用 `data/trading.db`
 
 
@@ -2430,7 +2442,7 @@ notification_gateway.register_notifier('new_channel', NewNotifier())
 | 类别 | 功能数 | 状态 |
 |------|:------:|:----:|
 | 后端 API | 80+ | ✅ |
-| 管理页面 | 13 | ✅ |
+| 管理页面 | 17 | ✅ |
 | 策略实现 | 20 | ✅ |
 | 数据源适配器 | 16 | ✅ |
 | 交易执行器 | 9 | ✅ |

@@ -1,7 +1,8 @@
 # AgiQuant 前端功能说明书
 
-**文档版本**：V1.0
+**文档版本**：V1.1
 **制定日期**：2026年6月26日
+**最后更新**：2026年6月26日
 **项目名称**：AgiQuant（吉宽）
 **系统版本**：V5.3.0
 **技术方案**：Django Admin + django-simpleui（FastAPI 挂载）
@@ -45,22 +46,22 @@
 | 5 | 行情中心 | `/admin/market/` | 行情数据 | 自定义视图 |
 | 6 | K线图 | `/admin/kline/{symbol}` | 行情数据 | 自定义视图 |
 | 7 | 策略管理 | `/admin/strategy/` | 策略管理 | 自定义视图 |
-| 8 | 策略实例 | `/admin/apps/core/strategyinstance/` | 策略管理 | ModelAdmin |
+| 8 | 策略实例 | `/admin/agiquant/strategyinstance/` | 策略管理 | ModelAdmin |
 | 9 | 策略工坊 | `/admin/studio/` | 策略管理 | 自定义视图 |
 | 10 | 回测分析 | `/admin/backtest/` | 回测管理 | 自定义视图 |
 | 11 | 归因分析 | `/admin/attribution/` | 分析管理 | 自定义视图 |
 | 12 | 投资组合 | `/admin/portfolio/` | 交易管理 | 自定义视图 |
-| 13 | 订单管理 | `/admin/apps/core/order/` | 交易管理 | ModelAdmin |
-| 14 | 交易记录 | `/admin/apps/core/trade/` | 交易管理 | ModelAdmin |
-| 15 | 账户管理 | `/admin/apps/core/fundingaccount/` | 交易管理 | ModelAdmin |
-| 16 | 风险控制 | `/admin/apps/core/riskrule/` | 风控管理 | ModelAdmin |
+| 13 | 订单管理 | `/admin/agiquant/order/` | 交易管理 | ModelAdmin |
+| 14 | 交易记录 | `/admin/agiquant/trade/` | 交易管理 | ModelAdmin |
+| 15 | 账户管理 | `/admin/agiquant/fundingaccount/` | 交易管理 | ModelAdmin |
+| 16 | 风险控制 | `/admin/agiquant/riskrule/` | 风控管理 | ModelAdmin |
 | 17 | 熔断管理 | `/admin/circuit-breaker/` | 风控管理 | 自定义视图 |
 | 18 | 报告中心 | `/admin/report/` | 报告管理 | 自定义视图 |
-| 19 | 配置中心 | `/admin/apps/core/thirdpartyconfig/` | 系统配置 | ModelAdmin |
+| 19 | 配置中心 | `/admin/config/` | 系统配置 | 自定义视图 |
 | 20 | 数据源管理 | `/admin/datasource/` | 系统配置 | 自定义视图 |
 | 21 | 因子库管理 | `/admin/factors/` | 因子管理 | 自定义视图 |
-| 22 | 消息中心 | `/admin/apps/core/notification/` | 通知管理 | ModelAdmin |
-| 23 | 审计日志 | `/admin/apps/core/auditlog/` | 监控审计 | ModelAdmin（只读） |
+| 22 | 消息中心 | `/admin/agiquant/notification/` | 通知管理 | ModelAdmin |
+| 23 | 审计日志 | `/admin/agiquant/auditlog/` | 监控审计 | ModelAdmin（只读） |
 | 24 | 参数优化 | `/admin/optimizer/` | 优化管理 | 自定义视图 |
 | 25 | 策略导出 | `/admin/export/` | 策略管理 | 自定义视图 |
 
@@ -106,8 +107,8 @@
 |------|------|
 | `http://localhost:8000/admin` | 管理后台登录页 |
 | `http://localhost:8000/admin/auth/user/` | 用户管理 |
-| `http://localhost:8000/admin/apps/core/strategyinstance/` | 策略实例管理 |
-| `http://localhost:8000/admin/apps/core/order/` | 订单管理 |
+| `http://localhost:8000/admin/agiquant/strategyinstance/` | 策略实例管理 |
+| `http://localhost:8000/admin/agiquant/order/` | 订单管理 |
 | `http://localhost:8000/docs` | FastAPI 自动生成的 API 文档 |
 
 ### 2.3 默认账号
@@ -1094,7 +1095,7 @@ PE_TTM, PB, PS_TTM, PCF, PEG, ROE, ROA, GrossMargin, NetMargin, DebtRatio, Reven
 
 📋 策略管理
    ├── 策略管理 /admin/strategy/
-   ├── 策略实例 /admin/apps/core/strategyinstance/
+   ├── 策略实例 /admin/agiquant/strategyinstance/
    ├── 策略工坊 /admin/studio/
    └── 策略导出 /admin/export/
 
@@ -1107,24 +1108,24 @@ PE_TTM, PB, PS_TTM, PCF, PEG, ROE, ROA, GrossMargin, NetMargin, DebtRatio, Reven
    └── /admin/portfolio/
 
 💰 交易管理
-   ├── 订单管理 /admin/apps/core/order/
-   ├── 交易记录 /admin/apps/core/trade/
-   └── 账户管理 /admin/apps/core/fundingaccount/
+   ├── 订单管理 /admin/agiquant/order/
+   ├── 交易记录 /admin/agiquant/trade/
+   └── 账户管理 /admin/agiquant/fundingaccount/
 
 🛡️ 风险控制
-   ├── 风险控制 /admin/apps/core/riskrule/
+   ├── 风险控制 /admin/agiquant/riskrule/
    └── 熔断管理 /admin/circuit-breaker/
 
 📄 报告中心
    └── /admin/report/
 
 ⚙️ 系统管理
-   ├── 配置中心 /admin/apps/core/thirdpartyconfig/
+   ├── 配置中心 /admin/config/
    ├── 数据源管理 /admin/datasource/
    ├── 因子库管理 /admin/factors/
-   ├── 消息中心 /admin/apps/core/notification/
+   ├── 消息中心 /admin/agiquant/notification/
    ├── 用户管理 /admin/auth/user/
-   └── 审计日志 /admin/apps/core/auditlog/
+   └── 审计日志 /admin/agiquant/auditlog/
 ```
 
 ### 22.2 菜单权限映射
@@ -1181,13 +1182,14 @@ PE_TTM, PB, PS_TTM, PCF, PEG, ROE, ROA, GrossMargin, NetMargin, DebtRatio, Reven
 | 系统配置 | 2 | ✅ |
 | 因子管理 | 1 | ✅ |
 | 通知管理 | 1 | ✅ |
-| **总计** | **23** | **✅** |
+| 监控审计 | 1 | ✅ |
+| **总计** | **25** | **✅** |
 
 ### 24.2 核心能力
 
 | 能力 | 说明 |
 |------|------|
-| **23个功能页面** | 覆盖认证、行情、策略、回测、交易、风控、配置全流程 |
+| **25个功能页面** | 覆盖认证、行情、策略、回测、交易、风控、配置全流程 |
 | **纯 Python 开发** | 无需 Node.js/Vue/TypeScript |
 | **开箱即用** | Django Admin 自动生成 CRUD 界面 |
 | **内置权限管理** | Django 原生 RBAC 权限体系 |
@@ -1205,7 +1207,7 @@ PE_TTM, PB, PS_TTM, PCF, PEG, ROE, ROA, GrossMargin, NetMargin, DebtRatio, Reven
 | 代码量 | 大量前端代码 | 少量 Python 配置 |
 | 构建步骤 | npm run build | 无需构建 |
 | 部署方式 | 独立服务 | 挂载在 FastAPI |
-| 页面数量 | 20 个自定义页面 | 25 个管理页面 |
+| 页面数量 | 20 个自定义页面 | 25 个管理页面（17个模板+8个ModelAdmin） |
 | 开发速度 | 慢 | 快 |
 | 维护成本 | 高 | 低 |
 | 权限管理 | 自研 RBAC | Django 内置 RBAC |
