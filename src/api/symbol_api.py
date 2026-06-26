@@ -123,6 +123,7 @@ async def convert_symbol(
 async def list_symbols(
     keyword: Optional[str] = Query(None, description="搜索关键词（代码或名称）"),
     market: Optional[str] = Query(None, pattern='^(stock|fund|futures|index)$', description="市场类型"),
+    exchange: Optional[str] = Query(None, description="交易所代码（如 DCE, SHFE, CZCE, INDEX 等）"),
     page: int = Query(1, ge=1, description="页码（从1开始）"),
     page_size: int = Query(20, ge=1, le=100, description="每页数量（最大100）")
 ):
@@ -132,6 +133,7 @@ async def list_symbols(
     支持：
     - 按关键词搜索（代码/名称）
     - 按市场过滤
+    - 按交易所过滤
     - 分页（默认20条/页）
     - 期货合约代码搜索（如 rb2501 匹配品种 rb）
 
@@ -144,29 +146,26 @@ async def list_symbols(
             "total_pages": 总页数
         }
     """
-    import re
-
     try:
         results, total = symbol_registry.search(
             keyword=keyword or "",
             market=market,
+            exchange=exchange,
             page=page,
             page_size=page_size
         )
 
         items = [r.to_dict() for r in results]
 
-        # 对于期货品种，如果搜索关键词包含合约数字后缀，自动生成合约级 full_symbol
+        # 对于期货品种，如果搜索关键词包含合约数字后缀，使用 resolve_symbol 展开缩写
         if keyword and len(items) > 0:
-            keyword_lower = keyword.lower().strip()
-            contract_match = re.match(r'^([a-zA-Z]+)(\d+)$', keyword_lower)
-            if contract_match:
-                prod_code = contract_match.group(1)
+            resolved = symbol_registry.resolve_symbol(keyword)
+            if resolved and resolved.get('market') == 'futures' and resolved.get('contract_code'):
+                prod_code = resolved['prod_code']
                 for item in items:
                     if item.get('market') == 'futures' and item.get('code', '').lower() == prod_code:
-                        exchange = item.get('exchange', '')
-                        item['full_symbol'] = f"{keyword_lower}.{exchange}"
-                        item['code'] = keyword_lower
+                        item['full_symbol'] = resolved['full_symbol']
+                        item['code'] = resolved['contract_code']
 
         return {
             'items': items,
@@ -204,8 +203,6 @@ async def search_symbols(
     Returns:
         匹配的品种列表（最多50条）
     """
-    import re
-
     try:
         results, _ = symbol_registry.search(
             keyword=q,
@@ -216,19 +213,16 @@ async def search_symbols(
 
         items = [r.to_dict() for r in results]
 
-        # 对于期货品种，如果搜索关键词包含合约数字后缀（如 rb2501），
-        # 自动生成合约级别的 full_symbol，方便直接用于K线图
+        # 对于期货品种，如果搜索关键词包含合约数字后缀（如 rb2501, jm09），
+        # 使用 resolve_symbol 自动展开缩写并生成合约级别的 full_symbol
         if q and len(items) > 0:
-            keyword_lower = q.lower().strip()
-            # 匹配 "品种代码+数字" 格式，如 rb2501, cf509, ma601
-            contract_match = re.match(r'^([a-zA-Z]+)(\d+)$', keyword_lower)
-            if contract_match:
-                prod_code = contract_match.group(1)
+            resolved = symbol_registry.resolve_symbol(q)
+            if resolved and resolved.get('market') == 'futures' and resolved.get('contract_code'):
+                prod_code = resolved['prod_code']
                 for item in items:
                     if item.get('market') == 'futures' and item.get('code', '').lower() == prod_code:
-                        exchange = item.get('exchange', '')
-                        item['full_symbol'] = f"{keyword_lower}.{exchange}"
-                        item['code'] = keyword_lower  # 合约代码
+                        item['full_symbol'] = resolved['full_symbol']
+                        item['code'] = resolved['contract_code']
 
         return {
             'items': items,

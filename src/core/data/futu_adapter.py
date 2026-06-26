@@ -172,6 +172,7 @@ class FutuDataSource(BaseDataSource):
         """转换为富途代码格式"""
         if '.' in symbol:
             code, exchange = symbol.split('.')
+            code = FutuDataSource.strip_internal_prefix(code)
             if exchange.upper() == 'US':
                 return f"US.{code}"
             elif exchange.upper() == 'HK':
@@ -180,4 +181,7 @@ class FutuDataSource(BaseDataSource):
                 return f"SH.{code}"
             elif exchange.upper() == 'SZ':
                 return f"SZ.{code}"
+        else:
+            code = FutuDataSource.strip_internal_prefix(symbol)
+            return code
         return symbol

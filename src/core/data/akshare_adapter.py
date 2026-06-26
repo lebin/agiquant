@@ -23,6 +23,8 @@ AKShare 数据源适配器
 """
 
 import pandas as pd
+import re
+from datetime import datetime
 from typing import Dict, List, Optional
 from src.core.data.base_data_source import BaseDataSource
 from src.core.utils.logger import logger
@@ -95,14 +97,48 @@ class AKShareDataSource(BaseDataSource):
 
     @staticmethod
     def _parse_symbol(symbol: str):
-        """解析品种代码，返回 (code, exchange)"""
+        """
+        解析品种代码，返回 (code, exchange)。
+
+        自动展开期货合约缩写：
+        - jm09 → jm2609（2位月份缩写展开为4位年月）
+        - jm2609 → jm2609（不变）
+
+        自动去除 agiquant 内部前缀：
+        - zs_000001 → 000001（指数代码的 zs_ 前缀，用于避免与股票代码冲突）
+        """
         if '.' in symbol:
             code, exchange = symbol.split('.')
             exchange = AKShareDataSource._normalize_exchange(exchange)
         else:
             code = symbol
             exchange = 'SH'
+
+        # 去除 agiquant 内部添加的 zs_ 前缀（指数代码用，不同数据源不需要）
+        code = AKShareDataSource.strip_internal_prefix(code)
+
+        # 期货合约缩写展开：jm09 → jm2609
+        code = AKShareDataSource._expand_contract_code(code)
+
         return code, exchange
+
+    @staticmethod
+    def _expand_contract_code(code: str) -> str:
+        """
+        展开期货合约缩写月份为完整年月，统一输出小写。
+
+        jm09 → jm2609（当前年份）
+        JM09 → jm2609
+        jm2609 → jm2609（已完整，不变）
+        AAPL → AAPL（非期货合约，不变）
+        """
+        match = re.match(r'^([a-zA-Z]+)(\d{2})$', code)
+        if match:
+            prod = match.group(1).lower()
+            month = match.group(2)
+            year_suffix = str(datetime.now().year)[2:]  # "26"
+            return f"{prod}{year_suffix}{month}"
+        return code.lower() if code.isalpha() else code
 
     def get_history(self, symbol: str, frequency: str = "1d",
                    start_time: Optional[str] = None,
@@ -288,6 +324,61 @@ class AKShareDataSource(BaseDataSource):
                     'prev_close': float(tick.get('昨收', 0)),
                     'timestamp': pd.Timestamp.now().isoformat()
                 }
+
+            # 指数实时行情
+            elif exchange == 'INDEX':
+                try:
+                    # 尝试 stock_zh_index_spot 获取指数实时行情
+                    df = ak.stock_zh_index_spot()
+                    if df is not None and not df.empty:
+                        tick = df[df['代码'] == code]
+                        if tick.empty:
+                            tick = df[df['名称'] == code]
+                        if tick.empty:
+                            tick = df[df['代码'].str.contains(code, na=False)]
+                        if not tick.empty:
+                            tick = tick.iloc[0].to_dict()
+                            return {
+                                'symbol': symbol,
+                                'last_price': float(tick.get('最新价', 0)),
+                                'open': float(tick.get('今开', 0)),
+                                'high': float(tick.get('最高', 0)),
+                                'low': float(tick.get('最低', 0)),
+                                'volume': int(float(tick.get('成交量', 0))),
+                                'amount': float(tick.get('成交额', 0)),
+                                'change_pct': float(tick.get('涨跌幅', 0)),
+                                'change': float(tick.get('涨跌额', 0)),
+                                'prev_close': float(tick.get('昨收', 0)),
+                                'timestamp': pd.Timestamp.now().isoformat()
+                            }
+                except Exception as e:
+                    logger.debug(f"AKShare 获取指数实时行情失败 {code}: {e}")
+
+                # 回退：用全市场股票行情查找指数成分
+                try:
+                    df = self._get_cached_spot()
+                    if df is None:
+                        df = ak.stock_zh_a_spot()
+                        self._set_cached_spot(df)
+                    tick = df[df['代码'] == code]
+                    if not tick.empty:
+                        tick = tick.iloc[0].to_dict()
+                        return {
+                            'symbol': symbol,
+                            'last_price': float(tick.get('最新价', 0)),
+                            'open': float(tick.get('今开', 0)),
+                            'high': float(tick.get('最高', 0)),
+                            'low': float(tick.get('最低', 0)),
+                            'volume': int(tick.get('成交量', 0)),
+                            'amount': float(tick.get('成交额', 0)),
+                            'change_pct': float(tick.get('涨跌幅', 0)),
+                            'change': float(tick.get('涨跌额', 0)),
+                            'prev_close': float(tick.get('昨收', 0)),
+                            'timestamp': pd.Timestamp.now().isoformat()
+                        }
+                except Exception:
+                    pass
+                return None
 
             # 期货实时行情 - 使用 futures_zh_realtime
             elif exchange in ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']:

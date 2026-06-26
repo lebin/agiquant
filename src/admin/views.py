@@ -69,10 +69,11 @@ def _run_async(coro):
 
 
 def _json_response(result):
-    """将 API 函数返回值包装为 JsonResponse"""
-    if isinstance(result, dict):
+    """将 API 函数返回值包装为 JsonResponse，统一格式为 {code, data}"""
+    if isinstance(result, dict) and "code" in result:
+        # 已经是标准格式（如 _safe_call 的错误返回），直接透传
         return JsonResponse(result)
-    # 对于 Response/FileResponse 等非 dict 类型，直接返回 dict
+    # 所有其他情况统一包装为 {code: 0, data: result}
     return JsonResponse({"code": 0, "data": result})
 
 
@@ -186,9 +187,11 @@ def market_data_api(request):
     from src.api.symbol_api import list_symbols
     keyword = request.GET.get("keyword", "")
     market = request.GET.get("market", "")
+    exchange = request.GET.get("exchange", "")
     page = int(request.GET.get("page", 1))
     page_size = int(request.GET.get("page_size", 20))
-    result = _safe_call(list_symbols, keyword=keyword or None, market=market or None, page=page, page_size=page_size)
+    result = _safe_call(list_symbols, keyword=keyword or None, market=market or None,
+                        exchange=exchange or None, page=page, page_size=page_size)
     # 将 to_dict 返回的 code 字段映射为 symbol，以兼容前端
     if isinstance(result, dict) and 'items' in result:
         for item in result['items']:

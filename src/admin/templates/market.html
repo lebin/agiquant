@@ -5,19 +5,20 @@
 -->
 <!--
   ============================================================
-  行情中心页面（V2 - 符合前端功能说明书）
+  行情中心页面（V3 - 按交易所分Tab）
   ============================================================
   功能：
   1. 品种搜索（按代码/名称，防抖300ms）
-  2. 市场Tab切换（期货/股票/基金/指数/自选）
+  2. Tab切换（自选 → SSE → SZSE → BSE → 基金 → CZCE → DCE → SHFE → INE → CFFEX → GFEX → 股指）
   3. 统计卡片（品种总数/上涨/下跌/平盘）
   4. 行情列表（代码、名称、交易所、最新价、涨跌幅、涨跌额、成交量、持仓量）
   5. 实时行情刷新
   6. 自选股管理（星标添加/移除）
   7. 跳转到K线图
+  8. 每个Tab自动显示前20个标的
 
   数据来源：
-  - GET /admin/api/market/data/ 获取品种列表
+  - GET /admin/api/market/data/ 获取品种列表（支持 exchange 参数）
   - GET /api/v1/market/tick/{symbol} 获取实时行情（定时刷新）
   ============================================================
 -->
@@ -93,12 +94,18 @@
     </div>
 
     <div class="market-tabs">
-      <span class="market-tab active" data-market="">全部</span>
-      <span class="market-tab" data-market="futures">期货</span>
-      <span class="market-tab" data-market="stock">股票</span>
-      <span class="market-tab" data-market="fund">基金</span>
-      <span class="market-tab" data-market="index">指数</span>
-      <span class="market-tab" data-market="star">⭐ 自选</span>
+      <span class="market-tab active" data-exchange="">⭐ 自选</span>
+      <span class="market-tab" data-exchange="SSE">SSE 上交所</span>
+      <span class="market-tab" data-exchange="SZSE">SZSE 深交所</span>
+      <span class="market-tab" data-exchange="BSE">BSE 北交所</span>
+      <span class="market-tab" data-exchange="FUND">💰 基金</span>
+      <span class="market-tab" data-exchange="CZCE">CZCE 郑商所</span>
+      <span class="market-tab" data-exchange="DCE">DCE 大商所</span>
+      <span class="market-tab" data-exchange="SHFE">SHFE 上期所</span>
+      <span class="market-tab" data-exchange="INE">INE 能源中心</span>
+      <span class="market-tab" data-exchange="CFFEX">CFFEX 中金所</span>
+      <span class="market-tab" data-exchange="GFEX">GFEX 广期所</span>
+      <span class="market-tab" data-exchange="INDEX">📊 股指</span>
     </div>
 
     <!--
@@ -169,7 +176,7 @@
  * ============================================================
  */
 var state = {
-  currentMarket: '',
+  currentExchange: '',      // 当前交易所筛选（空=自选）
   currentKeyword: '',
   currentPage: 1,
   pageSize: 20,
@@ -213,21 +220,26 @@ function toggleStar(symbol) {
  * 加载行情数据
  * ============================================================
  */
-function loadMarketData(page, keyword, market) {
+function loadMarketData(page, keyword, exchange) {
   state.currentPage = page || 1;
   state.currentKeyword = keyword || '';
-  state.currentMarket = market || '';
+  state.currentExchange = exchange || '';
+
+  // 自选模式：同时拉取所有期货品种和指数，再过滤自选
+  if (state.currentExchange === '') {
+    loadStarData();
+    return;
+  }
 
   var url = '/admin/api/market/data/?page=' + state.currentPage + '&page_size=' + state.pageSize;
   if (state.currentKeyword) url += '&keyword=' + encodeURIComponent(state.currentKeyword);
-  if (state.currentMarket) url += '&market=' + encodeURIComponent(state.currentMarket);
+  if (state.currentExchange) url += '&exchange=' + encodeURIComponent(state.currentExchange);
 
   showLoading();
 
   fetch(url)
     .then(function(r) { return r.json(); })
     .then(function(resp) {
-      // 兼容不同返回格式
       var data = resp.data || resp;
       var items = data.items || [];
       var total = data.total || 0;
@@ -240,13 +252,61 @@ function loadMarketData(page, keyword, market) {
       renderPagination();
       updateStats();
 
-      // 拉取实时行情（批量）
       fetchRealTimeQuotes(items);
     })
     .catch(function(err) {
       showError('⚠️ 加载失败，请检查网络连接');
       console.error('行情加载失败:', err);
     });
+}
+
+/**
+ * 自选模式：加载全部品种（股票+基金+期货+指数），再过滤自选
+ */
+function loadStarData() {
+  // 并行拉取所有品种（page_size 设大一些）
+  var stockUrl = '/admin/api/market/data/?page=1&page_size=200&market=stock';
+  var fundUrl = '/admin/api/market/data/?page=1&page_size=200&market=fund';
+  var futuresUrl = '/admin/api/market/data/?page=1&page_size=200&market=futures';
+  var indexUrl = '/admin/api/market/data/?page=1&page_size=200&market=index';
+
+  showLoading();
+
+  Promise.all([
+    fetch(stockUrl).then(function(r) { return r.json(); }),
+    fetch(fundUrl).then(function(r) { return r.json(); }),
+    fetch(futuresUrl).then(function(r) { return r.json(); }),
+    fetch(indexUrl).then(function(r) { return r.json(); })
+  ]).then(function(results) {
+    var stockData = results[0].data || results[0];
+    var fundData = results[1].data || results[1];
+    var futuresData = results[2].data || results[2];
+    var indexData = results[3].data || results[3];
+    var allItems = (stockData.items || [])
+      .concat(fundData.items || [])
+      .concat(futuresData.items || [])
+      .concat(indexData.items || []);
+
+    // 只保留自选品种
+    var starredItems = allItems.filter(function(item) {
+      return isStarred(item.symbol || item.full_symbol || item.code);
+    });
+
+    state.symbols = starredItems;
+    state.totalCount = starredItems.length;
+    state.totalPages = 1;
+
+    renderTable();
+    renderPagination();
+    updateStats();
+
+    if (starredItems.length > 0) {
+      fetchRealTimeQuotes(starredItems);
+    }
+  }).catch(function(err) {
+    showError('⚠️ 加载自选失败，请检查网络连接');
+    console.error('自选加载失败:', err);
+  });
 }
 
 /**
@@ -281,13 +341,6 @@ function fetchRealTimeQuotes(items) {
  */
 function renderTable() {
   var items = state.symbols;
-
-  // 自选模式过滤
-  if (state.currentMarket === 'star') {
-    items = items.filter(function(item) {
-      return isStarred(item.symbol);
-    });
-  }
 
   var tbody = document.getElementById('market-tbody');
 
@@ -356,14 +409,7 @@ function renderTable() {
  */
 function updateStats() {
   var items = state.symbols;
-  if (state.currentMarket === 'star') {
-    items = items.filter(function(item) { return isStarred(item.symbol); });
-  }
-
   var total = state.totalCount;
-  if (state.currentMarket === 'star') {
-    total = state.starSymbols.length;
-  }
 
   var up = 0, down = 0, flat = 0;
   items.forEach(function(item) {
@@ -438,7 +484,7 @@ function renderPagination() {
  */
 function goToPage(page) {
   state.currentPage = page;
-  loadMarketData(page, state.currentKeyword, state.currentMarket);
+  loadMarketData(page, state.currentKeyword, state.currentExchange);
 }
 
 function goToKline(symbol) {
@@ -485,7 +531,7 @@ document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('search-btn').addEventListener('click', function() {
     var keyword = document.getElementById('search-input').value;
     state.currentKeyword = keyword;
-    loadMarketData(1, keyword, state.currentMarket);
+    loadMarketData(1, keyword, state.currentExchange);
   });
 
   // 输入框防抖搜索（300ms）
@@ -494,7 +540,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (state.searchTimer) clearTimeout(state.searchTimer);
     state.searchTimer = setTimeout(function() {
       state.currentKeyword = keyword;
-      loadMarketData(1, keyword, state.currentMarket);
+      loadMarketData(1, keyword, state.currentExchange);
     }, 300);
   });
 
@@ -503,7 +549,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (e.key === 'Enter') {
       if (state.searchTimer) clearTimeout(state.searchTimer);
       state.currentKeyword = this.value;
-      loadMarketData(1, this.value, state.currentMarket);
+      loadMarketData(1, this.value, state.currentExchange);
     }
   });
 
@@ -512,22 +558,24 @@ document.addEventListener('DOMContentLoaded', function() {
     var btn = this;
     btn.textContent = '⏳ 刷新中...';
     btn.disabled = true;
-    loadMarketData(state.currentPage, state.currentKeyword, state.currentMarket);
+    loadMarketData(state.currentPage, state.currentKeyword, state.currentExchange);
     setTimeout(function() {
       btn.textContent = '🔄 刷新行情';
       btn.disabled = false;
     }, 2000);
   });
 
-  // 市场Tab切换
+  // Tab切换（按交易所）
   document.querySelectorAll('.market-tab').forEach(function(tab) {
     tab.addEventListener('click', function() {
       document.querySelectorAll('.market-tab').forEach(function(t) { t.classList.remove('active'); });
       this.classList.add('active');
-      var market = this.getAttribute('data-market');
-      state.currentMarket = market;
+      var exchange = this.getAttribute('data-exchange');
+      state.currentExchange = exchange;
       state.currentPage = 1;
-      loadMarketData(1, state.currentKeyword, market);
+      state.currentKeyword = '';
+      document.getElementById('search-input').value = '';
+      loadMarketData(1, '', exchange);
     });
   });
 

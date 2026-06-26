@@ -20,6 +20,7 @@
 
 import csv
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass, field
@@ -78,6 +79,9 @@ class SymbolRegistry:
             'futures': [],
             'index': [],
         }
+
+        # 按交易所分类（期货用）
+        self._by_exchange: Dict[str, List[str]] = {}
 
         self._loaded = False
 
@@ -154,6 +158,12 @@ class SymbolRegistry:
                     self._full_symbols[full_symbol] = info
                     self._by_market['stock'].append(code)
 
+                    # 按交易所分类
+                    ex_key = exchange.upper()
+                    if ex_key not in self._by_exchange:
+                        self._by_exchange[ex_key] = []
+                    self._by_exchange[ex_key].append(code)
+
             logger.debug(f"加载股票: {len(self._by_market['stock'])} 条")
 
         except Exception as e:
@@ -198,6 +208,16 @@ class SymbolRegistry:
                     self._full_symbols[full_symbol] = info
                     self._by_market['fund'].append(code)
 
+                    # 按交易所分类（真实交易所 + 虚拟 FUND 交易所用于汇总所有基金）
+                    ex_key = exchange.upper()
+                    if ex_key not in self._by_exchange:
+                        self._by_exchange[ex_key] = []
+                    self._by_exchange[ex_key].append(code)
+                    # FUND 虚拟交易所：汇总所有基金
+                    if 'FUND' not in self._by_exchange:
+                        self._by_exchange['FUND'] = []
+                    self._by_exchange['FUND'].append(code)
+
             logger.debug(f"加载基金: {len(self._by_market['fund'])} 条")
 
         except Exception as e:
@@ -239,6 +259,12 @@ class SymbolRegistry:
                     self._full_symbols[full_symbol] = info
                     self._by_market['futures'].append(code)
 
+                    # 按交易所分类（统一大写）
+                    ex_key = exchange.upper()
+                    if ex_key not in self._by_exchange:
+                        self._by_exchange[ex_key] = []
+                    self._by_exchange[ex_key].append(code)
+
             logger.debug(f"加载期货: {len(self._by_market['futures'])} 条")
 
         except Exception as e:
@@ -252,7 +278,7 @@ class SymbolRegistry:
             return
 
         try:
-            with open(file_path, 'r', encoding='utf-8') as f:
+            with open(file_path, 'r', encoding='utf-8-sig') as f:
                 reader = csv.DictReader(f)
                 for row in reader:
                     code = row.get('股指代码', '').strip()
@@ -275,6 +301,11 @@ class SymbolRegistry:
                     self._full_symbols[full_symbol] = info
                     self._by_market['index'].append(code)
 
+                    # 按交易所分类
+                    if 'INDEX' not in self._by_exchange:
+                        self._by_exchange['INDEX'] = []
+                    self._by_exchange['INDEX'].append(code)
+
             logger.debug(f"加载指数: {len(self._by_market['index'])} 条")
 
         except Exception as e:
@@ -292,7 +323,127 @@ class SymbolRegistry:
         self._ensure_loaded()
         return self._full_symbols.get(full_symbol)
 
+    def resolve_symbol(self, symbol: str) -> Optional[dict]:
+        """
+        解析 symbol，支持多种格式缩写，返回标准化信息。
+
+        输入格式支持：
+        - jm2609.DCE → 直接返回
+        - jm2609 → 查找品种jm，拼接交易所 → jm2609.DCE
+        - jm09 → 展开为 jm2609（当前年份），拼接交易所 → jm2609.DCE
+        - jm09.DCE → 同上
+        - jm → 返回品种信息（无合约）
+
+        Returns:
+            {
+                'prod_code': 'jm',           # 品种代码
+                'contract_code': 'jm2609',   # 合约代码（可能为None）
+                'full_symbol': 'jm2609.DCE', # 完整代码
+                'exchange': 'DCE',
+                'name': '焦煤',
+                'market': 'futures',
+                'original': 'jm09',          # 原始输入
+                'was_expanded': True,        # 是否做了缩写展开
+            }
+            如果无法解析，返回 None。
+        """
+        self._ensure_loaded()
+
+        symbol = symbol.strip()
+        if not symbol:
+            return None
+
+        result = {
+            'prod_code': None,
+            'contract_code': None,
+            'full_symbol': None,
+            'exchange': None,
+            'name': None,
+            'market': None,
+            'original': symbol,
+            'was_expanded': False,
+        }
+
+        # 1. 尝试直接匹配 full_symbol（如 jm2609.DCE, jm.DCE）
+        info = self._full_symbols.get(symbol)
+        if info:
+            result['prod_code'] = info.code
+            result['full_symbol'] = info.full_symbol
+            result['exchange'] = info.exchange
+            result['name'] = info.name
+            result['market'] = info.market
+            return result
+
+        # 2. 尝试直接匹配 code（如 jm, 000001）
+        info = self._symbols.get(symbol.lower())
+        if info:
+            result['prod_code'] = info.code
+            result['full_symbol'] = info.full_symbol
+            result['exchange'] = info.exchange
+            result['name'] = info.name
+            result['market'] = info.market
+            return result
+
+        # 3. 解析 "品种代码+数字" 格式（期货合约代码）
+        #    如 jm2609, jm09, rb2501, cf509
+        match = re.match(r'^([a-zA-Z]+)(\d+)$', symbol)
+        if match:
+            prod_code = match.group(1).lower()
+            digits = match.group(2)
+            info = self._symbols.get(prod_code)
+            if info and info.market == 'futures':
+                # 缩写展开：2位数字 → 4位数字（当前年份+月份）
+                contract_code = None
+                if len(digits) == 2:
+                    year_suffix = str(datetime.now().year)[2:]  # "26"
+                    contract_code = f"{prod_code}{year_suffix}{digits}"
+                    result['was_expanded'] = True
+                elif len(digits) == 4:
+                    contract_code = f"{prod_code}{digits}"
+                else:
+                    # 非标准长度，保持原样
+                    contract_code = symbol
+
+                result['prod_code'] = prod_code
+                result['contract_code'] = contract_code
+                result['full_symbol'] = f"{contract_code}.{info.exchange}"
+                result['exchange'] = info.exchange
+                result['name'] = info.name
+                result['market'] = info.market
+                return result
+
+        # 4. 解析 "品种代码+数字.交易所" 格式（如 jm09.DCE）
+        match = re.match(r'^([a-zA-Z]+)(\d+)\.(.+)$', symbol)
+        if match:
+            prod_code = match.group(1).lower()
+            digits = match.group(2)
+            exchange = match.group(3).upper()
+            info = self._symbols.get(prod_code)
+            if info and info.market == 'futures':
+                contract_code = None
+                if len(digits) == 2:
+                    year_suffix = str(datetime.now().year)[2:]
+                    contract_code = f"{prod_code}{year_suffix}{digits}"
+                    result['was_expanded'] = True
+                elif len(digits) == 4:
+                    contract_code = f"{prod_code}{digits}"
+                else:
+                    contract_code = symbol
+                # 如果 input exchange 和注册的不一致，优先用注册的
+                final_exchange = info.exchange
+
+                result['prod_code'] = prod_code
+                result['contract_code'] = contract_code
+                result['full_symbol'] = f"{contract_code}.{final_exchange}"
+                result['exchange'] = final_exchange
+                result['name'] = info.name
+                result['market'] = info.market
+                return result
+
+        return None
+
     def search(self, keyword: str = "", market: Optional[str] = None,
+               exchange: Optional[str] = None,
                page: int = 1, page_size: int = 20) -> Tuple[List[SymbolInfo], int]:
         """
         搜索品种
@@ -301,6 +452,7 @@ class SymbolRegistry:
             keyword: 搜索关键词（匹配代码或名称）
                      支持期货合约代码搜索（如 rb2501 会匹配品种 rb）
             market: 市场过滤 (stock/fund/futures/index)
+            exchange: 交易所过滤（如 DCE, SHFE, CZCE, INDEX 等）
             page: 页码（从1开始）
             page_size: 每页数量
 
@@ -310,8 +462,14 @@ class SymbolRegistry:
         self._ensure_loaded()
 
         # 确定搜索范围
-        if market and market in self._by_market:
-            codes = self._by_market[market]
+        if exchange:
+            exchange_str = str(exchange).upper()
+            if exchange_str in self._by_exchange:
+                codes = self._by_exchange[exchange_str][:]
+            else:
+                codes = []
+        elif market and market in self._by_market:
+            codes = self._by_market[market][:]
         else:
             codes = list(self._symbols.keys())
 
@@ -372,6 +530,7 @@ class SymbolRegistry:
         self._full_symbols.clear()
         for key in self._by_market:
             self._by_market[key] = []
+        self._by_exchange.clear()
         self._loaded = False
         self._ensure_loaded()
 

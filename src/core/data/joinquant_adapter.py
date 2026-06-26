@@ -130,8 +130,12 @@ class JoinQuantDataSource(BaseDataSource):
         """转换为 JoinQuant 代码格式"""
         if '.' in symbol:
             code, exchange = symbol.split('.')
+            code = JoinQuantDataSource.strip_internal_prefix(code)
             if exchange.upper() == 'SZ':
                 return f"{code}.XSHE"
             elif exchange.upper() == 'SH':
                 return f"{code}.XSHG"
+        else:
+            code = JoinQuantDataSource.strip_internal_prefix(symbol)
+            return code
         return symbol

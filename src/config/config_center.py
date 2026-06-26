@@ -39,7 +39,7 @@ class ConfigCenter:
         self.config_file = Path("data/config.json")
         self.default_config = {
             "default_data_source": {
-                "futures": "tqsdk",       # ★ 默认数据源：天勤量化（期货）
+                "futures": "akshare",      # ★ 默认数据源：AKShare（期货，免费无需认证）
                 "stock": "akshare"        # ★ 默认数据源：AKShare（股票）
             },
             "default_trading_source": {

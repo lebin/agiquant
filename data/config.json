@@ -1,6 +1,6 @@
 {
   "default_data_source": {
-    "futures": "tqsdk",
+    "futures": "akshare",
     "stock": "akshare"
   },
   "default_trading_source": {

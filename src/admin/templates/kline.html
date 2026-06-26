@@ -212,15 +212,24 @@ function loadKlineData() {
 
     fetch(url)
         .then(function(r) { return r.json(); })
-        .then(function(data) {
-            if (data.code === 0 && data.data && data.data.data) {
-                renderKline(data.data.data, symbol);
-                updateInfo(data.data.data);
+        .then(function(resp) {
+            // 兼容两种格式: {code, data} 或 {symbol, data}
+            var klineData = resp.data || resp;
+            if (klineData && klineData.data && klineData.data.length > 0) {
+                renderKline(klineData.data, symbol);
+                updateInfo(klineData.data);
+                document.getElementById('current-symbol-label').textContent = symbol;
             } else {
-                console.log('加载K线数据失败');
+                var msg = '加载K线数据失败: 暂无数据';
+                if (resp.code && resp.code !== 0) {
+                    msg = '加载K线数据失败: ' + (resp.message || '未知错误');
+                }
+                console.log(msg, resp);
+                document.getElementById('current-symbol-label').textContent = symbol + ' (无数据)';
             }
         })
-        .catch(function() {
+        .catch(function(err) {
+            console.error('加载K线数据失败:', err);
             alert('⚠️ 加载K线数据失败，请检查网络连接');
         });
 }

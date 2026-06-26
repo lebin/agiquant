@@ -26,6 +26,29 @@ import pandas as pd
 class BaseDataSource(ABC):
     """数据源抽象基类"""
 
+    # ==================== 公共工具方法 ====================
+
+    @staticmethod
+    def strip_internal_prefix(code: str) -> str:
+        """
+        去除 agiquant 内部添加的代码前缀。
+
+        agiquant 为避免代码冲突，对某些品种添加了内部前缀：
+        - 指数: zs_000001 → 000001（避免与股票代码 000001 冲突）
+
+        不同数据源使用各自的代码格式（如 000001.sh / 000001 / 000001.SH），
+        不认 agiquant 的内部前缀，因此在传给任何数据源前必须去除。
+
+        Args:
+            code: agiquant 内部品种代码（可能带 zs_ 前缀）
+
+        Returns:
+            去除内部前缀后的纯品种代码
+        """
+        if code.startswith('zs_'):
+            return code[3:]
+        return code
+
     @abstractmethod
     def get_history(self, symbol: str, frequency: str = "1d",
                    start_time: Optional[str] = None,
