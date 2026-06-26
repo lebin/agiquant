@@ -738,27 +738,35 @@ class DatabaseManager:
 
     # ==================== 通用查询 ====================
 
-    def execute(self, sql: str, params: dict = None):
+    @staticmethod
+    def _ensure_text(sql):
+        """确保 sql 参数为字符串，兼容已传入 text() 对象的情况"""
+        from sqlalchemy.sql.elements import TextClause
+        if isinstance(sql, TextClause):
+            return sql
+        return text(sql)
+
+    def execute(self, sql, params: dict = None):
         """执行原生 SQL"""
         with self.get_session() as session:
-            result = session.execute(text(sql), params or {})
+            result = session.execute(self._ensure_text(sql), params or {})
             session.commit()
             return result
 
-    def fetch_one(self, sql: str, params: dict = None) -> Optional[Dict[str, Any]]:
+    def fetch_one(self, sql, params: dict = None) -> Optional[Dict[str, Any]]:
         """查询单条记录"""
         with self.get_session() as session:
-            result = session.execute(text(sql), params or {}).first()
+            result = session.execute(self._ensure_text(sql), params or {}).first()
             if result:
                 if hasattr(result, '_mapping'):
                     return dict(result._mapping)
                 return None
             return None
 
-    def fetch_all(self, sql: str, params: dict = None) -> List[Dict[str, Any]]:
+    def fetch_all(self, sql, params: dict = None) -> List[Dict[str, Any]]:
         """查询多条记录"""
         with self.get_session() as session:
-            results = session.execute(text(sql), params or {}).all()
+            results = session.execute(self._ensure_text(sql), params or {}).all()
             return [dict(r._mapping) for r in results]
 
 

@@ -230,7 +230,9 @@ def strategy_list_api(request):
     from src.api.strategy_api import list_strategies
     category = request.GET.get("category", "")
     status = request.GET.get("status", "")
-    result = _safe_call(list_strategies, category=category or None, status=status or None)
+    page = int(request.GET.get("page", 1))
+    page_size = int(request.GET.get("page_size", 20))
+    result = _safe_call(list_strategies, page=page, page_size=page_size, category=category or None, status=status or None)
     return _json_response(result)
 
 
