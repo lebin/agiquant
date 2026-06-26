@@ -1,8 +1,15 @@
+根据最新的 Django Admin 实际目录结构，我来更新这份文档。
+
+---
+
+## 文件: `docs/01-核心文档/AgiQuant 工程目录与文件结构说明书.md`
+
+```markdown
 # AgiQuant — 工程目录与文件结构说明书
 
-**版本：V7.0**
+**版本：V7.1**
 **制定日期：2026年6月19日**
-**更新日期：2026年6月25日**
+**更新日期：2026年6月26日**
 **项目名称：AgiQuant（吉宽）**
 
 
@@ -16,7 +23,7 @@ AgiQuant 是基于江恩（W.D. Gann）交易理论的AI量化交易系统。
 **技术架构**：
 - **后端**：FastAPI + SQLAlchemy + Django Admin
 - **管理后台**：Django Admin + django-simpleui（挂载在 FastAPI 同一进程）
-- **前端**：Django Admin 自动生成 + 自定义视图
+- **前端**：Django Admin 自动生成 + 自定义模板视图（20+功能页面）
 - **App/小程序**：FastAPI REST API + JWT 认证
 
 
@@ -47,26 +54,49 @@ agiquant/
 ```
 src/
 │
-├── admin/                             # ★ Django 管理后台（新增）
-│   ├── __init__.py
+├── admin/                             # ★ Django 管理后台
+│   ├── __init__.py                    # 包初始化（指定默认应用配置）
 │   ├── manage.py                      # Django 管理工具入口
+│   ├── apps.py                        # Django 应用配置（AdminConfig）
+│   ├── admin.py                       # Admin 注册（12个模型，含品牌配置）
+│   ├── models.py                      # Django ORM 模型（16张表，与FastAPI共用）
+│   ├── views.py                       # 自定义视图（28个视图函数）
 │   │
-│   ├── config/                        # Django 配置
+│   ├── config/                        # Django 配置目录
 │   │   ├── __init__.py
-│   │   ├── settings.py                # Django 配置（共用数据库）
-│   │   ├── urls.py                    # Django URL 路由
+│   │   ├── settings.py                # Django 主配置（含SimpleUI品牌/LOGO）
+│   │   ├── urls.py                    # Django URL 路由（20+自定义路由）
 │   │   └── wsgi.py                    # Django WSGI 入口
 │   │
-│   ├── apps/                          # Django 应用
-│   │   ├── __init__.py
-│   │   └── core/                      # 核心管理应用
-│   │       ├── __init__.py
-│   │       ├── models.py              # Django 模型（共用数据库表）
-│   │       └── admin.py               # Admin 注册（12个模型）
+│   ├── templates/                     # Django HTML 模板（17个文件）
+│   │   ├── base_site.html             # 基础模板（覆盖Admin默认）
+│   │   ├── dashboard.html             # 仪表盘
+│   │   ├── market.html                # 行情中心
+│   │   ├── kline.html                 # K线图（含ECharts）
+│   │   ├── strategy.html              # 策略管理
+│   │   ├── studio.html                # 策略工坊（代码编辑器）
+│   │   ├── export.html                # 策略导出
+│   │   ├── backtest.html              # 回测分析
+│   │   ├── optimizer.html             # 参数优化
+│   │   ├── attribution.html           # 归因分析
+│   │   ├── portfolio.html             # 投资组合
+│   │   ├── risk.html                  # 风险控制
+│   │   ├── circuit_breaker.html       # 熔断管理
+│   │   ├── report.html                # 报告中心
+│   │   ├── config.html                # 配置中心
+│   │   ├── datasource.html            # 数据源管理
+│   │   └── factors.html               # 因子库管理
 │   │
-│   └── templates/                     # Django 模板
-│       └── admin/
-│           └── base_site.html         # 自定义 Admin 模板
+│   └── static/                        # 静态文件目录
+│       ├── css/                       # CSS 样式
+│       │   └── custom.css             # 自定义样式（统计卡片/图表/表格）
+│       ├── js/                        # JavaScript 脚本
+│       │   ├── dashboard.js           # 仪表盘交互（ECharts图表）
+│       │   └── kline.js               # K线图交互（ECharts）
+│       ├── img/                       # 图片资源
+│       │   ├── logo.png               # 侧边栏 LOGO
+│       │   └── login_logo.png         # 登录页 LOGO
+│       └── admin/                     # Django Admin 原生静态文件
 │
 ├── api/                              # API 接口层（28个文件）
 │   ├── __init__.py
@@ -102,7 +132,6 @@ src/
 ├── config/                           # 配置层
 │   ├── __init__.py
 │   ├── settings.py                   # 应用配置
-│   ├── admin_settings.py             # ★ Admin 配置（新增）
 │   ├── trading_hours.py              # 交易时段管理
 │   ├── futures_config_manager.py     # 期货配置管理器
 │   ├── fee_calculator.py             # 费用计算器
@@ -237,7 +266,7 @@ src/
 │   ├── storage/                      # 存储层
 │   │   ├── __init__.py
 │   │   ├── database.py               # 数据库管理器
-│   │   ├── session.py                # ★ 数据库会话管理（新增）
+│   │   ├── session.py                # ★ 数据库会话管理
 │   │   └── orm/                      # ORM 模型
 │   │       ├── __init__.py
 │   │       ├── models.py             # ORM 表定义（16张表）
@@ -293,7 +322,166 @@ src/
 ```
 
 
-## 第四章：脚本目录（sh/）详细结构
+## 第四章：Django Admin 模块详细结构
+
+```
+src/admin/                            # ★ Django 管理后台
+│
+├── __init__.py                       # 包初始化
+│   └── default_app_config = "src.admin.apps.AdminConfig"
+│
+├── manage.py                         # Django 管理工具入口
+│   └── execute_from_command_line()
+│
+├── apps.py                           # Django 应用配置
+│   └── class AdminConfig(AppConfig)
+│       ├── default_auto_field = "django.db.models.BigAutoField"
+│       ├── name = "src.admin"
+│       ├── label = "agiquant"
+│       └── verbose_name = "AgiQuant 管理后台"
+│
+├── admin.py                          # Admin 注册 + 品牌配置
+│   ├── admin.site.site_title = "AgiQuant 量化交易系统"
+│   ├── admin.site.site_header = "AgiQuant 量化交易管理后台"
+│   ├── admin.site.index_title = "AgiQuant 管理后台首页"
+│   ├── CustomUserAdmin               # 自定义用户管理
+│   ├── StrategyInstanceAdmin         # 策略实例管理
+│   ├── OrderAdmin                    # 订单管理
+│   ├── TradeAdmin                    # 交易记录管理
+│   ├── DailyEquityAdmin              # 每日权益管理
+│   ├── PositionAdmin                 # 持仓快照管理
+│   ├── FundingAccountAdmin           # 资金账户管理
+│   ├── BacktestTaskAdmin             # 回测任务管理
+│   ├── RiskRuleAdmin                 # 风控规则管理
+│   ├── ThirdPartyConfigAdmin         # 第三方配置管理
+│   ├── NotificationAdmin             # 通知消息管理
+│   ├── NotificationConfigAdmin       # 通知配置管理
+│   └── AuditLogAdmin                 # 审计日志（只读）
+│
+├── models.py                         # ORM 模型（16张表）
+│   ├── StrategyInstance              # 策略实例表
+│   ├── Order                         # 订单表
+│   ├── Trade                         # 交易记录表
+│   ├── DailyEquity                   # 每日权益表
+│   ├── Position                      # 持仓快照表
+│   ├── FundingAccount                # 资金账户表
+│   ├── BacktestTask                  # 回测任务表
+│   ├── RiskRule                      # 风控规则表
+│   ├── ThirdPartyConfig              # 第三方配置表
+│   ├── Notification                  # 通知消息表
+│   ├── NotificationConfig            # 通知配置表
+│   └── AuditLog                      # 审计日志表
+│
+├── views.py                          # 自定义视图（28个）
+│   ├── call_fastapi()                # FastAPI 调用客户端
+│   ├── dashboard_view()              # 仪表盘页面
+│   ├── dashboard_stats_api()         # 统计数据 API
+│   ├── dashboard_returns_api()       # 收益曲线 API
+│   ├── dashboard_allocation_api()    # 资产配置 API
+│   ├── market_view()                 # 行情中心页面
+│   ├── market_data_api()             # 行情数据 API
+│   ├── kline_view()                  # K线图页面
+│   ├── kline_data_api()              # K线数据 API
+│   ├── strategy_view()               # 策略管理页面
+│   ├── strategy_list_api()           # 策略列表 API
+│   ├── strategy_action_api()         # 策略启停 API
+│   ├── studio_view()                 # 策略工坊页面
+│   ├── studio_save_api()             # 保存策略 API
+│   ├── studio_verify_api()           # 验证策略 API
+│   ├── studio_deploy_api()           # 部署策略 API
+│   ├── export_view()                 # 策略导出页面
+│   ├── export_strategy_api()         # 导出策略 API
+│   ├── backtest_view()               # 回测分析页面
+│   ├── backtest_run_api()            # 执行回测 API
+│   ├── backtest_tasks_api()          # 回测任务 API
+│   ├── optimizer_view()              # 参数优化页面
+│   ├── optimizer_run_api()           # 执行优化 API
+│   ├── portfolio_view()              # 投资组合页面
+│   ├── portfolio_summary_api()       # 组合概览 API
+│   ├── portfolio_equity_api()        # 权益曲线 API
+│   ├── attribution_view()            # 归因分析页面
+│   ├── attribution_data_api()        # 归因数据 API
+│   ├── risk_view()                   # 风险控制页面
+│   ├── circuit_breaker_view()        # 熔断管理页面
+│   ├── report_view()                 # 报告中心页面
+│   ├── report_generate_api()         # 生成报告 API
+│   ├── config_view()                 # 配置中心页面
+│   ├── datasource_view()             # 数据源管理页面
+│   ├── datasource_list_api()         # 数据源列表 API
+│   ├── datasource_check_api()        # 健康检查 API
+│   ├── factors_view()                # 因子库管理页面
+│   ├── factors_list_api()            # 因子列表 API
+│   └── factors_evaluate_api()        # 因子评估 API
+│
+├── config/                           # Django 配置目录
+│   ├── __init__.py
+│   ├── settings.py                   # Django 主配置
+│   │   ├── INSTALLED_APPS            # simpleui, django.contrib.admin, src.admin
+│   │   ├── MIDDLEWARE                # Django 中间件
+│   │   ├── DATABASES                 # SQLite（与FastAPI共用）
+│   │   ├── TEMPLATES                 # 模板配置（templates/目录）
+│   │   ├── STATIC_URL / STATIC_ROOT  # 静态文件配置
+│   │   ├── FASTAPI_BASE_URL          # FastAPI 服务地址
+│   │   ├── SIMPLEUI_LOGO             # 侧边栏 LOGO
+│   │   ├── SIMPLEUI_LOGIN_LOGO       # 登录页 LOGO
+│   │   ├── SIMPLEUI_INDEX            # 品牌名称
+│   │   ├── SIMPLEUI_HOME_TITLE       # 站点标题
+│   │   ├── SIMPLEUI_HOME_TEXT        # 首页标题
+│   │   ├── SIMPLEUI_ICON             # 菜单图标映射
+│   │   └── SIMPLEUI_CONFIG           # 完整菜单配置（11个菜单组）
+│   ├── urls.py                       # URL 路由配置
+│   │   ├── 仪表盘路由（4个）
+│   │   ├── 行情中心路由（2个）
+│   │   ├── K线图路由（2个）
+│   │   ├── 策略管理路由（3个）
+│   │   ├── 策略工坊路由（4个）
+│   │   ├── 策略导出路由（2个）
+│   │   ├── 回测分析路由（3个）
+│   │   ├── 参数优化路由（2个）
+│   │   ├── 归因分析路由（2个）
+│   │   ├── 投资组合路由（3个）
+│   │   ├── 风险控制路由（1个）
+│   │   ├── 熔断管理路由（1个）
+│   │   ├── 报告中心路由（2个）
+│   │   ├── 配置中心路由（1个）
+│   │   ├── 数据源管理路由（3个）
+│   │   ├── 因子库管理路由（3个）
+│   │   └── admin.site.urls           # Django Admin 原生
+│   └── wsgi.py                       # WSGI 入口
+│
+├── templates/                        # HTML 模板（17个文件）
+│   ├── base_site.html                # 基础模板
+│   ├── dashboard.html                # 仪表盘
+│   ├── market.html                   # 行情中心
+│   ├── kline.html                    # K线图（ECharts）
+│   ├── strategy.html                 # 策略管理
+│   ├── studio.html                   # 策略工坊
+│   ├── export.html                   # 策略导出
+│   ├── backtest.html                 # 回测分析
+│   ├── optimizer.html                # 参数优化
+│   ├── attribution.html              # 归因分析
+│   ├── portfolio.html                # 投资组合
+│   ├── risk.html                     # 风险控制
+│   ├── circuit_breaker.html          # 熔断管理
+│   ├── report.html                   # 报告中心
+│   ├── config.html                   # 配置中心
+│   ├── datasource.html               # 数据源管理
+│   └── factors.html                  # 因子库管理
+│
+└── static/                           # 静态文件
+    ├── css/
+    │   └── custom.css                # 自定义样式
+    ├── js/
+    │   ├── dashboard.js              # 仪表盘脚本
+    │   └── kline.js                  # K线图脚本
+    ├── img/
+    │   ├── logo.png                  # 侧边栏 LOGO
+    │   └── login_logo.png            # 登录页 LOGO
+    └── admin/                        # Django Admin 原生静态文件
+```
+
+
+## 第五章：脚本目录（sh/）详细结构
 
 ```
 sh/
@@ -303,7 +491,7 @@ sh/
 ```
 
 
-## 第五章：文档目录（docs/）详细结构
+## 第六章：文档目录（docs/）详细结构
 
 ```
 docs/
@@ -361,7 +549,7 @@ docs/
 ```
 
 
-## 第六章：数据库脚本目录（db/）详细结构
+## 第七章：数据库脚本目录（db/）详细结构
 
 ```
 db/
@@ -370,7 +558,7 @@ db/
 ```
 
 
-## 第七章：数据目录（data/）详细结构
+## 第八章：数据目录（data/）详细结构
 
 ```
 data/
@@ -389,44 +577,72 @@ data/
 ```
 
 
-## 第八章：文件统计
+## 第九章：Django Admin 功能页面清单
+
+| # | 页面 | 路径 | 模板文件 | 视图函数 |
+|:-:|------|------|----------|----------|
+| 1 | 仪表盘 | `/admin/dashboard/` | `dashboard.html` | `dashboard_view` |
+| 2 | 行情中心 | `/admin/market/` | `market.html` | `market_view` |
+| 3 | K线图 | `/admin/kline/` | `kline.html` | `kline_view` |
+| 4 | 策略管理 | `/admin/strategy/` | `strategy.html` | `strategy_view` |
+| 5 | 策略工坊 | `/admin/studio/` | `studio.html` | `studio_view` |
+| 6 | 策略导出 | `/admin/export/` | `export.html` | `export_view` |
+| 7 | 回测分析 | `/admin/backtest/` | `backtest.html` | `backtest_view` |
+| 8 | 参数优化 | `/admin/optimizer/` | `optimizer.html` | `optimizer_view` |
+| 9 | 归因分析 | `/admin/attribution/` | `attribution.html` | `attribution_view` |
+| 10 | 投资组合 | `/admin/portfolio/` | `portfolio.html` | `portfolio_view` |
+| 11 | 风险控制 | `/admin/risk/` | `risk.html` | `risk_view` |
+| 12 | 熔断管理 | `/admin/circuit-breaker/` | `circuit_breaker.html` | `circuit_breaker_view` |
+| 13 | 报告中心 | `/admin/report/` | `report.html` | `report_view` |
+| 14 | 配置中心 | `/admin/config/` | `config.html` | `config_view` |
+| 15 | 数据源管理 | `/admin/datasource/` | `datasource.html` | `datasource_view` |
+| 16 | 因子库管理 | `/admin/factors/` | `factors.html` | `factors_view` |
+
+
+## 第十章：文件统计
 
 | 目录 | 文件数 | 说明 |
 |------|:------:|------|
-| src/admin/ | 10 | ★ Django 管理后台（新增） |
+| src/admin/ | 30+ | ★ Django 管理后台（含模板/静态文件） |
 | src/api/ | 28 | API 路由 |
-| src/config/ | 6 | 配置层（+admin_settings.py） |
+| src/config/ | 5 | 配置层 |
 | src/core/ | 100+ | 核心业务逻辑 |
 | src/strategies/ | 21 | 20个策略 + custom目录 |
 | src/model/ | 3 | Kronos AI模型 |
-| sh/ | 3 | ★ 脚本文件（精简） |
+| sh/ | 3 | 脚本文件 |
 | docs/ | 40+ | 文档文件 |
 | db/ | 2 | 数据库脚本 |
 | 根目录 | 9 | 配置文件 |
 | **总计** | **300+** | |
 
 
-## 第九章：版本变更说明（V6.1 → V7.0）
+## 第十一章：版本变更说明（V7.0 → V7.1）
 
-| 变更项 | V6.1 | V7.0 | 说明 |
+| 变更项 | V7.0 | V7.1 | 说明 |
 |--------|:----:|:----:|------|
-| 管理后台 | Vue 3 前端 | Django Admin | 替换前端方案 |
-| 前端目录 | `src/web/` | 删除 | 不再使用独立前端 |
-| Admin 目录 | 无 | `src/admin/` | Django 管理后台 |
-| API 认证 | 自研 JWT | Django 统一用户管理 | 用户数据由 Django 管理 |
-| 脚本文件 | 10个 | 3个 | 精简无用脚本 |
-| 配置层 | `settings.py` | +`admin_settings.py` | 新增 Admin 配置 |
+| Admin 目录结构 | `apps/core/` | 扁平化结构 | 移除 `apps/core/`，文件直接放在 `admin/` 下 |
+| Admin 模型文件 | `apps/core/models.py` | `models.py` | 移至 admin 根目录 |
+| Admin 注册文件 | `apps/core/admin.py` | `admin.py` | 移至 admin 根目录 |
+| 视图文件 | 无 | `views.py` | 新增自定义视图 |
+| 模板目录 | `templates/admin/` | `templates/` | 模板直接放在 templates 目录下 |
+| 静态文件 | 无 | `static/` | 新增 CSS/JS/IMG 目录 |
+| 模板数量 | 1 个 | 17 个 | 新增所有功能页面模板 |
+| 静态文件 | 无 | 4 个 | CSS + JS + 图片 |
 
 
-## 第十章：关键路径说明
+## 第十二章：关键路径说明
 
 | 项目 | 路径 |
 |------|------|
 | **统一入口** | `src/main.py` |
-| **Django Admin** | `src/admin/` |
+| **Django Admin 根目录** | `src/admin/` |
 | **Django 配置** | `src/admin/config/settings.py` |
-| **Django 模型** | `src/admin/apps/core/models.py` |
-| **Admin 注册** | `src/admin/apps/core/admin.py` |
+| **Django URL 路由** | `src/admin/config/urls.py` |
+| **Django ORM 模型** | `src/admin/models.py` |
+| **Admin 注册** | `src/admin/admin.py` |
+| **自定义视图** | `src/admin/views.py` |
+| **HTML 模板** | `src/admin/templates/` |
+| **静态文件** | `src/admin/static/` |
 | **API 路由** | `src/api/v1_api.py` |
 | **认证 API** | `src/api/auth_api.py` |
 | **数据库会话** | `src/core/storage/session.py` |
@@ -438,7 +654,7 @@ data/
 | **数据根目录** | `data/` |
 
 
-## 第十一章：配置项说明
+## 第十三章：配置项说明
 
 | 配置项 | 默认值 | 说明 |
 |--------|--------|------|
@@ -449,9 +665,13 @@ data/
 | `HISTORY_DATA_SIMULATION_ENABLED` | `true` | 历史数据仿真开关 |
 | `DATA_ROOT` | `data/` | 数据存储根目录 |
 | `STRATEGY_PLUGIN_DIR` | `src/strategies` | 策略插件目录 |
+| `SIMPLEUI_LOGO` | `/static/img/logo.png` | 侧边栏 LOGO |
+| `SIMPLEUI_LOGIN_LOGO` | `/static/img/login_logo.png` | 登录页 LOGO |
+| `SIMPLEUI_INDEX` | `AgiQuant` | 品牌名称 |
+| `FASTAPI_BASE_URL` | `http://localhost:8000/api/v1` | FastAPI 服务地址 |
 
 
-## 第十二章：版本记录
+## 第十四章：版本记录
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
@@ -462,7 +682,9 @@ data/
 | V5.0 | 2026-06-23 | 新增通知/因子/沙箱/Kronos |
 | V6.0 | 2026-06-23 | 全功能版 |
 | V6.1 | 2026-06-24 | 模拟数据源更名为 simulated |
-| **V7.0** | **2026-06-25** | ★ **Django Admin 替代 Vue 前端** |
+| V7.0 | 2026-06-25 | ★ Django Admin 替代 Vue 前端 |
+| **V7.1** | **2026-06-26** | ★ **更新 Admin 目录结构（扁平化）** |
 
 
 **文档结束**
+```
