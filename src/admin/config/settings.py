@@ -114,11 +114,18 @@ USE_I18N = True
 USE_TZ = True
 
 # ============================================================
-# 静态文件
+# ★ 静态文件配置
 # ============================================================
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "static"
+
+# 注意：STATICFILES_DIRS 用于开发环境额外的静态文件目录
+# 由于静态文件已经在 src/admin/static/ 下，不需要额外配置
+# 如果需要从其他地方加载静态文件，可以添加：
+# STATICFILES_DIRS = [
+#     BASE_DIR / "static",
+# ]
 
 # ============================================================
 # FastAPI 配置（供自定义视图调用）
@@ -127,19 +134,41 @@ STATIC_ROOT = BASE_DIR / "static"
 FASTAPI_BASE_URL = os.getenv("FASTAPI_BASE_URL", "http://localhost:8000/api/v1")
 
 # ============================================================
-# SimpleUI 配置（包含所有功能菜单和操作按钮）
+# ★ SimpleUI 品牌与 LOGO 配置
 # ============================================================
+
+# 站点标题（显示在浏览器标签栏）
+SIMPLEUI_HOME_TITLE = "AgiQuant 量化交易系统"
+
+# 首页标题（显示在首页页面）
+SIMPLEUI_HOME_TEXT = "AgiQuant 量化交易管理后台"
+
+# ★ LOGO 配置（根据您的实际目录结构）
+# 静态文件目录: src/admin/static/
+# 访问路径: /static/xxx
+# 因此 LOGO 路径为: /static/img/logo.png
+
+# 侧边栏 LOGO（推荐尺寸: 200x50）
+SIMPLEUI_LOGO = "/static/img/logo.svg"
+
+# 登录页 LOGO（推荐尺寸: 200x80）
+SIMPLEUI_LOGIN_LOGO = "/static/img/logo.svg"
+
+# ★ 品牌名称（如果不想用图片 LOGO，可以只显示文字）
+# 如果 LOGO 图片加载失败，会显示此文字
+SIMPLEUI_INDEX = "AgiQuant"
 
 # 关闭 SimpleUI 的统计和首页信息
 SIMPLEUI_HOME_INFO = False
 SIMPLEUI_ANALYSIS = False
 SIMPLEUI_HOME_QUICK = True
 
-# 菜单图标
+# 菜单图标（Font Awesome 5 有效图标）
+# 参考：https://fontawesome.com/v5/search
 SIMPLEUI_ICON = {
     "仪表盘": "fas fa-tachometer-alt",
     "行情中心": "fas fa-chart-line",
-    "K线图": "fas fa-candlestick-chart",
+    "K线图": "fas fa-chart-bar",
     "策略管理": "fas fa-robot",
     "策略实例": "fas fa-list",
     "策略工坊": "fas fa-pencil-alt",
@@ -208,7 +237,7 @@ SIMPLEUI_CONFIG = {
                 },
                 {
                     "name": "K线图",
-                    "icon": "fas fa-candlestick-chart",
+                    "icon": "fas fa-chart-bar",
                     "url": "/admin/kline/"
                 }
             ]
