@@ -18,6 +18,7 @@
 - 配置文件路径和级别通过 settings 管理
 """
 
+import os
 import sys
 from pathlib import Path
 from loguru import logger
@@ -49,7 +50,7 @@ def setup_logger():
     )
 
     # ===== 文件输出 =====
-    log_file = Path(settings.LOG_FILE)
+    log_file = Path(os.path.expanduser(settings.LOG_FILE))
     log_file.parent.mkdir(parents=True, exist_ok=True)
 
     logger.add(
