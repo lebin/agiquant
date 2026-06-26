@@ -294,7 +294,6 @@ TRADING_INTERFACES = [
 
 @router.get("/data_sources", summary="获取所有数据源列表")
 async def list_data_sources(
-    current_user: dict = Depends(get_current_user)
 ):
     """获取所有数据源列表及状态"""
     try:
@@ -330,7 +329,6 @@ async def list_data_sources(
 @router.post("/data_sources/{name}/check", summary="健康检查数据源")
 async def check_data_source(
     name: str,
-    current_user: dict = Depends(require_permission("config:read"))
 ):
     """对指定数据源进行健康检查"""
     try:
@@ -376,7 +374,6 @@ async def check_data_source(
 @router.post("/data_sources/{name}/enable", summary="启用数据源")
 async def enable_data_source(
     name: str,
-    current_user: dict = Depends(require_permission("config:update"))
 ):
     """启用指定数据源"""
     try:
@@ -398,7 +395,6 @@ async def enable_data_source(
 @router.post("/data_sources/{name}/disable", summary="禁用数据源")
 async def disable_data_source(
     name: str,
-    current_user: dict = Depends(require_permission("config:update"))
 ):
     """禁用指定数据源"""
     try:
@@ -419,7 +415,6 @@ async def disable_data_source(
 
 @router.get("/trading_interfaces", summary="获取所有交易接口列表")
 async def list_trading_interfaces(
-    current_user: dict = Depends(get_current_user)
 ):
     """获取所有交易接口列表及状态"""
     try:
@@ -435,7 +430,6 @@ async def list_trading_interfaces(
 @router.post("/trading_interfaces/{name}/check", summary="健康检查交易接口")
 async def check_trading_interface(
     name: str,
-    current_user: dict = Depends(require_permission("config:read"))
 ):
     """对指定交易接口进行健康检查"""
     try:

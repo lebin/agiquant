@@ -72,7 +72,6 @@ loader = BacktestDataLoader(data_source_factory)
 @router.post("/run", summary="执行回测")
 async def run_backtest(
     request: BacktestRequest,
-    current_user: dict = Depends(require_permission("backtest:create"))
 ):
     """
     执行回测（VectorBT）
@@ -135,7 +134,6 @@ async def run_backtest(
 @router.post("/compare", summary="执行回测对比")
 async def compare_backtest(
     request: CompareRequest,
-    current_user: dict = Depends(require_permission("backtest:create"))
 ):
     """执行回测对比"""
     try:
@@ -168,7 +166,6 @@ async def list_backtest_tasks(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     status: Optional[str] = Query(None),
-    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的回测任务列表（多租户隔离）"""
     try:
@@ -213,7 +210,6 @@ async def list_backtest_tasks(
 @router.get("/tasks/{task_id}", summary="获取回测任务详情")
 async def get_backtest_task(
     task_id: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """获取回测任务详情及结果"""
     try:
@@ -245,7 +241,6 @@ async def get_backtest_task(
 @router.delete("/tasks/{task_id}", summary="删除回测任务")
 async def delete_backtest_task(
     task_id: str,
-    current_user: dict = Depends(require_permission("backtest:delete"))
 ):
     """删除回测任务"""
     try:

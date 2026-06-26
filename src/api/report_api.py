@@ -72,7 +72,6 @@ def get_report_generator():
 @router.post("/generate", summary="生成报告")
 async def generate_report(
     request: ReportRequest,
-    current_user: dict = Depends(require_permission("report:create"))
 ):
     """
     生成策略报告
@@ -116,7 +115,6 @@ async def list_reports(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     report_type: Optional[str] = None,
-    current_user: dict = Depends(get_current_user)
 ):
     """
     获取报告列表
@@ -144,7 +142,6 @@ async def list_reports(
 @router.get("/download/{report_id}", summary="下载报告")
 async def download_report(
     report_id: str,
-    current_user: dict = Depends(require_permission("report:read"))
 ):
     """
     下载报告文件
@@ -171,7 +168,6 @@ async def download_report(
 @router.post("/schedule", summary="创建定时报告")
 async def create_schedule_report(
     request: ScheduleReportRequest,
-    current_user: dict = Depends(require_permission("report:create"))
 ):
     """
     创建定时报告任务
@@ -196,7 +192,6 @@ async def create_schedule_report(
 
 @router.get("/schedules", summary="获取定时报告列表")
 async def list_schedules(
-    current_user: dict = Depends(get_current_user)
 ):
     """
     获取定时报告任务列表
@@ -216,7 +211,6 @@ async def list_schedules(
 @router.delete("/schedules/{schedule_id}", summary="删除定时报告")
 async def delete_schedule(
     schedule_id: str,
-    current_user: dict = Depends(require_permission("report:delete"))
 ):
     """
     删除定时报告任务

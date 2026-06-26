@@ -131,7 +131,6 @@ async def health_check():
 
 @router.get("/components", summary="获取组件状态")
 async def get_component_status(
-    current_user: dict = Depends(require_permission("system:read"))
 ):
     """
     获取详细组件状态（需要认证）
@@ -145,7 +144,6 @@ async def get_component_status(
 
 @router.get("/database", summary="数据库健康检查")
 async def check_database(
-    current_user: dict = Depends(require_permission("system:read"))
 ):
     """检查数据库连接状态"""
     try:
@@ -169,7 +167,6 @@ async def check_database(
 
 @router.get("/data-sources", summary="数据源健康检查")
 async def check_data_sources(
-    current_user: dict = Depends(require_permission("system:read"))
 ):
     """检查所有数据源状态"""
     try:
@@ -190,7 +187,6 @@ async def check_data_sources(
 
 @router.get("/trading-interfaces", summary="交易接口健康检查")
 async def check_trading_interfaces(
-    current_user: dict = Depends(require_permission("system:read"))
 ):
     """检查所有交易接口状态"""
     try:

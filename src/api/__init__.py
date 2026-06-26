@@ -38,7 +38,6 @@ API 层 - 按需导出
 
 # ==================== API 路由 ====================
 from .v1_api import router as v1_router
-from .auth_api import router as auth_router
 from .portfolio_api import router as portfolio_router
 from .strategy_api import router as strategy_router
 from .strategy_instance_api import router as strategy_instance_router
@@ -66,13 +65,11 @@ from .audit_api import router as audit_router
 from .health_api import router as health_router
 
 # ==================== 依赖注入 ====================
-from .dependencies import get_db_session, get_current_user, require_permission
 
 # ==================== 导出列表 ====================
 __all__ = [
     # 路由
     'v1_router',
-    'auth_router',
     'portfolio_router',
     'strategy_router',
     'strategy_instance_router',
@@ -100,6 +97,4 @@ __all__ = [
     'health_router',
     # 依赖注入
     'get_db_session',
-    'get_current_user',
-    'require_permission',
 ]

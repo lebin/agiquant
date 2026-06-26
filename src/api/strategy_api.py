@@ -135,7 +135,6 @@ async def list_strategies(
 @router.get("/{strategy_id}/status", summary="获取策略状态")
 async def get_strategy_status(
     strategy_id: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """获取策略运行状态"""
     strategy = get_strategy_manager().get_strategy(strategy_id)
@@ -147,7 +146,6 @@ async def get_strategy_status(
 @router.post("/{strategy_id}/start", summary="启动策略")
 async def start_strategy(
     strategy_id: str,
-    current_user: dict = Depends(require_permission("strategy:start"))
 ):
     """启动策略"""
     strategy = get_strategy_manager().get_strategy(strategy_id)
@@ -161,7 +159,6 @@ async def start_strategy(
 @router.post("/{strategy_id}/stop", summary="停止策略")
 async def stop_strategy(
     strategy_id: str,
-    current_user: dict = Depends(require_permission("strategy:stop"))
 ):
     """停止策略"""
     strategy = get_strategy_manager().get_strategy(strategy_id)
@@ -175,7 +172,6 @@ async def stop_strategy(
 @router.post("/{strategy_id}/pause", summary="暂停策略")
 async def pause_strategy(
     strategy_id: str,
-    current_user: dict = Depends(require_permission("strategy:stop"))
 ):
     """暂停策略"""
     strategy = get_strategy_manager().get_strategy(strategy_id)
@@ -188,7 +184,6 @@ async def pause_strategy(
 @router.post("/{strategy_id}/resume", summary="恢复策略")
 async def resume_strategy(
     strategy_id: str,
-    current_user: dict = Depends(require_permission("strategy:start"))
 ):
     """恢复策略"""
     strategy = get_strategy_manager().get_strategy(strategy_id)
@@ -202,7 +197,6 @@ async def resume_strategy(
 async def switch_mode(
     strategy_id: str,
     request: ModeSwitchRequest,
-    current_user: dict = Depends(require_permission("strategy:update"))
 ):
     """切换策略模式（模拟/实盘）"""
     if get_param_manager().switch_mode(strategy_id, request.mode):
@@ -224,7 +218,6 @@ async def get_strategy_params(
 async def update_strategy_params(
     strategy_id: str,
     request: ParamUpdateRequest,
-    current_user: dict = Depends(require_permission("strategy:update"))
 ):
     """更新策略参数（模拟盘/实盘）"""
     if get_param_manager().update_params(strategy_id, request.mode, request.params):

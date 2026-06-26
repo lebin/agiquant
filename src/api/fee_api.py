@@ -55,7 +55,6 @@ class MarginCalculateRequest(BaseModel):
 @router.post("/calculate", summary="计算交易费用")
 async def calculate_fee(
     request: FeeCalculateRequest,
-    current_user: dict = Depends(get_current_user)
 ):
     """
     计算交易费用
@@ -88,7 +87,6 @@ async def calculate_fee(
 @router.post("/margin/calculate", summary="计算期货保证金")
 async def calculate_margin(
     request: MarginCalculateRequest,
-    current_user: dict = Depends(get_current_user)
 ):
     """
     计算期货保证金
@@ -119,7 +117,6 @@ async def calculate_margin(
 @router.get("/config/{symbol}", summary="获取费用配置")
 async def get_fee_config(
     symbol: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """
     获取品种的费用配置

@@ -50,7 +50,6 @@ def get_config_center():
 
 @router.get("/sources", summary="获取所有数据源和交易接口")
 async def get_all_sources(
-    current_user: dict = Depends(get_current_user)
 ):
     """获取所有数据源和交易接口信息"""
     return get_config_center().get_all_sources()
@@ -59,7 +58,6 @@ async def get_all_sources(
 @router.get("/data_source/{symbol}", summary="获取品种的数据源")
 async def get_data_source(
     symbol: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """获取指定品种的当前数据源"""
     return {
@@ -72,7 +70,6 @@ async def get_data_source(
 async def set_data_source(
     symbol: str,
     request: SourceUpdateRequest,
-    current_user: dict = Depends(require_permission("config:update"))
 ):
     """设置指定品种的数据源"""
     try:
@@ -90,7 +87,6 @@ async def set_data_source(
 @router.get("/trading_source/{symbol}", summary="获取品种的交易接口")
 async def get_trading_source(
     symbol: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """获取指定品种的当前交易接口"""
     return {
@@ -103,7 +99,6 @@ async def get_trading_source(
 async def set_trading_source(
     symbol: str,
     request: SourceUpdateRequest,
-    current_user: dict = Depends(require_permission("config:update"))
 ):
     """设置指定品种的交易接口"""
     try:

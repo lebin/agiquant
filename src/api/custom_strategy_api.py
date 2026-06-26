@@ -131,7 +131,6 @@ def security_scan(code: str) -> tuple[bool, str]:
 @router.post("/save", summary="保存自定义策略")
 async def save_strategy(
     data: StrategyCodeCreate,
-    current_user: dict = Depends(require_permission("strategy:create"))
 ):
     """保存用户编写的策略代码"""
     try:
@@ -177,7 +176,6 @@ async def save_strategy(
 @router.get("/list", summary="获取自定义策略列表")
 async def list_strategies(
     status: Optional[str] = None,
-    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的所有自定义策略"""
     try:
@@ -210,7 +208,6 @@ async def list_strategies(
 @router.get("/{strategy_id}", summary="获取自定义策略源码")
 async def get_strategy(
     strategy_id: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """获取策略详情和源码（解密后）"""
     try:
@@ -244,7 +241,6 @@ async def get_strategy(
 @router.delete("/{strategy_id}", summary="删除自定义策略")
 async def delete_strategy(
     strategy_id: str,
-    current_user: dict = Depends(require_permission("strategy:delete"))
 ):
     """删除自定义策略（如果未部署）"""
     try:
@@ -279,7 +275,6 @@ async def delete_strategy(
 @router.post("/{strategy_id}/verify", summary="验证策略语法")
 async def verify_strategy(
     strategy_id: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """验证策略是否符合BaseStrategy规范"""
     try:
@@ -342,7 +337,6 @@ async def verify_strategy(
 async def deploy_strategy(
     strategy_id: str,
     environment: str = "sim",
-    current_user: dict = Depends(require_permission("strategy:deploy"))
 ):
     """将自定义策略部署到运行时环境（热加载）"""
     try:
@@ -395,7 +389,6 @@ async def deploy_strategy(
 @router.post("/{strategy_id}/undeploy", summary="卸载策略")
 async def undeploy_strategy(
     strategy_id: str,
-    current_user: dict = Depends(require_permission("strategy:deploy"))
 ):
     """从运行时环境卸载策略"""
     try:

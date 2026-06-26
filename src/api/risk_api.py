@@ -70,7 +70,6 @@ class CircuitBreakerCreate(BaseModel):
 @router.post("/risk/rules", summary="创建风控规则")
 async def create_risk_rule(
     rule: RiskRuleCreate,
-    current_user: dict = Depends(require_permission("risk:create"))
 ):
     """创建风控规则"""
     try:
@@ -107,7 +106,6 @@ async def list_risk_rules(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     rule_type: Optional[str] = Query(None),
-    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的风控规则列表（多租户隔离）"""
     try:
@@ -161,7 +159,6 @@ async def list_risk_rules(
 async def update_risk_rule(
     rule_id: int,
     update_data: RiskRuleUpdate,
-    current_user: dict = Depends(require_permission("risk:update"))
 ):
     """更新风控规则（乐观锁）"""
     try:
@@ -225,7 +222,6 @@ async def update_risk_rule(
 @router.delete("/risk/rules/{rule_id}", summary="删除风控规则")
 async def delete_risk_rule(
     rule_id: int,
-    current_user: dict = Depends(require_permission("risk:delete"))
 ):
     """删除风控规则"""
     try:
@@ -255,7 +251,6 @@ async def delete_risk_rule(
 @router.post("/risk/rules/{rule_id}/enable", summary="启用风控规则")
 async def enable_risk_rule(
     rule_id: int,
-    current_user: dict = Depends(require_permission("risk:update"))
 ):
     """启用风控规则（乐观锁）"""
     try:
@@ -283,7 +278,6 @@ async def enable_risk_rule(
 @router.post("/risk/rules/{rule_id}/disable", summary="禁用风控规则")
 async def disable_risk_rule(
     rule_id: int,
-    current_user: dict = Depends(require_permission("risk:update"))
 ):
     """禁用风控规则（乐观锁）"""
     try:
@@ -311,7 +305,6 @@ async def disable_risk_rule(
 @router.post("/risk/check/{order_id}", summary="订单风控检查")
 async def check_order_risk(
     order_id: int,
-    current_user: dict = Depends(get_current_user)
 ):
     """对订单进行风控检查"""
     try:
@@ -371,7 +364,6 @@ async def check_order_risk(
 
 @router.get("/risk/monitor", summary="风险监控面板")
 async def get_risk_monitor(
-    current_user: dict = Depends(get_current_user)
 ):
     """获取风险监控面板数据"""
     try:
@@ -397,7 +389,6 @@ async def get_risk_monitor(
 
 @router.get("/risk/circuit-breaker/rules", summary="获取熔断规则列表")
 async def list_circuit_breaker_rules(
-    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的所有熔断规则"""
     user_id = current_user.get("id")
@@ -409,7 +400,6 @@ async def list_circuit_breaker_rules(
 @router.post("/risk/circuit-breaker/rules", summary="创建熔断规则")
 async def create_circuit_breaker_rule(
     rule: CircuitBreakerCreate,
-    current_user: dict = Depends(require_permission("risk:create"))
 ):
     """创建熔断规则"""
     user_id = current_user.get("id")
@@ -422,7 +412,6 @@ async def create_circuit_breaker_rule(
 @router.post("/risk/circuit-breaker/{rule_id}/reset", summary="重置熔断")
 async def reset_circuit_breaker(
     rule_id: int,
-    current_user: dict = Depends(require_permission("risk:update"))
 ):
     """手动重置熔断"""
     user_id = current_user.get("id")

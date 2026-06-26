@@ -76,7 +76,6 @@ evaluator = FactorEvaluator()
 @router.get("/list", summary="获取因子列表")
 async def list_factors(
     category: Optional[str] = Query(None, description="分类: technical/fundamental/sentiment/custom"),
-    current_user: dict = Depends(get_current_user)
 ):
     """获取所有因子列表"""
     try:
@@ -107,7 +106,6 @@ async def list_factors(
 @router.get("/{factor_name}", summary="获取因子详情")
 async def get_factor_detail(
     factor_name: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """获取因子详情"""
     try:
@@ -127,7 +125,6 @@ async def get_factor_detail(
 @router.post("/register", summary="注册自定义因子")
 async def register_factor(
     request: FactorRegisterRequest,
-    current_user: dict = Depends(require_permission("factor:create"))
 ):
     """注册自定义因子"""
     user_id = current_user.get("id")
@@ -164,7 +161,6 @@ async def register_factor(
 @router.post("/evaluate", summary="评估因子有效性")
 async def evaluate_factor(
     request: FactorEvaluateRequest,
-    current_user: dict = Depends(require_permission("factor:evaluate"))
 ):
     """
     评估因子有效性
@@ -222,7 +218,6 @@ async def evaluate_factor(
 
 @router.get("/builtin/technical", summary="获取内置技术因子")
 async def get_technical_factors(
-    current_user: dict = Depends(get_current_user)
 ):
     """获取所有内置技术因子（17个）"""
     return {
@@ -233,7 +228,6 @@ async def get_technical_factors(
 
 @router.get("/builtin/fundamental", summary="获取内置基本面因子")
 async def get_fundamental_factors(
-    current_user: dict = Depends(get_current_user)
 ):
     """获取所有内置基本面因子（16个）"""
     return {

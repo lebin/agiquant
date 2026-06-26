@@ -64,7 +64,6 @@ class NotificationConfigUpdate(BaseModel):
 
 @router.get("/unread-count", summary="获取未读消息数量")
 async def get_unread_count(
-    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的未读消息数量（红点数据源）"""
     user_id = current_user.get("id")
@@ -87,7 +86,6 @@ async def get_notifications(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     type: Optional[str] = Query(None, description="通知类型: system/trade/risk/strategy/report"),
-    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的通知列表（分页）"""
     user_id = current_user.get("id")
@@ -134,7 +132,6 @@ async def get_notifications(
 @router.post("/{notification_id}/read", summary="标记消息为已读")
 async def mark_as_read(
     notification_id: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """标记单条消息为已读"""
     user_id = current_user.get("id")
@@ -162,7 +159,6 @@ async def mark_as_read(
 
 @router.post("/mark-all-read", summary="全部标记已读")
 async def mark_all_read(
-    current_user: dict = Depends(get_current_user)
 ):
     """将所有未读消息标记为已读"""
     user_id = current_user.get("id")
@@ -186,7 +182,6 @@ async def mark_all_read(
 
 @router.get("/config", summary="获取通知配置")
 async def get_config(
-    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的通知配置"""
     user_id = current_user.get("id")
@@ -227,7 +222,6 @@ async def get_config(
 @router.post("/config", summary="更新通知配置")
 async def update_config(
     data: NotificationConfigUpdate,
-    current_user: dict = Depends(require_permission("config:update"))
 ):
     """更新当前用户的通知配置"""
     user_id = current_user.get("id")

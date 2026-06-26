@@ -32,7 +32,6 @@ API 版本 v1 路由聚合
 
 from fastapi import APIRouter
 
-from .auth_api import router as auth_router
 from .portfolio_api import router as portfolio_router
 from .strategy_api import router as strategy_router
 from .strategy_instance_api import router as strategy_instance_router
@@ -64,7 +63,6 @@ router = APIRouter(prefix="/v1")
 # ==================== 注册所有路由 ====================
 
 # 认证管理
-router.include_router(auth_router, prefix="/auth", tags=["认证管理"])
 
 # 投资组合管理
 router.include_router(portfolio_router, prefix="/portfolio", tags=["投资组合"])

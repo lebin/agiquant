@@ -267,7 +267,6 @@ if __name__ == "__main__":
 @router.post("/strategy", summary="导出策略")
 async def export_strategy(
     request: ExportRequest,
-    current_user: dict = Depends(require_permission("strategy:read"))
 ):
     """导出策略到指定格式"""
     user_id = current_user.get("id")
@@ -326,7 +325,6 @@ async def export_strategy(
 async def batch_export(
     strategy_ids: List[str],
     format: str = Query("json"),
-    current_user: dict = Depends(require_permission("strategy:read"))
 ):
     """批量导出策略为ZIP包"""
     user_id = current_user.get("id")

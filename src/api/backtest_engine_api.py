@@ -65,7 +65,6 @@ class PortfolioBacktestRequest(BaseModel):
 @router.post("/tasks", summary="创建回测任务")
 async def create_backtest_task(
     task: BacktestTaskCreate,
-    current_user: dict = Depends(require_permission("backtest:create"))
 ):
     """创建并执行回测任务"""
     try:
@@ -140,7 +139,6 @@ async def list_backtest_tasks(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     instance_id: Optional[int] = Query(None),
-    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的回测任务列表"""
     try:
@@ -185,7 +183,6 @@ async def list_backtest_tasks(
 @router.get("/tasks/{task_id}", summary="获取回测任务详情")
 async def get_backtest_task(
     task_id: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """获取回测任务详情及结果"""
     try:
@@ -216,7 +213,6 @@ async def get_backtest_task(
 @router.delete("/tasks/{task_id}", summary="删除回测任务")
 async def delete_backtest_task(
     task_id: str,
-    current_user: dict = Depends(require_permission("backtest:delete"))
 ):
     """删除回测任务"""
     try:
@@ -247,7 +243,6 @@ async def delete_backtest_task(
 async def generate_backtest_report(
     task_id: str,
     format: str = Query("html"),
-    current_user: dict = Depends(require_permission("report:create"))
 ):
     """生成回测报告（HTML/PDF/Excel）"""
     try:
@@ -278,7 +273,6 @@ async def generate_backtest_report(
 @router.post("/portfolio", summary="执行组合回测")
 async def run_portfolio_backtest(
     request: PortfolioBacktestRequest,
-    current_user: dict = Depends(require_permission("backtest:create"))
 ):
     """执行组合回测"""
     try:

@@ -356,8 +356,9 @@ mypy>=1.8.0
 
 captcha>=0.7.1
 pillow>=12.2.0
-# FastAPI-Amis-Admin: 基于FastAPI和Amis的后台管理框架
-# - 提供开箱即用的管理界面
-# - 支持CRUD操作
-fastapi_amis_admin>=0.7.3
-fastapi_user_auth>=0.7.3
+
+# ============================================================
+# Django Admin 管理后台
+# ============================================================
+django>=5.2.1,<6.0
+django-simpleui>=2026.1.13

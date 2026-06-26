@@ -4,56 +4,59 @@
 **制定日期**：2026年6月25日
 **项目名称**：AgiQuant（吉宽）
 **系统版本**：V5.3.0
-**技术方案**：FastAPI + FastAPI-Amis-Admin
+**技术方案**：FastAPI + Django Admin（统一用户管理）
 
 
 ## 第一章：文档概述
 
-### 1.1 编写目的
+### 1.1 文档定位
 
-本文档全面、系统地阐述 AgiQuant 量化交易系统后端的功能模块、核心业务流程和架构设计。**V2.0 版本基于 FastAPI-Amis-Admin 方案重构前端管理界面，后端核心业务逻辑保持不变**，仅用户认证与权限管理模块采用 FastAPI-Amis-Admin 内置方案。
+本文档全面、系统地阐述 AgiQuant 量化交易系统后端的功能模块、核心业务流程和架构设计。V2.0 版本基于 **FastAPI + Django Admin 统一用户管理**方案，后端业务逻辑保持不变，用户认证由 Django 统一管理。
 
-### 1.2 适用范围
+### 1.2 技术架构总览
 
-本文档适用于系统开发者、架构师、测试工程师和运维工程师，用于理解系统架构、核心流程和模块职责。
+| 组件 | 技术 | 说明 |
+|------|------|------|
+| **Web框架** | FastAPI | 高性能异步API框架 |
+| **管理后台** | Django Admin + django-simpleui | 内部管理界面 |
+| **ORM** | SQLAlchemy + Django ORM | 共用同一数据库 |
+| **认证** | Django 统一用户管理 | Admin 用 Session，App 用 JWT |
+| **部署** | 单服务（FastAPI 挂载 Django） | 统一端口 8000 |
+| **数据处理** | Pandas/NumPy | K线数据处理 |
+| **回测** | VectorBT | 向量化高速回测 |
+| **优化** | Optuna | 贝叶斯参数优化 |
+| **加密** | cryptography | AES-256-GCM |
 
-### 1.3 关键变更说明
 
-| 变更项 | 旧方案 | 新方案 |
-|--------|--------|--------|
-| 用户认证 | 自研 JWT + HttpOnly Cookie | FastAPI-Amis-Admin 内置认证 |
-| 用户存储 | 内存字典 `USERS_DB` | FastAPI-Amis-Admin 数据库用户表 |
-| 权限管理 | 手动 `require_permission` | FastAPI-Amis-Admin 内置 RBAC |
-| 前端框架 | Vue 3 + TypeScript | FastAPI-Amis-Admin（Amis） |
-| 前端部署 | 独立服务 | 挂载在 FastAPI 同一进程 |
-
-
-## 第二章：系统架构总览
+## 第二章：系统架构
 
 ### 2.1 分层架构
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                             用户层 (User Layer)                             │
-│                    Web控制台  │  手机App  │  小程序                          │
+│                             用户层                                         │
+│         Web控制台  │  手机App  │  小程序  │  第三方系统                     │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│                             接入层 (Access Layer)                           │
-│              REST API (FastAPI)  │  WebSocket  │  统一认证                   │
+│                             接入层                                         │
+│              REST API (FastAPI)  │  WebSocket  │  统一认证                  │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│                             业务层 (Business Layer)                         │
+│                             业务层                                         │
 │  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐             │
 │  │ 策略引擎 │ │ 回测引擎 │ │ 执行引擎 │ │ 风控引擎 │ │ 分析引擎 │             │
 │  └─────────┘ └─────────┘ └─────────┘ └─────────┘ └─────────┘             │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│                             数据层 (Data Layer)                             │
+│                             数据层                                         │
 │  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐                         │
 │  │ 数据源   │ │ 存储层   │ │ 缓存层   │ │ 因子库   │                         │
 │  └─────────┘ └─────────┘ └─────────┘ └─────────┘                         │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│                             集成层 (Integration Layer)                      │
+│                             集成层                                         │
 │  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐                         │
 │  │ 数据源   │ │ 交易接口 │ │ 通知渠道 │ │ AI模型   │                         │
 │  └─────────┘ └─────────┘ └─────────┘ └─────────┘                         │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                             Django Admin（内部管理）                       │
+│  用户管理  │  角色管理  │  业务数据管理  │  系统监控                        │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -65,61 +68,108 @@
 | **安全导入** | 缺少依赖包仅警告，不阻断系统启动 |
 | **插件化** | 策略、数据源、交易接口均可插拔扩展 |
 | **多租户隔离** | 所有数据表包含 `user_id`，用户数据完全隔离 |
-| **配置即代码** | 环境变量管理所有配置，敏感信息加密存储 |
+| **统一用户管理** | Django 统一管理用户，FastAPI 通过 JWT 调用 Django 认证 |
 | **乐观锁** | 关键资源使用 `version` 字段防并发 |
 
-### 2.3 技术栈
 
-| 层级 | 技术 | 版本 | 说明 |
-|------|------|------|------|
-| Web框架 | FastAPI | 0.115.0+ | 高性能异步API框架 |
-| Admin框架 | FastAPI-Amis-Admin | 最新 | 管理后台 + 权限管理 |
-| ASGI服务器 | Uvicorn | 0.30.0+ | 标准ASGI服务器 |
-| ORM | SQLAlchemy | 2.0.36+ | 支持同步/异步双模式 |
-| 数据库 | SQLite/MariaDB/PostgreSQL | - | 开发/生产灵活切换 |
-| 数据处理 | Pandas/NumPy | 2.2.0+/2.0.0+ | K线数据处理和分析 |
-| 回测 | VectorBT | 0.25.0+ | 向量化高速回测 |
-| 优化 | Optuna | 3.6.0+ | 贝叶斯参数优化 |
-| 日志 | Loguru | 0.7.2+ | 结构化日志+脱敏 |
-| 加密 | cryptography | 43.0.0+ | AES-256-GCM |
+## 第三章：统一认证架构
+
+### 3.1 认证架构图
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          统一认证架构                                      │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                    Django 用户表 (auth_user)                         │    │
+│  │  唯一用户来源：Admin 用户 + App 用户                                │    │
+│  │  username │ password │ is_active │ is_staff │ is_superuser         │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                    │                                        │
+│              ┌─────────────────────┴─────────────────────┐                  │
+│              ▼                                           ▼                  │
+│  ┌───────────────────────────┐       ┌───────────────────────────────┐     │
+│  │      Django Admin         │       │      FastAPI JWT 认证         │     │
+│  │  Session + Cookie 认证    │       │  authenticate(username, pwd)  │     │
+│  │  用户: 运营/管理员        │       │  用户: App/小程序/第三方      │     │
+│  └───────────────────────────┘       └───────────────────────────────┘     │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 3.2 认证方式对比
+
+| 接入端 | 认证方式 | 用户来源 | 说明 |
+|--------|----------|----------|------|
+| **Web (Admin)** | Django Session + Cookie | Django `auth_user` | 浏览器管理后台 |
+| **App/小程序** | JWT Token | Django `auth_user` | 移动端 API 调用 |
+| **第三方系统** | API Key（预留） | Django `auth_user` | 系统间集成 |
+
+### 3.3 用户角色与权限
+
+| 角色 | 权限范围 | 说明 |
+|------|----------|------|
+| **超级管理员** | `is_superuser=True`, `is_staff=True` | 所有权限 |
+| **运营人员** | `is_staff=True` | 管理业务数据 |
+| **只读观察员** | `is_staff=True`, 只读权限 | 仅查看数据 |
+| **App 用户** | `is_staff=False`, `is_active=True` | 仅 App 访问 |
 
 
-## 第三章：应用入口与配置层
+## 第四章：应用入口与配置层
 
-### 3.1 应用入口（src/main.py）
+### 4.1 应用入口（src/main.py）
 
-**职责**：FastAPI 应用创建、路由注册、中间件配置、DashGo 前端挂载
+**职责**：FastAPI 应用创建、路由注册、Django Admin 挂载
 
 **核心逻辑**：
-1. 创建 FastAPI 应用
-2. CORS 中间件配置
-3. 注册 API 路由（v1 + auth + WebSocket）
-4. 挂载 DashGo 前端（FastAPI-Amis-Admin）
-5. 健康检查接口
+```python
+# 1. 创建 FastAPI 应用
+app = FastAPI(title="AgiQuant", version="5.3.0")
 
-**设计要点**：
-- 启动时不加载任何第三方数据源 SDK
-- 所有适配器采用懒加载
-- 健康检查不依赖外部服务
+# 2. CORS 中间件
+app.add_middleware(CORSMiddleware, ...)
 
-### 3.2 配置管理（src/config/）
+# 3. 注册 API 路由
+app.include_router(v1_router, prefix="/api")
+app.include_router(auth_router, prefix="/api")
+app.include_router(ws_market_router, prefix="/api/v1")
+
+# 4. ★ 挂载 Django Admin
+app.mount("/admin", WSGIMiddleware(django_app))
+
+# 5. 健康检查
+@app.get("/health")
+async def health_check(): ...
+```
+
+**访问路径**：
+| 路径 | 说明 |
+|------|------|
+| `/admin` | Django Admin 管理后台 |
+| `/api/v1/*` | FastAPI 业务 API |
+| `/api/auth/*` | 认证 API（App/小程序登录） |
+| `/health` | 健康检查 |
+
+### 4.2 配置管理（src/config/）
 
 | 文件 | 职责 | 核心配置项 |
 |------|------|------------|
 | `settings.py` | 环境变量加载 | 数据库、日志、策略参数、第三方API密钥 |
+| `admin_settings.py` | Django Admin 配置 | Admin 数据库、密钥、认证配置 |
 | `config_center.py` | 数据源/交易接口路由 | 按品种动态切换数据源 |
 | `trading_hours.py` | 交易时段管理 | 各市场交易时段、节假日判断 |
 | `fee_calculator.py` | 费用计算 | 股票佣金/印花税、期货手续费/保证金 |
 | `futures_config_manager.py` | 期货配置 | 保证金率、手续费、合约乘数 |
 
 
-## 第四章：API 接口层
+## 第五章：API 接口层
 
-### 4.1 API 模块总览（29个模块）
+### 5.1 API 模块总览（28个）
 
 | 模块 | 文件 | 核心功能 |
 |------|------|----------|
-| 认证 | `auth_api.py` | 登录/登出/刷新Token/验证码 |
+| 认证 | `auth_api.py` | JWT Token 认证（App/小程序） |
 | 投资组合 | `portfolio_api.py` | 组合概览/权益曲线/持仓 |
 | 策略管理 | `strategy_api.py` | 策略列表/启停/参数 |
 | 策略实例 | `strategy_instance_api.py` | 实例CRUD/激活/回测 |
@@ -144,26 +194,41 @@
 | 账户管理 | `account_api.py` | 账户CRUD/同步余额/同步持仓 |
 | 费用计算 | `fee_api.py` | 交易费用/保证金计算 |
 | 品种管理 | `symbol_api.py` | 品种列表/搜索/统计 |
-| 归因分析 | `attribution_api.py` | 多维度绩效归因 |
-| 报告生成 | `report_api.py` | 报告生成/下载/定时 |
 | 消息通知 | `notification_api.py` | 消息管理/配置 |
 | 因子管理 | `factor_api.py` | 因子库管理 |
+| 审计日志 | `audit_api.py` | 日志查询/导出 |
 
-### 4.2 认证模块（auth_api.py）- 适配新方案
+### 5.2 认证模块（auth_api.py）
 
-**变更说明**：用户认证由 FastAPI-Amis-Admin 内置处理，本模块仅保留验证码生成接口和登录页面路由。
+**职责**：App/小程序 JWT Token 认证
 
-**保留功能**：
-- `GET /api/auth/code` - 获取验证码图片
+**核心流程**：
+```
+App 登录 → 调用 Django authenticate() → 验证用户 → 生成 JWT Token → 返回
+后续请求 → 携带 Bearer Token → 解析 JWT → 获取用户
+```
 
-**废弃功能**（由 FastAPI-Amis-Admin 替代）：
-- `POST /api/auth/login` - 登录
-- `POST /api/auth/logout` - 登出
-- `GET /api/auth/info` - 获取用户信息
-- `POST /api/auth/refresh` - 刷新Token
-- `PUT /api/auth/password` - 修改密码
+**接口**：
+| 方法 | 路径 | 说明 |
+|:----:|------|------|
+| POST | `/api/auth/login` | 用户登录，返回 JWT Token |
+| POST | `/api/auth/refresh` | 刷新 Token |
 
-### 4.3 WebSocket 行情模块（ws_market_api.py）
+**用户验证**：
+```python
+from django.contrib.auth import authenticate
+
+@router.post("/login")
+async def app_login(username: str, password: str):
+    user = authenticate(username=username, password=password)
+    if not user:
+        raise HTTPException(401, "用户名或密码错误")
+    # 生成 JWT Token
+    token = jwt.encode({"user_id": user.id, "username": user.username}, JWT_SECRET)
+    return {"token": token}
+```
+
+### 5.3 WebSocket 行情模块（ws_market_api.py）
 
 **功能**：
 - 实时行情推送（10Hz）
@@ -177,55 +242,45 @@ _push_tasks: Dict[str, asyncio.Task]     # symbol → 推送任务
 ```
 
 
-## 第五章：数据源层
+## 第六章：数据源层
 
-### 5.1 模块总览（16个数据源适配器）
+### 6.1 模块总览（16个数据源适配器）
 
-| 文件 | 说明 |
-|------|------|
-| `base_data_source.py` | 数据源抽象基类 |
-| `data_source_factory.py` | 数据源工厂（懒加载+自动路由） |
-| `data_source_health.py` | 健康检查与自动重连 |
-| `simulated_adapter.py` | 模拟数据源（完全自包含） |
-| `tqsdk_adapter.py` | TqSdk（国内期货） |
-| `xtquant_adapter.py` | miniQMT（股票/基金/期权） |
-| `ctp_adapter.py` | CTP（期货实时行情，支持多版本） |
-| `myquant_adapter.py` | 掘金量化（token认证） |
-| `joinquant_adapter.py` | JoinQuant（username+password） |
-| `ricequant_adapter.py` | RiceQuant（license认证） |
-| `tushare_adapter.py` | Tushare（token认证） |
-| `akshare_adapter.py` | AKShare（无需认证） |
-| `tickflow_adapter.py` | TickFlow（API Key） |
-| `tiger_adapter.py` | 老虎证券 |
-| `futu_adapter.py` | 富途证券 |
-| `ib_adapter.py` | 盈透证券 |
-| `oes_adapter.py` | 宽睿OES |
+| 数据源 | 市场覆盖 | 历史K线 | 实时行情 | 依赖包 |
+|--------|---------|:-------:|:-------:|--------|
+| **模拟数据源** | 国内期货、A股 | ✅ | ✅ | 无 |
+| **TqSdk** | 国内期货 | ✅ | ✅ | `tqsdk` |
+| **miniQMT** | 股票/基金/指数/期权 | ✅ | ✅ | `xtquant` |
+| **CTP** | 国内期货 | ❌ | ✅ | `vnpy_ctp` |
+| **MyQuant** | 股票/基金/期货 | ✅ | ✅ | `gm` |
+| **JoinQuant** | 股票/期货/基金 | ✅ | ❌ | `jqdatasdk` |
+| **RiceQuant** | 股票/期货 | ✅ | ✅ | `rqdatac` |
+| **Tushare** | 股票/期货/基金 | ✅ | ⚠️ | `tushare` |
+| **AKShare** | 股票/期货/基金 | ✅ | ✅ | `akshare` |
+| **TickFlow** | 股票/期货（高频） | ✅ | ✅ | `tickflow` |
+| **老虎证券** | 港股/美股/A股 | ✅ | ✅ | `tigeropen` |
+| **富途证券** | 港股/美股/A股 | ✅ | ✅ | `futu-api` |
+| **盈透证券** | 全球市场 | ✅ | ✅ | `ib_insync` |
+| **宽睿OES** | 国内股票（极速） | ❌ | ✅ | 无 |
 
-### 5.2 数据源工厂（data_source_factory.py）
+### 6.2 数据源工厂（data_source_factory.py）
 
 **懒加载机制**：
-- 启动时只注册模拟数据源
-- 第三方适配器首次调用时动态加载
-- 加载失败自动回退到模拟数据源
+```python
+# 启动时只注册模拟数据源
+_source_classes = {'simulated': SimulatedDataSource}
 
-**调用流程**：
-```
-get_data_source(symbol)
-    ↓
-ConfigCenter.get_data_source(symbol)
-    ↓
-_ensure_adapter_loaded(source_name)
-    ↓
-_get_source(source_name)
-    ↓
-返回数据源实例
+# 第三方适配器首次调用时动态加载
+def _ensure_adapter_loaded(name: str):
+    module = __import__(module_path, fromlist=[class_name])
+    _source_classes[name] = getattr(module, class_name)
 ```
 
-### 5.3 模拟数据源（simulated_adapter.py）
+### 6.3 模拟数据源（simulated_adapter.py）
 
 **核心功能**：
-1. **历史K线合规加工**：提取统计特征 → 高斯Copula生成仿真数据 → 无法逆向还原
-2. **实时行情仿真**：基于最后交易日数据，使用OU过程动态生成
+1. 历史K线合规加工：提取统计特征 → 高斯Copula生成仿真数据
+2. 实时行情仿真：基于最后交易日数据，使用OU过程动态生成
 
 **配置开关**：
 ```env
@@ -233,9 +288,9 @@ HISTORY_DATA_SIMULATION_ENABLED=true  # true=仿真模式（合规）
 ```
 
 
-## 第六章：回测引擎
+## 第七章：回测引擎
 
-### 6.1 模块总览
+### 7.1 模块总览
 
 | 文件 | 说明 |
 |------|------|
@@ -246,38 +301,25 @@ HISTORY_DATA_SIMULATION_ENABLED=true  # true=仿真模式（合规）
 | `backtest_compare.py` | 多策略回测对比 |
 | `data_loader.py` | 回测数据加载器 |
 | `bar_generator.py` | K线生成器（17种周期） |
-| `event_bus.py` | 事件总线（发布-订阅） |
+| `event_bus.py` | 事件总线 |
 | `order_executor.py` | 模拟订单执行器 |
 | `position_manager.py` | 模拟持仓管理器 |
 
-### 6.2 VectorBT 回测流程
+### 7.2 回测指标
 
-```
-用户配置参数 → 加载历史数据 → 生成交易信号 → VectorBT执行回测 → 计算指标 → 返回结果
-```
+| 指标 | 说明 |
+|------|------|
+| 总收益率 | 回测期间总收益率 |
+| 年化收益率 | 年化收益率 |
+| 夏普比率 | 风险调整后收益 |
+| 最大回撤 | 历史最大亏损幅度 |
+| 胜率 | 盈利交易占比 |
+| VaR | 在险价值 |
+| CVaR | 条件在险价值 |
+| 索提诺比率 | 只考虑下行风险 |
+| 卡玛比率 | 年化收益/最大回撤 |
 
-**核心指标**：
-- 总收益率/年化收益率
-- 夏普比率
-- 最大回撤
-- 胜率/盈亏比
-- VaR/CVaR
-- 索提诺比率/卡玛比率
-
-### 6.3 事件驱动回测流程
-
-```
-逐K线循环:
-    1. 更新持仓市价
-    2. 发布 BAR 事件
-    3. 策略处理 on_bar()
-    4. 如果有信号，执行订单
-    5. 更新持仓
-    6. 发布 FILL 和 POSITION 事件
-    7. 记录交易
-```
-
-### 6.4 组合回测
+### 7.3 组合回测
 
 **权重策略**：
 - 等权重（Equal）
@@ -286,40 +328,9 @@ HISTORY_DATA_SIMULATION_ENABLED=true  # true=仿真模式（合规）
 - 最大夏普（Max Sharpe）
 
 
-## 第七章：策略引擎
+## 第八章：策略引擎
 
-### 7.1 模块总览
-
-| 文件 | 说明 |
-|------|------|
-| `base_strategy.py` | 策略基类（所有策略必须继承） |
-| `signals.py` | 信号检测器（RDP/双底/突破/缺口） |
-| `signal_confirmer.py` | 信号确认器（含AI确认） |
-| `risk_manager.py` | 风险管理器（仓位计算/追踪止损） |
-| `daily_risk_manager.py` | 日内风控管理器 |
-| `trade_engine.py` | 交易引擎（下单/持仓管理） |
-| `auto_trader.py` | 自动开仓引擎（策略生命周期） |
-| `strategy_manager.py` | 多策略管理器 |
-| `strategy_params.py` | 策略参数管理器 |
-| `plugin_loader.py` | 策略插件加载器（热加载） |
-| `plugin_manager.py` | 策略插件管理器 |
-| `strategy_ensemble.py` | 多策略组合运行器 |
-| `hot_loader.py` | 热部署加载器 |
-
-### 7.2 策略基类（base_strategy.py）
-
-```python
-class BaseStrategy(ABC):
-    STRATEGY_ID: str = "base_strategy"
-    STRATEGY_NAME: str = "基础策略"
-    
-    @abstractmethod
-    def on_bar(self, bar: Bar) -> Optional[TradingSignal]:
-        """K线事件处理 - 子类必须实现"""
-        pass
-```
-
-### 7.3 20个内置策略
+### 8.1 20个内置策略
 
 | 编号 | 策略名称 | 类型 |
 |:----:|----------|------|
@@ -344,7 +355,20 @@ class BaseStrategy(ABC):
 | S19 | FastMarketStrategy | 快速市场价位 |
 | S20 | ResonanceStrategy | 波动法则/共振 |
 
-### 7.4 信号检测器（signals.py）
+### 8.2 策略基类
+
+```python
+class BaseStrategy(ABC):
+    STRATEGY_ID: str
+    STRATEGY_NAME: str
+
+    @abstractmethod
+    def on_bar(self, bar: Bar) -> Optional[TradingSignal]:
+        """K线事件处理 - 子类必须实现"""
+        pass
+```
+
+### 8.3 信号检测器
 
 | 检测方法 | 说明 |
 |----------|------|
@@ -354,42 +378,36 @@ class BaseStrategy(ABC):
 | `detect_breakout()` | 突破老顶 |
 | `detect_exhaustion_gap()` | 衰竭缺口 |
 
-**信号优先级**：反转信号日 > 衰竭缺口 > 双底 > 突破
-
-### 7.5 多策略组合（strategy_ensemble.py）
+### 8.4 多策略组合
 
 | 模式 | 说明 |
 |------|------|
-| `PARALLEL` | 所有策略独立运行，加权综合信号 |
+| `PARALLEL` | 所有策略独立运行，加权综合 |
 | `VOTING` | 多数一致才执行 |
 | `MASTER_SLAVE` | 主策略定方向，从策略定仓位 |
 | `HIERARCHICAL` | 根据市场状态选择主导策略 |
 
 
-## 第八章：交易执行层
+## 第九章：交易执行层
 
-### 8.1 模块总览
+### 9.1 模块总览（9个执行器）
 
-| 文件 | 说明 |
-|------|------|
-| `base_executor.py` | 执行器抽象基类 |
-| `executor_factory.py` | 执行器工厂（懒加载） |
-| `order_monitor.py` | 订单监控器（超时撤单重发） |
-| `batch_order_executor.py` | 批量订单执行器 |
-| `tqsdk_executor.py` | TqSdk执行器（期货） |
-| `ctp_executor.py` | CTP执行器（期货，支持多版本） |
-| `xtquant_executor.py` | miniQMT执行器（股票） |
-| `myquant_executor.py` | 掘金量化执行器（token） |
-| `tiger_executor.py` | 老虎证券执行器 |
-| `futu_executor.py` | 富途证券执行器 |
-| `ib_executor.py` | 盈透证券执行器 |
-| `oes_executor.py` | 宽睿OES执行器（股票） |
+| 执行器 | 适用市场 | 下单 | 撤单 | 持仓 | 资金 |
+|--------|---------|:---:|:---:|:---:|:---:|
+| TqSdk | 国内期货 | ✅ | ✅ | ✅ | ✅ |
+| CTP | 国内期货 | ✅ | ✅ | ✅ | ✅ |
+| XTQuant | 国内股票 | ✅ | ✅ | ✅ | ✅ |
+| MyQuant | 国内股票/期货 | ✅ | ✅ | ✅ | ✅ |
+| 老虎证券 | 港股/美股 | ✅ | ✅ | ✅ | ❌ |
+| 富途证券 | 港股/美股 | ✅ | ✅ | ✅ | ❌ |
+| 盈透证券 | 全球市场 | ✅ | ✅ | ✅ | ✅ |
+| 宽睿OES | 国内股票 | ✅ | ✅ | ✅ | ❌ |
 
-### 8.2 执行器工厂（executor_factory.py）
+### 9.2 执行器工厂（executor_factory.py）
 
 与数据源工厂采用相同的懒加载机制，按品种自动路由到对应的交易接口。
 
-### 8.3 订单监控器（order_monitor.py）
+### 9.3 订单监控器
 
 **核心功能**：
 1. 监控待成交订单（每5秒检查）
@@ -397,9 +415,9 @@ class BaseStrategy(ABC):
 3. 自动重发（最多3次）
 
 
-## 第九章：风控管理
+## 第十章：风控管理
 
-### 9.1 风控规则类型（6种）
+### 10.1 风控规则类型（6种）
 
 | 规则类型 | 说明 | 参数 |
 |----------|------|------|
@@ -410,16 +428,16 @@ class BaseStrategy(ABC):
 | `blacklist` | 黑名单管理 | `blacklist_symbols` |
 | `stop_loss_profit` | 止损止盈 | `stop_loss_ratio`, `take_profit_ratio` |
 
-### 9.2 熔断机制
+### 10.2 熔断机制（4级）
 
-| 级别 | 说明 | 触发动作 |
-|:----:|------|----------|
-| 预警 | 阈值接近 | 仅通知 |
-| 限制 | 阈值达到 | 禁止新开仓 |
-| 暂停 | 阈值超过 | 禁止所有交易 |
-| 紧急 | 严重超标 | 强制平仓 |
+| 级别 | 动作 |
+|:----:|------|
+| 预警 | 仅通知 |
+| 限制 | 禁止新开仓 |
+| 暂停 | 禁止所有交易 |
+| 紧急 | 强制平仓 |
 
-### 9.3 乐观锁并发控制
+### 10.3 乐观锁并发控制
 
 ```sql
 UPDATE risk_rules 
@@ -428,43 +446,27 @@ WHERE id = :id AND version = :version
 ```
 
 
-## 第十章：AI模块
-
-### 10.1 模块总览
-
-| 文件 | 说明 |
-|------|------|
-| `base_ai_model.py` | AI模型基类（统一接口） |
-| `sklearn_model.py` | scikit-learn模型（默认） |
-| `lstm_model.py` | PyTorch LSTM（可选） |
-| `kronos_adapter.py` | Kronos金融大模型适配器 |
-
-### 10.2 信号预测流程
-
-```
-K线数据 → 特征工程 → 模型预测 → 信号转换 → 策略确认
-```
-
-### 10.3 Kronos 适配器
-
-**OHLC 后处理校验**：
-```python
-df['high'] = df[['open', 'high', 'low', 'close']].max(axis=1)
-df['low'] = df[['open', 'high', 'low', 'close']].min(axis=1)
-```
-
-
-## 第十一章：因子层
+## 第十一章：AI模块
 
 ### 11.1 模块总览
 
 | 文件 | 说明 |
 |------|------|
-| `factor_registry.py` | 因子注册中心（单例） |
-| `factor_engine.py` | 因子计算引擎（带LRU缓存） |
-| `builtin_factors.py` | 33个内置因子 |
+| `base_ai_model.py` | AI模型基类 |
+| `sklearn_model.py` | scikit-learn模型（默认） |
+| `lstm_model.py` | PyTorch LSTM（可选） |
+| `kronos_adapter.py` | Kronos金融大模型适配器 |
 
-### 11.2 内置因子（33个）
+### 11.2 信号预测流程
+
+```
+K线数据 → 特征工程 → 模型预测 → 信号转换 → 策略确认
+```
+
+
+## 第十二章：因子层
+
+### 12.1 内置因子（33个）
 
 **技术面因子（17个）**：
 RSI, MACD, BOLL, ADX, ATR, CCI, KDJ, BIAS, DMI, TRIX, PSY, MOMENTUM, MFI, OBV, VOL_RATIO, BB_WIDTH, Aroon
@@ -472,39 +474,19 @@ RSI, MACD, BOLL, ADX, ATR, CCI, KDJ, BIAS, DMI, TRIX, PSY, MOMENTUM, MFI, OBV, V
 **基本面因子（16个）**：
 PE_TTM, PB, PS_TTM, PCF, PEG, ROE, ROA, GrossMargin, NetMargin, DebtRatio, RevenueGrowth, ProfitGrowth, MarketCap, FloatCap, FreeFloat, DividendYield
 
-### 11.3 因子评估
+### 12.2 因子评估
 
 | 指标 | 说明 |
 |------|------|
 | IC (Rank IC) | 因子值与未来收益的秩相关系数 |
-| IC (Pearson) | 因子值与未来收益的皮尔逊相关系数 |
+| IC (Pearson) | 皮尔逊相关系数 |
 | 分组收益 | 按因子值分5组的平均收益 |
 | 单调性 | 分组收益是否单调 |
 
 
-## 第十二章：通知层
+## 第十三章：通知层
 
-### 12.1 模块总览
-
-| 文件 | 说明 |
-|------|------|
-| `base_notifier.py` | 通知基类 |
-| `notification_gateway.py` | 通知网关（统一入口） |
-| `event_listener.py` | 事件监听器 |
-| `wecom_notifier.py` | 企业微信机器人 |
-| `dingtalk_notifier.py` | 钉钉机器人 |
-| `email_notifier.py` | SMTP邮件 |
-| `sms_notifier.py` | 短信（预留） |
-
-### 12.2 通知流程
-
-```
-系统事件 → EventListener → NotificationGateway → 用户配置 → 并行发送
-                                                    ↓
-                                         站内/企微/钉钉/邮件/短信
-```
-
-### 12.3 支持的事件类型
+### 13.1 支持的事件类型
 
 | 事件 | 触发条件 |
 |------|----------|
@@ -515,52 +497,110 @@ PE_TTM, PB, PS_TTM, PCF, PEG, ROE, ROA, GrossMargin, NetMargin, DebtRatio, Reven
 | `strategy_stopped` | 策略停止 |
 | `system_alert` | 系统告警 |
 
+### 13.2 支持的通知渠道
 
-## 第十三章：存储层
+| 渠道 | 说明 |
+|------|------|
+| 站内通知 | 消息中心 |
+| 企业微信 | Webhook |
+| 钉钉 | Webhook + 签名 |
+| 邮件 | SMTP |
+| 短信 | 预留接口 |
 
-### 13.1 数据库表清单（16张表）
 
-| 表名 | 说明 | 关键字段 |
+## 第十四章：存储层
+
+### 14.1 数据库表清单（16张表）
+
+| 表名 | 说明 |
+|------|------|
+| `orders` | 订单表 |
+| `trades` | 交易记录表 |
+| `positions` | 持仓快照表 |
+| `daily_equity` | 每日权益表 |
+| `funding_accounts` | 资金账户表 |
+| `third_party_config` | 第三方配置表 |
+| `strategy_instances` | 策略实例表 |
+| `risk_rules` | 风控规则表 |
+| `backtest_tasks` | 回测任务表 |
+| `user_strategies` | 自定义策略表 |
+| `factor_definitions` | 因子定义表 |
+| `notifications` | 通知消息表 |
+| `notification_configs` | 通知配置表 |
+| `audit_logs` | 审计日志表 |
+| `strategy_params` | 策略参数表 |
+| `optimization_runs` | 优化运行记录表 |
+
+### 14.2 数据库会话管理
+
+**文件**：`src/core/storage/session.py`
+
+```python
+async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
+    """FastAPI 依赖注入，提供数据库会话"""
+    async with db_manager.get_async_session() as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        finally:
+            await session.close()
+```
+
+
+## 第十五章：Django Admin 集成
+
+### 15.1 概述
+
+Django Admin 作为 AgiQuant 的内部管理后台，提供用户管理、角色管理和业务数据管理功能。
+
+### 15.2 目录结构
+
+```
+src/admin/
+├── __init__.py
+├── manage.py                      # Django 管理工具
+├── config/
+│   ├── settings.py                # Django 配置
+│   ├── urls.py                    # URL 路由
+│   └── wsgi.py                    # WSGI 入口
+├── apps/
+│   └── core/
+│       ├── models.py              # Django 模型（共用数据库）
+│       └── admin.py               # Admin 注册
+└── templates/
+    └── admin/
+        └── base_site.html         # 自定义模板
+```
+
+### 15.3 管理功能
+
+| 模块 | 功能 | 访问路径 |
 |------|------|----------|
-| `orders` | 订单表 | order_id, symbol, side, status, user_id |
-| `trades` | 交易记录表 | symbol, price, pnl, strategy_id |
-| `positions` | 持仓快照表 | symbol, qty, avg_price, unrealized_pnl |
-| `daily_equity` | 每日权益表 | date, total_equity, cash |
-| `funding_accounts` | 资金账户表 | name, broker, encrypted_password, user_id |
-| `third_party_config` | 第三方配置表 | config_data(加密), auth_type |
-| `strategy_instances` | 策略实例表 | name, strategy_code, parameters, user_id |
-| `risk_rules` | 风控规则表 | rule_type, parameters, version |
-| `backtest_tasks` | 回测任务表 | instance_id, status, result |
-| `user_strategies` | 自定义策略表 | code(加密), status, version |
-| `factor_definitions` | 因子定义表 | name, category, formula |
-| `notifications` | 通知消息表 | user_id, type, title, content |
-| `notification_configs` | 通知配置表 | enable_wecom, webhook, user_id |
-| `audit_logs` | 审计日志表 | user_id, action, resource, ip_address |
-| `strategy_params` | 策略参数表 | strategy_id, param_name, param_value |
-| `optimization_runs` | 优化运行记录表 | run_id, best_params, best_value |
+| 用户管理 | CRUD、角色分配 | `/admin/auth/user/` |
+| 策略实例 | 查看、搜索、筛选 | `/admin/apps/core/strategyinstance/` |
+| 订单管理 | 查看、搜索、筛选 | `/admin/apps/core/order/` |
+| 交易记录 | 查看交易明细 | `/admin/apps/core/trade/` |
+| 每日权益 | 查看权益曲线 | `/admin/apps/core/dailyequity/` |
+| 持仓快照 | 查看持仓历史 | `/admin/apps/core/position/` |
+| 资金账户 | CRUD | `/admin/apps/core/fundingaccount/` |
+| 回测任务 | 查看回测记录 | `/admin/apps/core/backtesttask/` |
+| 风控规则 | CRUD | `/admin/apps/core/riskrule/` |
+| 审计日志 | 查看（只读） | `/admin/apps/core/auditlog/` |
 
-### 13.2 ORM 模型
+### 15.4 数据共享
 
-所有表模型定义在 `src/core/storage/orm/models.py` 中，使用 SQLAlchemy 的 `declarative_base`。
-
-### 13.3 数据仓库层（Repository Pattern）
-
-提供各数据表的 CRUD 操作封装，使用 SQLAlchemy ORM，支持异步 Session。
-
-| Repository | 对应表 | 核心方法 |
-|------------|--------|----------|
-| `OrderRepository` | orders | `save`, `get_by_id`, `update_status` |
-| `TradeRepository` | trades | `save`, `get_by_symbol`, `get_by_date_range` |
-| `PositionRepository` | positions | `save_snapshot`, `get_latest` |
-| `DailyEquityRepository` | daily_equity | `save`, `get_by_days` |
-| `FundingAccountRepository` | funding_accounts | `save`, `get_by_id`, `get_all` |
-| `StrategyInstanceRepository` | strategy_instances | `save`, `get_by_user`, `update_status` |
-| `RiskRuleRepository` | risk_rules | `save`, `get_by_user`, `update_status` |
+Django ORM 与 FastAPI SQLAlchemy 共用同一数据库：
+- 表结构由 SQLAlchemy 定义（`src/core/storage/orm/models.py`）
+- Django 模型与之对应（`src/admin/apps/core/models.py`）
+- 两者共用 `data/trading.db`
 
 
-## 第十四章：安全设计
+## 第十六章：安全设计
 
-### 14.1 加密体系
+### 16.1 加密体系
 
 ```
 主密钥 (AITRADING_MASTER_KEY)
@@ -570,434 +610,154 @@ AES-256-GCM 密钥
 第三方配置 / 账户密码 / 自定义策略代码
 ```
 
-### 14.2 认证体系（新方案）
+### 16.2 认证体系
 
-```
-用户登录 → FastAPI-Amis-Admin 内置认证 → Session管理
-    ↓
-每个请求 → 认证中间件 → 用户身份 → 权限校验
-    ↓
-权限校验 → has_permission("resource:action")
-```
+| 接入端 | 认证方式 | 用户来源 |
+|--------|----------|----------|
+| Web (Admin) | Django Session + Cookie | Django `auth_user` |
+| App/小程序 | JWT Token | Django `auth_user` |
+| 第三方 | API Key（预留） | Django `auth_user` |
 
-### 14.3 多租户隔离
+### 16.3 多租户隔离
 
-所有用户数据表包含 `user_id` 字段，API查询强制添加 `user_id = current_user.id` 条件。
+所有用户数据表包含 `user_id` 字段，API 查询强制添加 `user_id = current_user.id` 条件。
 
 
-## 第十五章：扩展机制
+## 第十七章：扩展机制
 
-### 15.1 新增数据源
+### 17.1 新增数据源
 
 ```python
-# 1. 创建适配器类
 class NewDataSource(BaseDataSource):
     def get_history(self, ...): ...
     def get_full_tick(self, ...): ...
 
-# 2. 注册到工厂
+# 注册到工厂
 _adapter_imports.append(('new_source', 'module.path', 'NewDataSource'))
 ```
 
-### 15.2 新增策略插件
+### 17.2 新增策略插件
 
 ```python
-# 1. 创建策略类（放在 src/strategies/）
 class MyStrategy(BaseStrategy):
     STRATEGY_ID = "my_strategy"
     def on_bar(self, bar): ...
 
-# 2. 系统自动加载（PluginLoader）
+# 系统自动加载（PluginLoader）
 ```
 
-### 15.3 新增通知渠道
+### 17.3 新增通知渠道
 
 ```python
-# 1. 继承 BaseNotifier
 class NewNotifier(BaseNotifier):
     async def send(self, ...): ...
 
-# 2. 注册到网关
+# 注册到网关
 notification_gateway.register_notifier('new_channel', NewNotifier())
 ```
 
 
-## 第十六章：目录与文件结构
+## 第十八章：性能优化
 
-### 16.1 完整工程目录
+| 优化类型 | 实现方式 |
+|----------|----------|
+| 因子计算 | LRU Cache |
+| 品种注册表 | 内存缓存 |
+| 数据库查询 | SQLAlchemy 连接池 |
+| 第三方适配器 | 懒加载 |
+| 通知发送 | 异步并行 |
+
+
+## 第十九章：核心业务流程
+
+### 19.1 完整交易闭环
 
 ```
-agiquant/
-│
-├── src/                              # 源码根目录
-│   ├── api/                          # API 接口层（29个文件）
-│   │   ├── __init__.py
-│   │   ├── v1_api.py                 # API v1 路由聚合
-│   │   ├── auth_api.py               # 用户认证 API（简化版）
-│   │   ├── portfolio_api.py          # 投资组合 API
-│   │   ├── strategy_api.py           # 策略管理 API
-│   │   ├── strategy_instance_api.py  # 策略实例管理 API
-│   │   ├── custom_strategy_api.py    # 自定义策略 API
-│   │   ├── config_api.py             # 配置管理 API
-│   │   ├── config_status_api.py      # 配置状态 API
-│   │   ├── optimizer_api.py          # 参数优化 API
-│   │   ├── attribution_api.py        # 归因分析 API
-│   │   ├── report_api.py             # 报告生成 API
-│   │   ├── backtest_api.py           # 回测 API
-│   │   ├── backtest_engine_api.py    # 回测引擎 API
-│   │   ├── symbol_api.py             # 品种管理 API
-│   │   ├── fee_api.py                # 费用计算 API
-│   │   ├── account_api.py            # 账户管理 API
-│   │   ├── market_api.py             # 行情 API（17种K线周期）
-│   │   ├── ws_market_api.py          # WebSocket 行情 API
-│   │   ├── order_api.py              # 订单管理 API
-│   │   ├── position_api.py           # 持仓管理 API
-│   │   ├── risk_api.py               # 风险管理 API
-│   │   ├── third_party_config_api.py # 第三方配置 API
-│   │   ├── notification_api.py       # 消息通知 API
-│   │   ├── export_api.py             # 策略导出 API
-│   │   ├── factor_api.py             # 因子库管理 API
-│   │   ├── audit_api.py              # 审计日志 API
-│   │   ├── health_api.py             # 系统健康检查 API
-│   │   └── dependencies.py           # FastAPI 依赖注入
-│   │
-│   ├── admin/                        # ★ FastAPI-Amis-Admin 管理后台（新增）
-│   │   ├── __init__.py
-│   │   ├── site.py                   # AdminSite 配置
-│   │   ├── models/                   # ModelAdmin 注册
-│   │   │   ├── __init__.py
-│   │   │   ├── strategy.py           # 策略管理
-│   │   │   ├── strategy_instance.py  # 策略实例管理
-│   │   │   ├── order.py              # 订单管理
-│   │   │   ├── backtest.py           # 回测管理
-│   │   │   ├── portfolio.py          # 投资组合管理
-│   │   │   ├── account.py            # 账户管理
-│   │   │   ├── risk.py               # 风控管理
-│   │   │   ├── config.py             # 配置管理
-│   │   │   ├── notification.py       # 消息管理
-│   │   │   ├── factor.py             # 因子管理
-│   │   │   └── audit.py              # 审计日志
-│   │   └── pages/                    # 自定义页面
-│   │       ├── __init__.py
-│   │       ├── dashboard.py          # 仪表盘
-│   │       ├── kline.py              # K线图
-│   │       ├── market.py             # 行情中心
-│   │       └── studio.py             # 策略工坊
-│   │
-│   ├── config/                       # 配置层
-│   │   ├── __init__.py
-│   │   ├── settings.py               # 应用配置
-│   │   ├── trading_hours.py          # 交易时段管理
-│   │   ├── futures_config_manager.py # 期货配置管理器
-│   │   ├── fee_calculator.py         # 费用计算器
-│   │   └── config_center.py          # 配置中心
-│   │
-│   ├── core/                         # 核心业务逻辑
-│   │   ├── __init__.py
-│   │   │
-│   │   ├── data/                     # 数据源层
-│   │   │   ├── __init__.py
-│   │   │   ├── base_data_source.py
-│   │   │   ├── data_source_factory.py
-│   │   │   ├── data_source_health.py
-│   │   │   ├── simulated_adapter.py
-│   │   │   ├── simulated_data/
-│   │   │   │   ├── __init__.py
-│   │   │   │   ├── data_loader.py
-│   │   │   │   ├── data_simulator.py
-│   │   │   │   ├── data_generator.py
-│   │   │   │   ├── data_writer.py
-│   │   │   │   └── realtime_simulator.py
-│   │   │   ├── tqsdk_adapter.py
-│   │   │   ├── xtquant_adapter.py
-│   │   │   ├── ctp_adapter.py
-│   │   │   ├── myquant_adapter.py
-│   │   │   ├── joinquant_adapter.py
-│   │   │   ├── ricequant_adapter.py
-│   │   │   ├── tushare_adapter.py
-│   │   │   ├── akshare_adapter.py
-│   │   │   ├── tickflow_adapter.py
-│   │   │   ├── tiger_adapter.py
-│   │   │   ├── futu_adapter.py
-│   │   │   ├── ib_adapter.py
-│   │   │   └── oes_adapter.py
-│   │   │
-│   │   ├── backtest/                 # 回测层
-│   │   │   ├── __init__.py
-│   │   │   ├── vectorbt_runner.py
-│   │   │   ├── event_driven_engine.py
-│   │   │   ├── portfolio_backtest.py
-│   │   │   ├── slippage_model.py
-│   │   │   ├── backtest_compare.py
-│   │   │   ├── data_loader.py
-│   │   │   ├── bar_generator.py
-│   │   │   ├── event_bus.py
-│   │   │   ├── order_executor.py
-│   │   │   └── position_manager.py
-│   │   ││   │   ├── strategy/                 # 策略引擎
-│   │   │   ├── __init__.py
-│   │   │   ├── base_strategy.py
-│   │   │   ├── signals.py
-│   │   │   ├── signal_confirmer.py
-│   │   │   ├── risk_manager.py
-│   │   │   ├── daily_risk_manager.py
-│   │   │   ├── trade_engine.py
-│   │   │   ├── auto_trader.py
-│   │   │   ├── strategy_manager.py
-│   │   │   ├── strategy_params.py
-│   │   │   ├── strategy_ensemble.py
-│   │   │   ├── plugin_loader.py
-│   │   │   ├── plugin_manager.py
-│   │   │   └── hot_loader.py
-│   │   │
-│   │   ├── execution/                # 交易执行层
-│   │   │   ├── __init__.py
-│   │   │   ├── base_executor.py
-│   │   │   ├── executor_factory.py
-│   │   │   ├── order_monitor.py
-│   │   │   ├── batch_order_executor.py
-│   │   │   ├── tqsdk_executor.py
-│   │   │   ├── ctp_executor.py
-│   │   │   ├── xtquant_executor.py
-│   │   │   ├── myquant_executor.py
-│   │   │   ├── tiger_executor.py
-│   │   │   ├── futu_executor.py
-│   │   │   ├── ib_executor.py
-│   │   │   └── oes_executor.py
-│   │   │
-│   │   ├── analysis/                 # 分析层
-│   │   │   ├── __init__.py
-│   │   │   ├── portfolio_manager.py
-│   │   │   ├── performance_attribution.py
-│   │   │   ├── report_generator.py
-│   │   │   ├── risk_metrics.py
-│   │   │   ├── brinson_attribution.py
-│   │   │   ├── monthly_heatmap.py
-│   │   │   ├── symbol_scanner.py
-│   │   │   ├── symbol_pool.py
-│   │   │   └── factor_evaluator.py
-│   │   │
-│   │   ├── optimizer/                # 优化层
-│   │   │   ├── __init__.py
-│   │   │   ├── strategy_optimizer.py
-│   │   │   └── portfolio_optimizer.py
-│   │   │
-│   │   ├── ai/                       # AI 层
-│   │   │   ├── __init__.py
-│   │   │   ├── base_ai_model.py
-│   │   │   ├── sklearn_model.py
-│   │   │   ├── lstm_model.py
-│   │   │   └── kronos_adapter.py
-│   │   │
-│   │   ├── factors/                  # 因子层
-│   │   │   ├── __init__.py
-│   │   │   ├── factor_registry.py
-│   │   │   ├── factor_engine.py
-│   │   │   └── builtin_factors.py
-│   │   │
-│   │   ├── notification/             # 通知层
-│   │   │   ├── __init__.py
-│   │   │   ├── base_notifier.py
-│   │   │   ├── notification_gateway.py
-│   │   │   ├── event_listener.py
-│   │   │   └── notifiers/
-│   │   │       ├── wecom_notifier.py
-│   │   │       ├── dingtalk_notifier.py
-│   │   │       ├── email_notifier.py
-│   │   │       └── sms_notifier.py
-│   │   │
-│   │   ├── sandbox/                  # 沙箱层
-│   │   │   ├── __init__.py
-│   │   │   └── docker_sandbox.py
-│   │   │
-│   │   ├── models/                   # 数据模型（Pydantic）
-│   │   │   ├── __init__.py
-│   │   │   ├── order.py
-│   │   │   ├── position.py
-│   │   │   ├── account.py
-│   │   │   └── signal.py
-│   │   │
-│   │   ├── storage/                  # 存储层
-│   │   │   ├── __init__.py
-│   │   │   ├── database.py
-│   │   │   └── orm/
-│   │   │       ├── __init__.py
-│   │   │       ├── models.py
-│   │   │       └── repository.py
-│   │   │
-│   │   ├── account/                  # 账户管理
-│   │   │   ├── __init__.py
-│   │   │   └── account_manager.py
-│   │   │
-│   │   ├── security/                 # 安全模块
-│   │   │   ├── __init__.py
-│   │   │   └── encryption.py
-│   │   │
-│   │   └── utils/                    # 工具函数
-│   │       ├── __init__.py
-│   │       ├── logger.py
-│   │       ├── symbol_manager.py
-│   │       ├── symbol_registry.py
-│   │       ├── helpers.py
-│   │       ├── holiday_fetcher.py
-│   │       └── constants.py
-│   │
-│   ├── strategies/                   # 策略实现（20个）
-│   │   ├── __init__.py
-│   │   ├── s01_trend_follow.py
-│   │   ├── s02_trend_reversal.py
-│   │   ├── s03_double_bottom.py
-│   │   ├── s04_breakout.py
-│   │   ├── s05_rdp_top.py
-│   │   ├── s06_rdp_bottom.py
-│   │   ├── s07_exhaustion_gap.py
-│   │   ├── s08_fifty_percent_retracement.py
-│   │   ├── s09_volume_confirm.py
-│   │   ├── s10_gann_time_cycle.py
-│   │   ├── s11_gann_angles.py
-│   │   ├── s12_single_bottom.py
-│   │   ├── s13_triple_bottom.py
-│   │   ├── s14_percentage_retracement.py
-│   │   ├── s15_three_week_rule.py
-│   │   ├── s16_five_seven_point.py
-│   │   ├── s17_new_high_low.py
-│   │   ├── s18_safest_entry.py
-│   │   ├── s19_fast_market.py
-│   │   ├── s20_resonance.py
-│   │   └── custom/                   # 用户自定义策略
-│   │
-│   ├── model/                        # Kronos AI模型
-│   │   ├── __init__.py
-│   │   ├── module.py
-│   │   └── kronos.py
-│   │
-│   └── main.py                       # 应用入口
-│
-├── sh/                               # 脚本目录
-│   ├── manage.sh                     # 统一服务管理脚本
-│   ├── agiquant.sh                   # 后端服务管理脚本
-│   ├── web.sh                        # 前端服务管理脚本（废弃）
-│   ├── verify.sh                     # 功能验证脚本
-│   ├── backup.sh                     # 数据备份脚本
-│   ├── init_db.py                    # 数据库初始化
-│   ├── import_config.py              # 配置导入
-│   ├── init_third_party_configs.py   # 第三方配置初始化
-│   └── add_license_header.py         # 批量添加许可证头
-│
-├── test/                             # 测试目录
-│   ├── __init__.py
-│   ├── conftest.py
-│   ├── pytest.ini
-│   ├── requirements-test.txt
-│   ├── run_all_tests.py
-│   ├── run_api_tests.py
-│   ├── run_unit_tests.py
-│   ├── run_integration_tests.py
-│   ├── run_security_tests.py
-│   ├── run_performance_tests.py
-│   ├── run_cli_tests.py
-│   ├── run_complete_tests.py
-│   ├── run_data_source_tests.py
-│   ├── run_executor_tests.py
-│   ├── api/                         # API测试（20个）
-│   ├── unit/                        # 单元测试（10个）
-│   ├── integration/                 # 集成测试（8个）
-│   ├── security/                    # 安全测试（6个）
-│   ├── performance/                 # 性能测试（5个）
-│   ├── cli/                         # CLI测试（10个）
-│   └── fixtures/                    # 测试数据（9个）
-│
-├── docs/                             # 文档目录
-│   ├── 01-核心文档/
-│   ├── 02-开发测试/
-│   ├── 03-部署运维/
-│   └── 04-交接辅助/
-│
-├── db/                               # 数据库脚本目录
-│   ├── schema.sql
-│   └── alembic.ini
-│
-├── data/                             # 运行时数据目录
-│   ├── base/                         # 映射文件
-│   ├── code/                         # K线数据
-│   ├── last/                         # 最后交易日数据
-│   ├── equity/                       # 分红送股数据
-│   └── holidays.json                 # 节假日数据
-│
-├── requirements.txt                  # Python 依赖清单
-├── setup.py                          # 安装打包脚本
-├── .env                              # 环境变量配置文件
-├── .env.example                      # 环境变量配置模板
-├── .gitignore                        # Git 忽略规则
-├── README.md                         # 项目说明
-└── LICENSE                           # AGPL-3.0 许可证
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                            完整交易闭环流程                                 │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                    1. 行情获取 (Data Layer)                          │    │
+│  │  数据源工厂 → 模拟/第三方数据源 → 实时行情WebSocket → K线数据缓存    │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                    │                                        │
+│                                    ▼                                        │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                    2. 信号生成 (Strategy Layer)                      │    │
+│  │  策略引擎 → 信号检测器 (RDP/双底/突破/缺口) → 信号确认器 → AI确认   │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                    │                                        │
+│                                    ▼                                        │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                    3. 风控检查 (Risk Layer)                         │    │
+│  │  仓位限制 → 单笔最大金额 → 每日亏损 → 交易频率 → 黑名单 → 熔断     │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                    │                                        │
+│                                    ▼                                        │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                    4. 订单执行 (Execution Layer)                    │    │
+│  │  执行器工厂 → TqSdk/CTP/XTQuant/IB → 订单路由 → 成交回报            │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                    │                                        │
+│                                    ▼                                        │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                    5. 持仓管理 (Position Layer)                     │    │
+│  │  持仓更新 → 盈亏计算 → 权益曲线 → 每日快照                          │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                    │                                        │
+│                                    ▼                                        │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                    6. 绩效分析 (Analysis Layer)                     │    │
+│  │  归因分析 → Brinson归因 → 风险指标 → 报告生成 → 通知推送             │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 16.2 目录变更说明（V1.0 → V2.0）
+### 19.2 策略生命周期
 
-| 目录/文件 | 变更类型 | 说明 |
-|-----------|:--------:|------|
-| `src/admin/` | 新增 | FastAPI-Amis-Admin 管理后台配置 |
-| `src/web/` | 删除 | Vue 前端（不再使用） |
-| `src/api/auth_api.py` | 简化 | 仅保留验证码生成 |
-| `src/api/dependencies.py` | 简化 | 移除 USERS_DB，认证由 Admin 处理 |
-| `src/main.py` | 修改 | 挂载 Admin 前端 |
-| `sh/web.sh` | 废弃 | 不再需要独立前端服务 |
-| `test/` | 保留 | 测试体系完整 |
+```
+创建(实例化) → 配置(参数) → 激活(启动) → 运行(监控)
+                    ↓              ↓            ↓
+                 回测(验证)     实盘(模拟)   暂停(维护)
+                                              ↓
+                                           停止(退出)
 
-### 16.3 文件统计
+状态流转: draft → verified → active → running → paused → stopped → inactive
+```
 
-| 目录 | 文件数 | 说明 |
-|------|:------:|------|
-| src/api/ | 29 | API 路由 |
-| src/admin/ | 15+ | ★ Admin 管理后台（新增） |
-| src/config/ | 5 | 配置层 |
-| src/core/ | 100+ | 核心业务逻辑 |
-| src/strategies/ | 21 | 20个策略 + custom目录 |
-| src/model/ | 3 | Kronos AI模型 |
-| test/ | 80+ | 测试文件 |
-| sh/ | 9 | 脚本文件 |
-| docs/ | 40+ | 文档文件 |
-| **总计** | **300+** | |
+### 19.3 数据流
 
-
-## 第十七章：性能优化
-
-### 17.1 缓存策略
-
-| 缓存类型 | 实现 | 说明 |
-|----------|------|------|
-| 因子计算 | LRU Cache | 避免重复计算 |
-| 品种注册表 | 内存缓存 | 启动时加载 |
-| 数据库查询 | SQLAlchemy 缓存 | 连接池 |
-
-### 17.2 懒加载
-
-- 第三方适配器：首次调用时动态导入
-- 策略插件：首次调用时扫描目录
-- 数据库连接：首次查询时建立
-
-### 17.3 异步处理
-
-- FastAPI 异步路由
-- WebSocket 异步推送
-- 通知异步发送
+```
+外部数据源 → 数据源适配器 → 数据源工厂 → 策略引擎
+(Tushare/    (标准化接口)    (自动路由)   (信号计算)
+ AKShare/                         |
+ TqSdk)                           ▼
+                             订单
+用户配置 → 配置中心 → 策略实例 → 执行器工厂 → 交易接口
+(品种/参数) (路由管理)  (运行态)   (按品种路由) (CTP/TqSdk)
+                              |
+成交回报 → 订单管理 → 持仓管理 → 投资组合 → 数据库
+(WebSocket) (状态更新)  (盈亏计算)  (权益汇总)  (持久化)
+                              |
+历史数据 → 回测引擎 → 绩效分析 → 报告生成 → 通知推送
+(本地CSV)   (VectorBT)  (归因)     (PDF/Excel) (企微/钉钉/邮件)
+```
 
 
-## 第十八章：总结
-
-AgiQuant 后端系统具备以下核心能力：
+## 第二十章：总结
 
 | 能力 | 说明 |
 |------|------|
 | **数据层** | 16个数据源 + 17种K线周期 + 合规仿真 |
-| **策略层** | 20个内置策略 + 自定义策略开发 + 多策略组合 |
+| **策略层** | 20个内置策略 + 自定义策略 + 多策略组合 |
 | **回测层** | VectorBT + 事件驱动双引擎 + 组合回测 |
 | **执行层** | 9个交易接口 + 订单幂等 + 超时监控 |
 | **风控层** | 6种规则 + 4级熔断 + 乐观锁 |
 | **因子层** | 33个内置因子 + IC/IR评估 |
 | **通知层** | 7个渠道 + 事件驱动自动触发 |
-| **管理层** | FastAPI-Amis-Admin 管理后台 + RBAC权限 |
+| **管理层** | Django Admin + django-simpleui + RBAC |
 
 
 **文档结束**

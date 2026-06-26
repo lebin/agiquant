@@ -70,7 +70,6 @@ class AccountUpdate(BaseModel):
 @router.get("/", summary="列出所有资金账号")
 async def list_accounts(
     account_type: Optional[str] = Query(None, pattern='^(sim|real)$'),
-    current_user: dict = Depends(get_current_user)
 ):
     """
     列出当前用户的所有资金账号
@@ -99,7 +98,6 @@ async def list_accounts(
 @router.get("/{account_id}", summary="获取指定资金账号")
 async def get_account(
     account_id: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """
     获取指定资金账号详情
@@ -132,7 +130,6 @@ async def get_account(
 @router.post("/", summary="创建资金账号")
 async def create_account(
     account_data: AccountCreate,
-    current_user: dict = Depends(require_permission("account:create"))
 ):
     """
     创建资金账号
@@ -192,7 +189,6 @@ async def create_account(
 async def update_account(
     account_id: str,
     update_data: AccountUpdate,
-    current_user: dict = Depends(require_permission("account:update"))
 ):
     """
     更新资金账号
@@ -275,7 +271,6 @@ async def update_account(
 @router.delete("/{account_id}", summary="删除资金账号")
 async def delete_account(
     account_id: str,
-    current_user: dict = Depends(require_permission("account:delete"))
 ):
     """
     删除资金账号（软删除）
@@ -317,7 +312,6 @@ async def delete_account(
 @router.post("/{account_id}/sync/balance", summary="同步账户资金")
 async def sync_account_balance(
     account_id: str,
-    current_user: dict = Depends(require_permission("account:sync"))
 ):
     """
     同步账户资金
@@ -373,7 +367,6 @@ async def sync_account_balance(
 @router.post("/{account_id}/sync/positions", summary="同步账户持仓")
 async def sync_account_positions(
     account_id: str,
-    current_user: dict = Depends(require_permission("account:sync"))
 ):
     """
     同步账户持仓
@@ -418,7 +411,6 @@ async def sync_account_positions(
 async def get_account_equity(
     account_id: str,
     days: int = Query(30, ge=1, le=365),
-    current_user: dict = Depends(get_current_user)
 ):
     """
     获取账户资金曲线

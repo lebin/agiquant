@@ -147,7 +147,6 @@ class ConfigRequest(BaseModel):
 @router.get("/template/{source_type}", summary="获取配置模板")
 async def get_config_template(
     source_type: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """获取指定服务类型的配置模板"""
     template = DEFAULT_CONFIG_TEMPLATES.get(source_type)
@@ -159,7 +158,6 @@ async def get_config_template(
 @router.get("/list", summary="列出配置")
 async def list_configs(
     source_type: Optional[str] = None,
-    current_user: dict = Depends(get_current_user)
 ):
     """列出配置"""
     user_id = current_user.get("id")
@@ -191,7 +189,6 @@ async def list_configs(
 async def get_config(
     source_type: str,
     config_name: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """获取配置"""
     user_id = current_user.get("id")
@@ -223,7 +220,6 @@ async def get_config(
 @router.post("/update", summary="更新配置")
 async def update_config(
     request: ConfigRequest,
-    current_user: dict = Depends(require_permission("config:update"))
 ):
     """修改配置"""
     user_id = current_user.get("id")
@@ -285,7 +281,6 @@ async def update_config(
 async def verify_config(
     source_type: str,
     config_data: Dict,
-    current_user: dict = Depends(require_permission("config:read"))
 ):
     """验证指定服务类型的配置有效性"""
     user_id = current_user.get("id")

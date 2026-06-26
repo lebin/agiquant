@@ -38,7 +38,6 @@ router = APIRouter()
 async def get_attribution_report(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
-    current_user: dict = Depends(get_current_user)
 ):
     """获取完整归因报告"""
     analyzer = PerformanceAttribution()
@@ -50,7 +49,6 @@ async def get_attribution_report(
 async def get_attribution_by_symbol(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
-    current_user: dict = Depends(get_current_user)
 ):
     """按品种归因"""
     analyzer = PerformanceAttribution()
@@ -63,7 +61,6 @@ async def get_attribution_by_symbol(
 async def get_attribution_by_signal_type(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
-    current_user: dict = Depends(get_current_user)
 ):
     """按信号类型归因"""
     analyzer = PerformanceAttribution()
@@ -76,7 +73,6 @@ async def get_attribution_by_signal_type(
 async def get_attribution_by_direction(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
-    current_user: dict = Depends(get_current_user)
 ):
     """按多空方向归因"""
     analyzer = PerformanceAttribution()
@@ -91,7 +87,6 @@ async def get_brinson_attribution(
     benchmark_weights: str = Query(..., description="基准权重JSON"),
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
-    current_user: dict = Depends(get_current_user)
 ):
     """
     Brinson归因分析

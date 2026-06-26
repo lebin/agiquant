@@ -122,6 +122,20 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = Field(default="", env="SMTP_PASSWORD")
     SMTP_USE_SSL: bool = Field(default=True, env="SMTP_USE_SSL")
 
+    # ==================== 老虎证券配置 ====================
+    TIGER_ID: str = Field(default="", env="TIGER_ID")
+    TIGER_PRIVATE_KEY: str = Field(default="", env="TIGER_PRIVATE_KEY")
+
+    # ==================== JoinQuant 配置 ====================
+    JQ_USERNAME: str = Field(default="", env="JQ_USERNAME")
+    JQ_PASSWORD: str = Field(default="", env="JQ_PASSWORD")
+
+    # ==================== RiceQuant 配置 ====================
+    RQ_LICENSE_PATH: str = Field(default="", env="RQ_LICENSE_PATH")
+
+    # ==================== Tushare 配置 ====================
+    TUSHARE_TOKEN: str = Field(default="", env="TUSHARE_TOKEN")
+
     class Config:
         """Pydantic 配置"""
         env_file = ".env"
@@ -131,3 +145,11 @@ class Settings(BaseSettings):
 
 # 创建全局单例
 settings = Settings()
+
+
+# ============================================================
+# ★ Admin 配置引用（独立配置文件）
+# ============================================================
+from .admin_settings import admin_settings
+
+__all__ = ["settings", "admin_settings"]

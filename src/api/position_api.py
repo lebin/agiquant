@@ -50,7 +50,6 @@ class PositionSyncRequest(BaseModel):
 async def list_positions(
     account_id: Optional[str] = Query(None, description="账户ID筛选"),
     symbol: Optional[str] = Query(None, description="品种筛选"),
-    current_user: dict = Depends(get_current_user)
 ):
     """获取当前用户的持仓列表（多租户隔离）"""
     try:
@@ -96,7 +95,6 @@ async def list_positions(
 @router.get("/positions/{symbol}", summary="获取单个品种持仓")
 async def get_position(
     symbol: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """获取单个品种的持仓详情"""
     try:
@@ -129,7 +127,6 @@ async def get_position(
 @router.post("/positions/sync", summary="同步持仓")
 async def sync_positions(
     request: PositionSyncRequest,
-    current_user: dict = Depends(require_permission("account:sync"))
 ):
     """同步指定账户的持仓数据"""
     try:
@@ -158,7 +155,6 @@ async def sync_positions(
 
 @router.post("/positions/sync/all", summary="同步所有账户持仓")
 async def sync_all_positions(
-    current_user: dict = Depends(require_permission("account:sync"))
 ):
     """同步当前用户所有账户的持仓数据"""
     try:
@@ -191,7 +187,6 @@ async def sync_all_positions(
 @router.get("/positions/summary", summary="持仓汇总")
 async def get_position_summary(
     account_id: Optional[str] = Query(None),
-    current_user: dict = Depends(get_current_user)
 ):
     """获取持仓汇总信息"""
     try:

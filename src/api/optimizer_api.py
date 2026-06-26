@@ -73,7 +73,6 @@ optimizer = StrategyOptimizer(runner)
 @router.post("/run", summary="执行参数优化")
 async def run_optimization(
     request: OptimizeRequest,
-    current_user: dict = Depends(require_permission("optimizer:create"))
 ):
     """
     执行参数优化
@@ -148,7 +147,6 @@ async def run_optimization(
 async def get_optimization_history(
     symbol: Optional[str] = Query(None),
     limit: int = Query(20, ge=1, le=100),
-    current_user: dict = Depends(get_current_user)
 ):
     """
     获取优化历史
@@ -194,7 +192,6 @@ async def get_optimization_history(
 @router.post("/portfolio", summary="组合优化")
 async def optimize_portfolio(
     request: PortfolioOptimizeRequest,
-    current_user: dict = Depends(require_permission("optimizer:create"))
 ):
     """
     组合优化

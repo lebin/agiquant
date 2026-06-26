@@ -45,7 +45,6 @@ def get_portfolio_manager():
 
 @router.get("/summary", summary="获取投资组合概览")
 async def get_portfolio_summary(
-    current_user: dict = Depends(get_current_user)
 ):
     """
     获取投资组合概览
@@ -92,7 +91,6 @@ async def get_portfolio_summary(
 @router.get("/equity", summary="获取权益曲线")
 async def get_equity_curve(
     days: int = Query(30, ge=1, le=365),
-    current_user: dict = Depends(get_current_user)
 ):
     """
     获取权益曲线
@@ -116,7 +114,6 @@ async def get_equity_curve(
 
 @router.get("/positions", summary="获取当前持仓")
 async def get_positions(
-    current_user: dict = Depends(get_current_user)
 ):
     """
     获取当前持仓
@@ -134,7 +131,6 @@ async def get_trades(
     symbol: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
-    current_user: dict = Depends(get_current_user)
 ):
     """
     获取交易记录
@@ -153,7 +149,6 @@ async def get_trades(
 
 @router.post("/refresh", summary="手动刷新快照")
 async def refresh_portfolio(
-    current_user: dict = Depends(require_permission("portfolio:update"))
 ):
     """
     手动刷新快照

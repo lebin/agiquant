@@ -46,7 +46,6 @@ async def get_audit_logs(
     start_date: Optional[str] = Query(None, description="开始日期"),
     end_date: Optional[str] = Query(None, description="结束日期"),
     status: Optional[str] = Query(None, pattern='^(success|failure)$'),
-    current_user: dict = Depends(require_permission("audit:read"))
 ):
     """
     获取审计日志列表（仅管理员可访问）
@@ -128,7 +127,6 @@ async def get_audit_logs(
 @router.get("/logs/{log_id}", summary="获取审计日志详情")
 async def get_audit_log_detail(
     log_id: int,
-    current_user: dict = Depends(require_permission("audit:read"))
 ):
     """获取审计日志详情"""
     try:
@@ -153,7 +151,6 @@ async def export_audit_logs(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     format: str = Query("csv", pattern='^(csv|json)$'),
-    current_user: dict = Depends(require_permission("audit:export"))
 ):
     """
     导出审计日志
