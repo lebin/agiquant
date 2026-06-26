@@ -1,9 +1,9 @@
-{#
+<!--
   SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
   SPDX-License-Identifier: AGPL-3.0-or-later
   File: src/admin/templates/studio.html
-#}
-{# 
+-->
+<!--
   ============================================================
   策略工坊页面
   ============================================================
@@ -12,13 +12,13 @@
   2. 保存/验证/部署操作
   3. 控制台日志输出
   4. 模板加载和因子插入
-  
+
   数据来源：
   - POST /admin/api/studio/save/ 保存策略
   - POST /admin/api/studio/{id}/verify/ 验证策略
   - POST /admin/api/studio/{id}/deploy/ 部署策略
   ============================================================
-#}
+-->
 
 {% extends "base_site.html" %}
 {% load static %}
@@ -35,12 +35,12 @@
     .studio-sidebar .item { padding:4px 8px; cursor:pointer; border-radius:3px; font-size:13px; }
     .studio-sidebar .item:hover { background:#e4e7ed; }
     .studio-editor { flex:1; background:#1e1e1e; border-radius:4px; padding:12px; }
-    .studio-editor textarea { 
-        width:100%; height:100%; background:#1e1e1e; color:#d4d4d4; 
-        border:none; resize:none; font-family:'Courier New',monospace; 
+    .studio-editor textarea {
+        width:100%; height:100%; background:#1e1e1e; color:#d4d4d4;
+        border:none; resize:none; font-family:'Courier New',monospace;
         font-size:13px; line-height:1.6; outline:none; padding:0;
     }
-    .studio-console { width:280px; background:#1e1e1e; border-radius:4px; padding:12px; 
+    .studio-console { width:280px; background:#1e1e1e; border-radius:4px; padding:12px;
                       color:#d4d4d4; overflow-y:auto; font-family:monospace; font-size:12px; flex-shrink:0; }
     .log-info { color:#4fc3f7; }
     .log-success { color:#81c784; }
@@ -56,9 +56,11 @@
     <div class="module">
         <h2>✏️ 策略工坊</h2>
 
-        {# ============================================================
+        <!--
+          ============================================================
           工具栏
-          ============================================================ #}
+          ============================================================
+        -->
         <div class="studio-toolbar">
             <button id="btn-save" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">💾 保存草稿</button>
             <button id="btn-verify" style="padding:6px 16px;background:#e6a23c;color:#fff;border:none;border-radius:4px;cursor:pointer;">✅ 验证</button>
@@ -67,11 +69,13 @@
             <span style="margin-left:20px;font-weight:600;color:#303133;line-height:32px;" id="strategy-name">📝 未命名策略</span>
         </div>
 
-        {# ============================================================
+        <!--
+          ============================================================
           主区域：侧边栏 + 编辑器 + 控制台
-          ============================================================ #}
+          ============================================================
+        -->
         <div class="studio-container">
-            {# --- 侧边栏 --- #}
+            <!-- 侧边栏 -->
             <div class="studio-sidebar">
                 <h4>📁 我的策略</h4>
                 <div class="item">📄 趋势策略</div>
@@ -90,7 +94,7 @@
                 <div class="item factor-item">PE</div>
             </div>
 
-            {# --- 编辑器 --- #}
+            <!-- 编辑器 -->
             <div class="studio-editor">
                 <textarea id="code-editor" spellcheck="false">from src.core.strategy.base_strategy import BaseStrategy
 from src.core.models.signal import TradingSignal, SignalAction
@@ -110,7 +114,7 @@ class MyStrategy(BaseStrategy):
         return None</textarea>
             </div>
 
-            {# --- 控制台 --- #}
+            <!-- 控制台 -->
             <div class="studio-console" id="console">
                 <div class="log-info">INFO: 策略工坊已就绪</div>
                 <div style="color:#909399;">提示: 编写策略后点击验证</div>
@@ -119,9 +123,11 @@ class MyStrategy(BaseStrategy):
     </div>
 </div>
 
-{# ============================================================
+<!--
+  ============================================================
   JavaScript 逻辑
-  ============================================================ #}
+  ============================================================
+-->
 <script>
 var editor = document.getElementById('code-editor');
 var consoleEl = document.getElementById('console');

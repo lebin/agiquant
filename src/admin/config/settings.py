@@ -10,6 +10,7 @@ Django Admin 配置
 1. 所有 Django Admin 的配置项
 2. 与 FastAPI 共用数据库
 3. 集成 django-simpleui 主题
+4. 包含《AgiQuant 前端功能与业务流程说明书》中所有功能菜单和操作按钮
 
 配置项分类：
     - 基础配置：SECRET_KEY, DEBUG, ALLOWED_HOSTS
@@ -117,11 +118,7 @@ USE_TZ = True
 # ============================================================
 
 STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / "static"  # ★ src/admin/static/
-
-STATICFILES_DIRS = [
-    BASE_DIR / "static",  # ★ src/admin/static/agiquant/
-]
+STATIC_ROOT = BASE_DIR / "static"
 
 # ============================================================
 # FastAPI 配置（供自定义视图调用）
@@ -130,7 +127,7 @@ STATICFILES_DIRS = [
 FASTAPI_BASE_URL = os.getenv("FASTAPI_BASE_URL", "http://localhost:8000/api/v1")
 
 # ============================================================
-# SimpleUI 配置
+# SimpleUI 配置（包含所有功能菜单和操作按钮）
 # ============================================================
 
 # 关闭 SimpleUI 的统计和首页信息
@@ -140,87 +137,287 @@ SIMPLEUI_HOME_QUICK = True
 
 # 菜单图标
 SIMPLEUI_ICON = {
-    "用户管理": "fas fa-users",
+    "仪表盘": "fas fa-tachometer-alt",
+    "行情中心": "fas fa-chart-line",
+    "K线图": "fas fa-candlestick-chart",
+    "策略管理": "fas fa-robot",
     "策略实例": "fas fa-list",
+    "策略工坊": "fas fa-pencil-alt",
+    "策略导出": "fas fa-file-export",
+    "回测分析": "fas fa-chart-bar",
+    "参数优化": "fas fa-sliders-h",
+    "归因分析": "fas fa-pie-chart",
+    "投资组合": "fas fa-briefcase",
     "订单管理": "fas fa-shopping-cart",
     "交易记录": "fas fa-receipt",
-    "每日权益": "fas fa-chart-line",
-    "持仓快照": "fas fa-boxes",
-    "资金账户": "fas fa-wallet",
-    "回测任务": "fas fa-chart-bar",
-    "风控规则": "fas fa-shield-alt",
-    "第三方配置": "fas fa-cog",
-    "通知消息": "fas fa-bell",
+    "账户管理": "fas fa-wallet",
+    "风险控制": "fas fa-shield-alt",
+    "熔断管理": "fas fa-exclamation-triangle",
+    "报告中心": "fas fa-file-alt",
+    "配置中心": "fas fa-cog",
+    "数据源管理": "fas fa-plug",
+    "因子库管理": "fas fa-database",
+    "消息中心": "fas fa-bell",
     "审计日志": "fas fa-history",
+    "用户管理": "fas fa-users",
+    "角色管理": "fas fa-user-tag",
 }
 
-# 自定义菜单
+# ★ 完整菜单配置（包含所有功能菜单）
 SIMPLEUI_CONFIG = {
     "system_keep": False,
     "menu_display": [
-        "用户管理",
+        "仪表盘",
+        "行情中心",
         "策略管理",
+        "回测分析",
+        "投资组合",
         "交易管理",
-        "回测管理",
-        "风控管理",
+        "风险控制",
+        "报告中心",
         "系统配置",
+        "系统管理",
         "监控审计",
     ],
     "menus": [
+        # ============================================================
+        # 1. 仪表盘
+        # ============================================================
         {
-            "name": "用户管理",
-            "icon": "fas fa-users",
+            "name": "仪表盘",
+            "icon": "fas fa-tachometer-alt",
             "models": [
-                {"name": "用户", "icon": "fas fa-user", "url": "/admin/auth/user/"},
-                {"name": "角色", "icon": "fas fa-user-tag", "url": "/admin/auth/group/"},
+                {
+                    "name": "仪表盘",
+                    "icon": "fas fa-tachometer-alt",
+                    "url": "/admin/dashboard/"
+                }
             ]
         },
+        # ============================================================
+        # 2. 行情中心
+        # ============================================================
+        {
+            "name": "行情中心",
+            "icon": "fas fa-chart-line",
+            "models": [
+                {
+                    "name": "行情中心",
+                    "icon": "fas fa-table",
+                    "url": "/admin/market/"
+                },
+                {
+                    "name": "K线图",
+                    "icon": "fas fa-candlestick-chart",
+                    "url": "/admin/kline/"
+                }
+            ]
+        },
+        # ============================================================
+        # 3. 策略管理
+        # ============================================================
         {
             "name": "策略管理",
             "icon": "fas fa-robot",
             "models": [
-                {"name": "策略实例", "icon": "fas fa-list", "url": "/admin/agiquant/strategyinstance/"},
+                {
+                    "name": "策略管理",
+                    "icon": "fas fa-robot",
+                    "url": "/admin/strategy/"
+                },
+                {
+                    "name": "策略实例",
+                    "icon": "fas fa-list",
+                    "url": "/admin/agiquant/strategyinstance/"
+                },
+                {
+                    "name": "策略工坊",
+                    "icon": "fas fa-pencil-alt",
+                    "url": "/admin/studio/"
+                },
+                {
+                    "name": "策略导出",
+                    "icon": "fas fa-file-export",
+                    "url": "/admin/export/"
+                }
             ]
         },
+        # ============================================================
+        # 4. 回测分析
+        # ============================================================
+        {
+            "name": "回测分析",
+            "icon": "fas fa-chart-bar",
+            "models": [
+                {
+                    "name": "回测分析",
+                    "icon": "fas fa-chart-bar",
+                    "url": "/admin/backtest/"
+                },
+                {
+                    "name": "参数优化",
+                    "icon": "fas fa-sliders-h",
+                    "url": "/admin/optimizer/"
+                },
+                {
+                    "name": "归因分析",
+                    "icon": "fas fa-pie-chart",
+                    "url": "/admin/attribution/"
+                }
+            ]
+        },
+        # ============================================================
+        # 5. 投资组合
+        # ============================================================
+        {
+            "name": "投资组合",
+            "icon": "fas fa-briefcase",
+            "models": [
+                {
+                    "name": "投资组合",
+                    "icon": "fas fa-briefcase",
+                    "url": "/admin/portfolio/"
+                }
+            ]
+        },
+        # ============================================================
+        # 6. 交易管理
+        # ============================================================
         {
             "name": "交易管理",
             "icon": "fas fa-coins",
             "models": [
-                {"name": "订单管理", "icon": "fas fa-shopping-cart", "url": "/admin/agiquant/order/"},
-                {"name": "交易记录", "icon": "fas fa-receipt", "url": "/admin/agiquant/trade/"},
-                {"name": "资金账户", "icon": "fas fa-wallet", "url": "/admin/agiquant/fundingaccount/"},
+                {
+                    "name": "订单管理",
+                    "icon": "fas fa-shopping-cart",
+                    "url": "/admin/agiquant/order/"
+                },
+                {
+                    "name": "交易记录",
+                    "icon": "fas fa-receipt",
+                    "url": "/admin/agiquant/trade/"
+                },
+                {
+                    "name": "账户管理",
+                    "icon": "fas fa-wallet",
+                    "url": "/admin/agiquant/fundingaccount/"
+                }
             ]
         },
+        # ============================================================
+        # 7. 风险控制
+        # ============================================================
         {
-            "name": "回测管理",
-            "icon": "fas fa-chart-bar",
-            "models": [
-                {"name": "回测任务", "icon": "fas fa-tasks", "url": "/admin/agiquant/backtesttask/"},
-            ]
-        },
-        {
-            "name": "风控管理",
+            "name": "风险控制",
             "icon": "fas fa-shield-alt",
             "models": [
-                {"name": "风控规则", "icon": "fas fa-list", "url": "/admin/agiquant/riskrule/"},
+                {
+                    "name": "风险控制",
+                    "icon": "fas fa-shield-alt",
+                    "url": "/admin/risk/"
+                },
+                {
+                    "name": "熔断管理",
+                    "icon": "fas fa-exclamation-triangle",
+                    "url": "/admin/circuit-breaker/"
+                },
+                {
+                    "name": "风控规则",
+                    "icon": "fas fa-list",
+                    "url": "/admin/agiquant/riskrule/"
+                }
             ]
         },
+        # ============================================================
+        # 8. 报告中心
+        # ============================================================
+        {
+            "name": "报告中心",
+            "icon": "fas fa-file-alt",
+            "models": [
+                {
+                    "name": "报告中心",
+                    "icon": "fas fa-file-alt",
+                    "url": "/admin/report/"
+                }
+            ]
+        },
+        # ============================================================
+        # 9. 系统配置
+        # ============================================================
         {
             "name": "系统配置",
             "icon": "fas fa-cog",
             "models": [
-                {"name": "第三方配置", "icon": "fas fa-plug", "url": "/admin/agiquant/thirdpartyconfig/"},
+                {
+                    "name": "配置中心",
+                    "icon": "fas fa-cog",
+                    "url": "/admin/config/"
+                },
+                {
+                    "name": "数据源管理",
+                    "icon": "fas fa-plug",
+                    "url": "/admin/datasource/"
+                },
+                {
+                    "name": "因子库管理",
+                    "icon": "fas fa-database",
+                    "url": "/admin/factors/"
+                },
+                {
+                    "name": "第三方配置",
+                    "icon": "fas fa-plug",
+                    "url": "/admin/agiquant/thirdpartyconfig/"
+                }
             ]
         },
+        # ============================================================
+        # 10. 系统管理
+        # ============================================================
+        {
+            "name": "系统管理",
+            "icon": "fas fa-cogs",
+            "models": [
+                {
+                    "name": "用户管理",
+                    "icon": "fas fa-users",
+                    "url": "/admin/auth/user/"
+                },
+                {
+                    "name": "角色管理",
+                    "icon": "fas fa-user-tag",
+                    "url": "/admin/auth/group/"
+                },
+                {
+                    "name": "消息中心",
+                    "icon": "fas fa-bell",
+                    "url": "/admin/agiquant/notification/"
+                }
+            ]
+        },
+        # ============================================================
+        # 11. 监控审计
+        # ============================================================
         {
             "name": "监控审计",
             "icon": "fas fa-eye",
             "models": [
-                {"name": "每日权益", "icon": "fas fa-chart-line", "url": "/admin/agiquant/dailyequity/"},
-                {"name": "持仓快照", "icon": "fas fa-boxes", "url": "/admin/agiquant/position/"},
-                {"name": "通知消息", "icon": "fas fa-bell", "url": "/admin/agiquant/notification/"},
-                {"name": "审计日志", "icon": "fas fa-history", "url": "/admin/agiquant/auditlog/"},
+                {
+                    "name": "每日权益",
+                    "icon": "fas fa-chart-line",
+                    "url": "/admin/agiquant/dailyequity/"
+                },
+                {
+                    "name": "持仓快照",
+                    "icon": "fas fa-boxes",
+                    "url": "/admin/agiquant/position/"
+                },
+                {
+                    "name": "审计日志",
+                    "icon": "fas fa-history",
+                    "url": "/admin/agiquant/auditlog/"
+                }
             ]
-        },
+        }
     ]
 }

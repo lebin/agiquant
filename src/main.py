@@ -56,16 +56,14 @@ async def health_check():
     return {"status": "ok", "version": "5.3.0"}
 
 # ==================== ★ 挂载静态文件 ====================
-admin_static = Path(__file__).parent / "admin" / "static" / "agiquant"
-if admin_static.exists():
-    app.mount("/static/agiquant", StaticFiles(directory=str(admin_static)), name="agiquant_static")
-    print(f"✅ 自定义静态文件已挂载: {admin_static}")
-
-# Django 原生静态文件
+# Django 静态文件（collectstatic 收集后的目录）
 django_static = Path(__file__).parent / "admin" / "static"
 if django_static.exists():
-    app.mount("/static", StaticFiles(directory=str(django_static)), name="static")
+    app.mount("/admin/static", StaticFiles(directory=str(django_static)), name="static")
     print(f"✅ Django 静态文件已挂载: {django_static}")
+else:
+    print(f"⚠️ Django 静态文件目录不存在: {django_static}")
+
 
 # ==================== ★ 挂载 Django Admin ====================
 try:
@@ -73,7 +71,7 @@ try:
     sys.path.insert(0, str(admin_path.parent))
     sys.path.insert(0, str(admin_path))
 
-    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "src.admin.config.settings")
 
     from django.core.wsgi import get_wsgi_application
     django_app = get_wsgi_application()

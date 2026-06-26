@@ -8,11 +8,11 @@ Django Admin URL 配置
 
 功能说明：
 1. 注册 Django Admin 原生管理界面
-2. 注册所有自定义视图路由
+2. 注册《AgiQuant 前端功能与业务流程说明书》中所有自定义视图路由
 3. 所有路由统一管理
 
 设计原则：
-- 使用 path() 定义路由
+- 自定义路由必须在 admin.site.urls 之前注册
 - 每个页面路径清晰易懂
 - API 路由以 /api/ 开头便于区分
 """
@@ -23,11 +23,8 @@ from .. import views
 
 urlpatterns = [
     # ============================================================
-    # Django Admin 原生管理
+    # ★ 自定义视图路由（必须在 admin.site.urls 之前）
     # ============================================================
-
-    # 根路径：Django Admin 首页
-    path("", admin.site.urls),
 
     # ============================================================
     # 1. 仪表盘 (Dashboard)
@@ -41,72 +38,108 @@ urlpatterns = [
     path("api/dashboard/allocation/", views.dashboard_allocation_api, name="dashboard_allocation"),
 
     # ============================================================
-    # 2. 行情中心 + K线图
+    # 2. 行情中心 (Market)
     # ============================================================
 
     # 行情中心页面
     path("market/", views.market_view, name="market"),
+    # 行情数据 API
+    path("api/market/data/", views.market_data_api, name="market_data"),
+
+    # ============================================================
+    # 3. K线图 (Kline)
+    # ============================================================
+
     # K线图页面
     path("kline/", views.kline_view, name="kline_default"),
     path("kline/<str:symbol>/", views.kline_view, name="kline"),
-    # 行情数据 API
-    path("api/market/data/", views.market_data_api, name="market_data"),
+    # K线数据 API
     path("api/kline/data/", views.kline_data_api, name="kline_data"),
 
     # ============================================================
-    # 3. 策略管理 + 策略工坊 + 策略导出
+    # 4. 策略管理 (Strategy)
     # ============================================================
 
     # 策略管理页面
     path("strategy/", views.strategy_view, name="strategy"),
-    path("studio/", views.studio_view, name="studio"),
-    path("export/", views.export_view, name="export"),
     # 策略管理 API
     path("api/strategy/list/", views.strategy_list_api, name="strategy_list"),
     path("api/strategy/<str:strategy_id>/<str:action>/", views.strategy_action_api, name="strategy_action"),
+
+    # ============================================================
+    # 5. 策略工坊 (Studio)
+    # ============================================================
+
+    # 策略工坊页面
+    path("studio/", views.studio_view, name="studio"),
     # 策略工坊 API
     path("api/studio/save/", views.studio_save_api, name="studio_save"),
     path("api/studio/<str:strategy_id>/verify/", views.studio_verify_api, name="studio_verify"),
     path("api/studio/<str:strategy_id>/deploy/", views.studio_deploy_api, name="studio_deploy"),
+
+    # ============================================================
+    # 6. 策略导出 (Export)
+    # ============================================================
+
+    # 策略导出页面
+    path("export/", views.export_view, name="export"),
     # 策略导出 API
     path("api/export/strategy/", views.export_strategy_api, name="export_strategy"),
 
     # ============================================================
-    # 4. 回测分析 + 参数优化
+    # 7. 回测分析 (Backtest)
     # ============================================================
 
     # 回测分析页面
     path("backtest/", views.backtest_view, name="backtest"),
-    path("optimizer/", views.optimizer_view, name="optimizer"),
     # 回测分析 API
     path("api/backtest/run/", views.backtest_run_api, name="backtest_run"),
     path("api/backtest/tasks/", views.backtest_tasks_api, name="backtest_tasks"),
+
+    # ============================================================
+    # 8. 参数优化 (Optimizer)
+    # ============================================================
+
+    # 参数优化页面
+    path("optimizer/", views.optimizer_view, name="optimizer"),
     # 参数优化 API
     path("api/optimizer/run/", views.optimizer_run_api, name="optimizer_run"),
 
     # ============================================================
-    # 5. 投资组合 + 归因分析
+    # 9. 归因分析 (Attribution)
     # ============================================================
 
-    # 投资组合页面
-    path("portfolio/", views.portfolio_view, name="portfolio"),
+    # 归因分析页面
     path("attribution/", views.attribution_view, name="attribution"),
-    # 投资组合 API
-    path("api/portfolio/summary/", views.portfolio_summary_api, name="portfolio_summary"),
-    path("api/portfolio/equity/", views.portfolio_equity_api, name="portfolio_equity"),
     # 归因分析 API
     path("api/attribution/data/", views.attribution_data_api, name="attribution_data"),
 
     # ============================================================
-    # 6. 风险控制 + 熔断管理
+    # 10. 投资组合 (Portfolio)
+    # ============================================================
+
+    # 投资组合页面
+    path("portfolio/", views.portfolio_view, name="portfolio"),
+    # 投资组合 API
+    path("api/portfolio/summary/", views.portfolio_summary_api, name="portfolio_summary"),
+    path("api/portfolio/equity/", views.portfolio_equity_api, name="portfolio_equity"),
+
+    # ============================================================
+    # 11. 风险控制 (Risk)
     # ============================================================
 
     # 风险控制页面
     path("risk/", views.risk_view, name="risk"),
+
+    # ============================================================
+    # 12. 熔断管理 (Circuit Breaker)
+    # ============================================================
+
+    # 熔断管理页面
     path("circuit-breaker/", views.circuit_breaker_view, name="circuit_breaker"),
 
     # ============================================================
-    # 7. 报告中心
+    # 13. 报告中心 (Report)
     # ============================================================
 
     # 报告中心页面
@@ -115,16 +148,36 @@ urlpatterns = [
     path("api/report/generate/", views.report_generate_api, name="report_generate"),
 
     # ============================================================
-    # 8. 配置中心 + 数据源管理 + 因子库
+    # 14. 配置中心 (Config)
     # ============================================================
 
     # 配置中心页面
     path("config/", views.config_view, name="config"),
+
+    # ============================================================
+    # 15. 数据源管理 (Datasource)
+    # ============================================================
+
+    # 数据源管理页面
     path("datasource/", views.datasource_view, name="datasource"),
-    path("factors/", views.factors_view, name="factors"),
-    # 配置中心 API
+    # 数据源管理 API
     path("api/config/datasource/list/", views.datasource_list_api, name="datasource_list"),
     path("api/config/datasource/<str:name>/check/", views.datasource_check_api, name="datasource_check"),
+
+    # ============================================================
+    # 16. 因子库管理 (Factors)
+    # ============================================================
+
+    # 因子库管理页面
+    path("factors/", views.factors_view, name="factors"),
+    # 因子库管理 API
     path("api/config/factors/list/", views.factors_list_api, name="factors_list"),
     path("api/config/factors/evaluate/", views.factors_evaluate_api, name="factors_evaluate"),
+
+    # ============================================================
+    # ★ Django Admin 原生管理（必须放在最后）
+    # ============================================================
+
+    # Django Admin 根路径
+    path("", admin.site.urls),
 ]

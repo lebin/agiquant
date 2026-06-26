@@ -1,9 +1,9 @@
-{#
+<!--
   SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
   SPDX-License-Identifier: AGPL-3.0-or-later
   File: src/admin/templates/kline.html
-#}
-{# 
+-->
+<!--
   ============================================================
   K线图页面
   ============================================================
@@ -12,11 +12,11 @@
   2. K线周期切换（日线/周线/月线/小时）
   3. K线图展示（含成交量副图）
   4. 品种信息显示
-  
+
   数据来源：
   - GET /admin/api/kline/data/ 获取K线数据
   ============================================================
-#}
+-->
 
 {% extends "base_site.html" %}
 {% load static %}
@@ -28,12 +28,12 @@
 <link rel="stylesheet" href="{% static 'css/custom.css' %}">
 <style>
     .kline-controls { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:15px 0; }
-    .kline-controls select, .kline-controls input { 
-        padding:6px 12px; border:1px solid #dcdfe6; border-radius:4px; 
+    .kline-controls select, .kline-controls input {
+        padding:6px 12px; border:1px solid #dcdfe6; border-radius:4px;
     }
-    .period-btn { 
-        padding:6px 14px; border:1px solid #dcdfe6; border-radius:4px; 
-        background:#fff; cursor:pointer; transition:all 0.2s; 
+    .period-btn {
+        padding:6px 14px; border:1px solid #dcdfe6; border-radius:4px;
+        background:#fff; cursor:pointer; transition:all 0.2s;
     }
     .period-btn:hover { border-color:#409EFF; color:#409EFF; }
     .period-btn.active { background:#409EFF; color:#fff; border-color:#409EFF; }
@@ -55,18 +55,22 @@
     <div class="module">
         <h2>📈 K线图 - {{ symbol }}</h2>
 
-        {# ============================================================
+        <!--
+          ============================================================
           品种信息
-          ============================================================ #}
+          ============================================================
+        -->
         <div class="kline-info" id="kline-info">
             <span>📌 {{ symbol }}</span>
             <span>最新价: <span class="price" id="last-price">--</span></span>
             <span>涨跌幅: <span id="change-pct">--</span></span>
         </div>
 
-        {# ============================================================
+        <!--
+          ============================================================
           控制栏
-          ============================================================ #}
+          ============================================================
+        -->
         <div class="kline-controls">
             <span style="font-weight:600;">品种:</span>
             <select id="symbol-select">
@@ -85,16 +89,20 @@
             <button id="refresh-btn" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔄 加载</button>
         </div>
 
-        {# ============================================================
+        <!--
+          ============================================================
           K线图
-          ============================================================ #}
+          ============================================================
+        -->
         <div id="kline-chart" style="height:550px;width:100%;"></div>
     </div>
 </div>
 
-{# ============================================================
+<!--
+  ============================================================
   JavaScript 逻辑
-  ============================================================ #}
+  ============================================================
+-->
 <script>
 var chart = null;
 var currentSymbol = '{{ symbol }}';
@@ -109,7 +117,7 @@ function loadKlineData() {
     currentSymbol = symbol;
     currentPeriod = period;
 
-    var url = '/admin/api/kline/data/?symbol=' + encodeURIComponent(symbol) + 
+    var url = '/admin/api/kline/data/?symbol=' + encodeURIComponent(symbol) +
               '&period=' + period + '&limit=100';
 
     fetch(url)
@@ -205,7 +213,7 @@ function updateInfo(data) {
     if (!data || data.length === 0) return;
     var last = data[data.length - 1];
     document.getElementById('last-price').textContent = last.close || '--';
-    
+
     var change = ((last.close - last.open) / last.open * 100) || 0;
     var el = document.getElementById('change-pct');
     var sign = change >= 0 ? '+' : '';
@@ -220,8 +228,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // 周期按钮切换
     document.querySelectorAll('.period-btn').forEach(function(btn) {
         btn.addEventListener('click', function() {
-            document.querySelectorAll('.period-btn').forEach(function(b) { 
-                b.classList.remove('active'); 
+            document.querySelectorAll('.period-btn').forEach(function(b) {
+                b.classList.remove('active');
             });
             this.classList.add('active');
             loadKlineData();

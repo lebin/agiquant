@@ -1,20 +1,20 @@
-{#
+<!--
   SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
   SPDX-License-Identifier: AGPL-3.0-or-later
   File: src/admin/templates/config.html
-#}
-{# 
+-->
+<!--
   ============================================================
   配置中心页面
   ============================================================
   功能：
   1. 第三方配置列表
   2. 配置管理（编辑/启用/禁用）
-  
+
   数据来源：
   - GET /admin/api/config/datasource/list/ 获取配置列表
   ============================================================
-#}
+-->
 
 {% extends "base_site.html" %}
 {% load static %}
@@ -31,18 +31,22 @@
     <div class="module">
         <h2>⚙️ 配置中心</h2>
 
-        {# ============================================================
+        <!--
+          ============================================================
           Tab 切换
-          ============================================================ #}
+          ============================================================
+        -->
         <div style="display:flex;gap:10px;margin-bottom:20px;">
             <button class="config-tab active" data-tab="thirdparty" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔐 第三方配置</button>
             <button class="config-tab" data-tab="datasource" style="padding:6px 16px;background:#e4e7ed;color:#303133;border:none;border-radius:4px;cursor:pointer;">📊 数据源管理</button>
             <button class="config-tab" data-tab="factors" style="padding:6px 16px;background:#e4e7ed;color:#303133;border:none;border-radius:4px;cursor:pointer;">📊 因子库管理</button>
         </div>
 
-        {# ============================================================
+        <!--
+          ============================================================
           第三方配置列表
-          ============================================================ #}
+          ============================================================
+        -->
         <div id="config-content">
             <div style="display:flex;justify-content:space-between;align-items:center;">
                 <h3 style="margin:0;">📋 第三方配置</h3>
@@ -53,9 +57,11 @@
     </div>
 </div>
 
-{# ============================================================
+<!--
+  ============================================================
   JavaScript 逻辑
-  ============================================================ #}
+  ============================================================
+-->
 <script>
 function loadConfigs() {
     var html = '<table style="width:100%;border-collapse:collapse;">';

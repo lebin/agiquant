@@ -1,9 +1,9 @@
-{#
+<!--
   SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
   SPDX-License-Identifier: AGPL-3.0-or-later
   File: src/admin/templates/factors.html
-#}
-{# 
+-->
+<!--
   ============================================================
   因子库管理页面
   ============================================================
@@ -13,12 +13,12 @@
   3. 因子列表
   4. 因子评估
   5. 注册自定义因子
-  
+
   数据来源：
   - GET /admin/api/config/factors/list/ 获取因子列表
   - POST /admin/api/config/factors/evaluate/ 因子评估
   ============================================================
-#}
+-->
 
 {% extends "base_site.html" %}
 {% load static %}
@@ -35,38 +35,46 @@
     <div class="module">
         <h2>📊 因子库管理</h2>
 
-        {# ============================================================
+        <!--
+          ============================================================
           Tab 切换 + 统计
-          ============================================================ #}
+          ============================================================
+        -->
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:15px;">
             <button class="factor-tab active" data-category="technical" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">📊 技术因子</button>
             <button class="factor-tab" data-category="fundamental" style="padding:6px 16px;background:#e4e7ed;color:#303133;border:none;border-radius:4px;cursor:pointer;">📈 基本面因子</button>
             <button class="factor-tab" data-category="custom" style="padding:6px 16px;background:#e4e7ed;color:#303133;border:none;border-radius:4px;cursor:pointer;">✏️ 自定义因子</button>
             <span style="margin-left:auto;color:#909399;font-size:13px;">
-                技术: <span id="count-technical">17</span> | 
-                基本面: <span id="count-fundamental">16</span> | 
+                技术: <span id="count-technical">17</span> |
+                基本面: <span id="count-fundamental">16</span> |
                 自定义: <span id="count-custom">0</span>
             </span>
         </div>
 
-        {# ============================================================
+        <!--
+          ============================================================
           操作按钮
-          ============================================================ #}
+          ============================================================
+        -->
         <div style="display:flex;gap:10px;margin-bottom:15px;">
             <button id="btn-register" style="padding:6px 16px;background:#67c23a;color:#fff;border:none;border-radius:4px;cursor:pointer;">➕ 注册因子</button>
             <button id="btn-refresh-factors" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔄 刷新</button>
         </div>
 
-        {# ============================================================
+        <!--
+          ============================================================
           因子列表
-          ============================================================ #}
+          ============================================================
+        -->
         <div id="factor-list"></div>
     </div>
 </div>
 
-{# ============================================================
+<!--
+  ============================================================
   JavaScript 逻辑
-  ============================================================ #}
+  ============================================================
+-->
 <script>
 var currentCategory = 'technical';
 
@@ -127,7 +135,7 @@ function loadFactors(category) {
             });
         })
         .catch(function() {
-            document.getElementById('factor-list').innerHTML = 
+            document.getElementById('factor-list').innerHTML =
                 '<p style="color:#f56c6c;text-align:center;padding:20px;">⚠️ 加载失败</p>';
         });
 }

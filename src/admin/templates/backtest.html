@@ -1,9 +1,9 @@
-{#
+<!--
   SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
   SPDX-License-Identifier: AGPL-3.0-or-later
   File: src/admin/templates/backtest.html
-#}
-{# 
+-->
+<!--
   ============================================================
   回测分析页面
   ============================================================
@@ -12,12 +12,12 @@
   2. 执行回测
   3. 回测结果展示（指标卡片 + 收益曲线）
   4. 回测任务列表
-  
+
   数据来源：
   - POST /admin/api/backtest/run/ 执行回测
   - GET /admin/api/backtest/tasks/ 获取任务列表
   ============================================================
-#}
+-->
 
 {% extends "base_site.html" %}
 {% load static %}
@@ -32,7 +32,7 @@
     .backtest-config .row { display:flex; gap:15px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
     .backtest-config label { font-weight:600; min-width:60px; }
     .backtest-config input, .backtest-config select { padding:6px 12px; border:1px solid #dcdfe6; border-radius:4px; }
-    .metric-card { display:inline-block; padding:12px 20px; background:#fff; border-radius:4px; 
+    .metric-card { display:inline-block; padding:12px 20px; background:#fff; border-radius:4px;
                    margin-right:12px; margin-bottom:8px; box-shadow:0 1px 4px rgba(0,0,0,0.08); }
     .metric-card .value { font-size:22px; font-weight:600; }
     .metric-card .label { font-size:12px; color:#909399; }
@@ -52,9 +52,11 @@
     <div class="module">
         <h2>🔬 回测分析</h2>
 
-        {# ============================================================
+        <!--
+          ============================================================
           回测配置
-          ============================================================ #}
+          ============================================================
+        -->
         <div class="backtest-config">
             <div class="row">
                 <label>策略:</label>
@@ -84,26 +86,32 @@
             </div>
         </div>
 
-        {# ============================================================
+        <!--
+          ============================================================
           回测结果
-          ============================================================ #}
+          ============================================================
+        -->
         <div id="bt-results">
             <div id="metrics-container" style="margin-bottom:20px;"></div>
             <div style="height:300px;" id="equity-chart"></div>
             <div style="margin-top:20px;" id="trade-details"></div>
         </div>
 
-        {# ============================================================
+        <!--
+          ============================================================
           回测任务列表
-          ============================================================ #}
+          ============================================================
+        -->
         <h3 style="margin-top:30px;">📋 回测任务</h3>
         <div id="task-list"></div>
     </div>
 </div>
 
-{# ============================================================
+<!--
+  ============================================================
   JavaScript 逻辑
-  ============================================================ #}
+  ============================================================
+-->
 <script>
 var equityChart = null;
 
@@ -118,7 +126,7 @@ function loadTasks() {
             html += '<tr style="background:#f5f7fa;"><th>任务ID</th><th>品种</th><th>状态</th><th>收益率</th><th>创建时间</th></tr>';
             if (data.code === 0 && data.data && data.data.items) {
                 data.data.items.forEach(function(item) {
-                    var color = item.status === 'completed' ? '#67c23a' : 
+                    var color = item.status === 'completed' ? '#67c23a' :
                                (item.status === 'running' ? '#e6a23c' : '#909399');
                     var returnVal = item.total_return ? item.total_return.toFixed(2) + '%' : '-';
                     html += '<tr style="border-bottom:1px solid #ebeef5;">';
@@ -166,7 +174,7 @@ function runBacktest() {
         if (result.code === 0 && result.data) {
             document.getElementById('bt-results').style.display = 'block';
             var r = result.data.result || {};
-            
+
             // 指标卡片
             var metricsHtml = '';
             var metrics = [

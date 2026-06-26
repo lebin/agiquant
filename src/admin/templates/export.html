@@ -1,9 +1,9 @@
-{#
+<!--
   SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
   SPDX-License-Identifier: AGPL-3.0-or-later
   File: src/admin/templates/export.html
-#}
-{# 
+-->
+<!--
   ============================================================
   策略导出页面
   ============================================================
@@ -11,11 +11,11 @@
   1. 选择策略和导出格式
   2. 导出预览
   3. 批量导出
-  
+
   数据来源：
   - POST /admin/api/export/strategy/ 导出策略
   ============================================================
-#}
+-->
 
 {% extends "base_site.html" %}
 {% load static %}
@@ -28,10 +28,10 @@
 <style>
     .export-config { background:#f5f7fa; padding:20px; border-radius:4px; margin-bottom:20px; }
     .export-preview { display:none; }
-    .export-preview .code-block { 
-        background:#1e1e1e; color:#d4d4d4; padding:20px; border-radius:4px; 
-        font-family:monospace; font-size:12px; max-height:300px; 
-        overflow-y:auto; white-space:pre-wrap; 
+    .export-preview .code-block {
+        background:#1e1e1e; color:#d4d4d4; padding:20px; border-radius:4px;
+        font-family:monospace; font-size:12px; max-height:300px;
+        overflow-y:auto; white-space:pre-wrap;
     }
 </style>
 {% endblock %}
@@ -41,9 +41,11 @@
     <div class="module">
         <h2>📤 策略导出</h2>
 
-        {# ============================================================
+        <!--
+          ============================================================
           导出配置
-          ============================================================ #}
+          ============================================================
+        -->
         <div class="export-config">
             <div style="display:flex;gap:15px;flex-wrap:wrap;align-items:center;">
                 <label style="font-weight:600;">策略:</label>
@@ -70,25 +72,31 @@
             </div>
         </div>
 
-        {# ============================================================
+        <!--
+          ============================================================
           导出预览
-          ============================================================ #}
+          ============================================================
+        -->
         <div class="export-preview" id="export-preview">
             <h3>📄 导出预览</h3>
             <div class="code-block" id="preview-content"></div>
         </div>
 
-        {# ============================================================
+        <!--
+          ============================================================
           导出历史
-          ============================================================ #}
+          ============================================================
+        -->
         <h3 style="margin-top:30px;">📋 导出历史</h3>
         <div id="export-history"></div>
     </div>
 </div>
 
-{# ============================================================
+<!--
+  ============================================================
   JavaScript 逻辑
-  ============================================================ #}
+  ============================================================
+-->
 <script>
 /**
  * 加载导出历史

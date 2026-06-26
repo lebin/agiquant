@@ -1,9 +1,9 @@
-{#
+<!--
   SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
   SPDX-License-Identifier: AGPL-3.0-or-later
   File: src/admin/templates/report.html
-#}
-{# 
+-->
+<!--
   ============================================================
   报告中心页面
   ============================================================
@@ -11,11 +11,11 @@
   1. 生成新报告（类型、日期、格式）
   2. 报告列表（下载/删除）
   3. 定时报告配置
-  
+
   数据来源：
   - POST /admin/api/report/generate/ 生成报告
   ============================================================
-#}
+-->
 
 {% extends "base_site.html" %}
 {% load static %}
@@ -32,9 +32,11 @@
     <div class="module">
         <h2>📄 报告中心</h2>
 
-        {# ============================================================
+        <!--
+          ============================================================
           生成报告
-          ============================================================ #}
+          ============================================================
+        -->
         <div style="background:#f5f7fa;padding:20px;border-radius:4px;margin-bottom:20px;">
             <h3 style="margin-top:0;">📊 生成新报告</h3>
             <div style="display:flex;gap:15px;flex-wrap:wrap;align-items:center;">
@@ -59,18 +61,22 @@
             </div>
         </div>
 
-        {# ============================================================
+        <!--
+          ============================================================
           报告列表
-          ============================================================ #}
+          ============================================================
+        -->
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:20px;">
             <h3 style="margin:0;">📋 历史报告</h3>
             <span style="color:#909399;font-size:13px;">共 3 个报告</span>
         </div>
         <div id="report-list" style="margin-top:10px;"></div>
 
-        {# ============================================================
+        <!--
+          ============================================================
           定时报告
-          ============================================================ #}
+          ============================================================
+        -->
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:30px;">
             <h3 style="margin:0;">⏰ 定时报告</h3>
             <button style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">➕ 添加定时任务</button>
@@ -79,9 +85,11 @@
     </div>
 </div>
 
-{# ============================================================
+<!--
+  ============================================================
   JavaScript 逻辑
-  ============================================================ #}
+  ============================================================
+-->
 <script>
 function loadReports() {
     var html = '<table style="width:100%;border-collapse:collapse;">';
@@ -121,7 +129,7 @@ document.getElementById('btn-generate').addEventListener('click', function() {
         end_date: document.getElementById('report-end').value,
         format: document.getElementById('report-format').value
     };
-    
+
     // TODO: 调用 API
     alert('📄 报告生成功能开发中');
 });

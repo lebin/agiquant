@@ -1,9 +1,9 @@
-{#
+<!--
   SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
   SPDX-License-Identifier: AGPL-3.0-or-later
   File: src/admin/templates/base_site.html
-#}
-{# 
+-->
+<!--
   ============================================================
   Django Admin 基础模板
   ============================================================
@@ -11,12 +11,12 @@
   1. 覆盖 Django Admin 默认的站点模板
   2. 自定义品牌名称和样式
   3. 所有管理页面继承此模板
-  
+
   使用方式：
-  - 每个页面模板通过 {% extends "base_site.html" %} 继承
-  - 通过 {% block content %} 填充页面内容
+  - 每个页面模板通过 (extends "base_site.html") 继承
+  - 通过 (block content) 填充页面内容
   ============================================================
-#}
+-->
 
 {% extends "admin/base_site.html" %}
 {% load static %}
@@ -24,9 +24,11 @@
 {% block title %}AgiQuant 量化交易管理后台{% endblock %}
 
 {% block branding %}
-{# ============================================================
+<!--
+  ============================================================
   品牌区域：显示系统名称
-  ============================================================ #}
+  ============================================================
+-->
 <h1 id="site-name">
     <a href="{% url 'admin:index' %}">
         AgiQuant 量化交易管理后台
@@ -34,13 +36,15 @@
 </h1>
 {% endblock %}
 
-{# 禁用全局导航（保持简洁） #}
+<!-- 禁用全局导航（保持简洁） -->
 {% block nav-global %}{% endblock %}
 
 {% block extrahead %}
-{# ============================================================
+<!--
+  ============================================================
   全局样式：覆盖 Django Admin 默认颜色
-  ============================================================ #}
+  ============================================================
+-->
 <style>
     /* 顶部导航栏 - 深色主题 */
     #header {
@@ -52,14 +56,14 @@
         font-size: 18px !important;
         font-weight: 600 !important;
     }
-    
+
     /* 模块标题 - 蓝色主题 */
     .module h2, .module caption, .inline-group h2 {
         background: #409EFF !important;
     }
-    
+
     /* 按钮 - 蓝色主题 */
-    .button, input[type="submit"], input[type="button"], 
+    .button, input[type="submit"], input[type="button"],
     .submit-row input, a.button {
         background: #409EFF !important;
         border-radius: 4px !important;
