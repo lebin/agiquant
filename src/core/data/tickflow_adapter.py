@@ -27,10 +27,10 @@ from src.core.utils.logger import logger
 
 # ==================== 安全导入 tickflow ====================
 try:
-    from tickflow import TickFlowClient
+    from tickflow import TickFlow
     _TICKFLOW_AVAILABLE = True
 except ImportError:
-    TickFlowClient = None
+    TickFlow = None
     _TICKFLOW_AVAILABLE = False
     logger.debug("tickflow 不可用，请安装: pip install tickflow")
 
@@ -62,7 +62,7 @@ class TickFlowDataSource(BaseDataSource):
             raise RuntimeError("tickflow 未安装，请执行: pip install tickflow")
 
         try:
-            self._client = TickFlowClient(api_key=self.api_key if self.api_key else None)
+            self._client = TickFlow(api_key=self.api_key if self.api_key else None)
             self._connected = True
             if self._is_free_mode:
                 logger.info("TickFlow 适配器初始化（免费模式，仅支持历史 K 线查询）")

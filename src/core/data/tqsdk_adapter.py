@@ -113,16 +113,21 @@ class TqSdkDataSource(BaseDataSource):
             freq_map = {'1d': 86400, '1h': 3600, '1m': 60, 'tick': 0}
             duration = freq_map.get(frequency, 86400)
 
+            import time
             if duration > 0:
-                klines = self._api.get_kline(
+                # TQSdk v3 API: get_kline_serial 获取K线序列
+                klines = self._api.get_kline_serial(
                     tqsdk_symbol,
                     duration_seconds=duration,
-                    start_date=start_time,
-                    end_date=end_time
+                    data_length=200
                 )
+                # 等待K线数据就绪
+                self._api.wait_update(deadline=time.time() + 5)
                 df = klines.to_df()
             else:
-                ticks = self._api.get_tick(tqsdk_symbol)
+                # tick 数据
+                ticks = self._api.get_tick_serial(tqsdk_symbol, data_length=200)
+                self._api.wait_update(deadline=time.time() + 5)
                 df = ticks.to_df()
 
             if df.empty:
@@ -152,22 +157,46 @@ class TqSdkDataSource(BaseDataSource):
         self._ensure_connected()
 
         try:
+            # 批量订阅行情
+            tqsdk_symbols = [self.symbol_manager.to_tqsdk(s) for s in symbols]
+            quotes = self._api.get_quote_list(tqsdk_symbols)
+
+            # 等待行情数据到达
+            import time
+            self._api.wait_update(deadline=time.time() + 5)
+
             result = {}
-            for symbol in symbols:
-                tqsdk_symbol = self.symbol_manager.to_tqsdk(symbol)
-                quote = self._api.get_quote(tqsdk_symbol)
+            for i, symbol in enumerate(symbols):
+                tqsdk_symbol = tqsdk_symbols[i]
+                quote = quotes.get(tqsdk_symbol)
+                if quote is None:
+                    result[symbol] = None
+                    continue
+
+                # TQSdk Quote 对象属性: bid_price1/ask_price1, highest/lowest
+                bid_price = getattr(quote, 'bid_price1', 0) or 0
+                ask_price = getattr(quote, 'ask_price1', 0) or 0
+                timestamp = getattr(quote, 'datetime', '')
+                if hasattr(timestamp, 'isoformat'):
+                    timestamp = timestamp.isoformat()
+                elif hasattr(timestamp, '__str__'):
+                    timestamp = str(timestamp)
 
                 result[symbol] = {
                     'symbol': symbol,
-                    'last_price': quote.last_price,
-                    'bid_price': quote.bid_price,
-                    'ask_price': quote.ask_price,
-                    'volume': quote.volume,
-                    'high': quote.high,
-                    'low': quote.low,
-                    'open': quote.open,
-                    'close': quote.close,
-                    'timestamp': quote.datetime.isoformat(),
+                    'last_price': float(getattr(quote, 'last_price', 0) or 0),
+                    'bid_price': float(bid_price),
+                    'ask_price': float(ask_price),
+                    'volume': int(getattr(quote, 'volume', 0) or 0),
+                    'high': float(getattr(quote, 'highest', 0) or 0),
+                    'low': float(getattr(quote, 'lowest', 0) or 0),
+                    'open': float(getattr(quote, 'open', 0) or 0),
+                    'close': float(getattr(quote, 'close', 0) or 0),
+                    'prev_close': float(getattr(quote, 'pre_close', 0) or 0),
+                    'pre_settlement': float(getattr(quote, 'pre_settlement', 0) or 0),
+                    'open_interest': int(getattr(quote, 'open_interest', 0) or 0),
+                    'instrument_name': str(getattr(quote, 'instrument_name', '') or ''),
+                    'timestamp': timestamp,
                     'error': False
                 }
 

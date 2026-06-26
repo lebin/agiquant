@@ -185,9 +185,19 @@ def market_data_api(request):
     """行情中心数据 API"""
     from src.api.symbol_api import list_symbols
     keyword = request.GET.get("keyword", "")
+    market = request.GET.get("market", "")
     page = int(request.GET.get("page", 1))
     page_size = int(request.GET.get("page_size", 20))
-    result = _safe_call(list_symbols, keyword=keyword, page=page, page_size=page_size)
+    result = _safe_call(list_symbols, keyword=keyword or None, market=market or None, page=page, page_size=page_size)
+    # 将 to_dict 返回的 code 字段映射为 symbol，以兼容前端
+    if isinstance(result, dict) and 'items' in result:
+        for item in result['items']:
+            if 'full_symbol' in item and 'symbol' not in item:
+                item['symbol'] = item['full_symbol']
+            elif 'code' in item and 'symbol' not in item:
+                item['symbol'] = item['code']
+            if 'exchange' in item and 'market' in item:
+                item['exchange'] = item.get('exchange', '')
     return _json_response(result)
 
 

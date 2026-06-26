@@ -39,8 +39,8 @@ class ConfigCenter:
         self.config_file = Path("data/config.json")
         self.default_config = {
             "default_data_source": {
-                "futures": "simulated",   # ★ 默认数据源：模拟数据源
-                "stock": "simulated"      # ★ 默认数据源：模拟数据源
+                "futures": "tqsdk",       # ★ 默认数据源：天勤量化（期货）
+                "stock": "akshare"        # ★ 默认数据源：AKShare（股票）
             },
             "default_trading_source": {
                 "futures": "simulated",

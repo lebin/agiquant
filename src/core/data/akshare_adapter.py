@@ -40,12 +40,32 @@ except ImportError:
 class AKShareDataSource(BaseDataSource):
     """AKShare 数据源适配器"""
 
+    # 全市场行情缓存（避免重复调用 stock_zh_a_spot）
+    _spot_cache: Optional[pd.DataFrame] = None
+    _spot_cache_time: float = 0
+    _CACHE_TTL: float = 30.0  # 缓存30秒
+
     def __init__(self):
         """初始化 AKShare 数据源"""
         self._connected = False
 
         if not _AKSHARE_AVAILABLE:
             logger.warning("akshare 不可用，请安装: pip install akshare")
+
+    @classmethod
+    def _get_cached_spot(cls) -> Optional[pd.DataFrame]:
+        """获取缓存的全市场行情（带TTL过期）"""
+        import time
+        if cls._spot_cache is not None and (time.time() - cls._spot_cache_time) < cls._CACHE_TTL:
+            return cls._spot_cache
+        return None
+
+    @classmethod
+    def _set_cached_spot(cls, df: pd.DataFrame):
+        """设置全市场行情缓存"""
+        import time
+        cls._spot_cache = df
+        cls._spot_cache_time = time.time()
 
     def _ensure_connected(self):
         """确保已连接（懒加载）"""
@@ -63,6 +83,27 @@ class AKShareDataSource(BaseDataSource):
             logger.error(f"AKShare 初始化失败: {e}")
             raise RuntimeError(f"AKShare 初始化失败: {e}")
 
+    @staticmethod
+    def _normalize_exchange(exchange: str) -> str:
+        """标准化交易所代码（SZSE→SZ, SSE→SH 等）"""
+        mapping = {
+            'SZSE': 'SZ', 'SSE': 'SH', 'BSE': 'BJ',
+            'SHFE': 'SHFE', 'DCE': 'DCE', 'CZCE': 'CZCE',
+            'CFFEX': 'CFFEX', 'INE': 'INE', 'GFEX': 'GFEX',
+        }
+        return mapping.get(exchange.upper(), exchange.upper())
+
+    @staticmethod
+    def _parse_symbol(symbol: str):
+        """解析品种代码，返回 (code, exchange)"""
+        if '.' in symbol:
+            code, exchange = symbol.split('.')
+            exchange = AKShareDataSource._normalize_exchange(exchange)
+        else:
+            code = symbol
+            exchange = 'SH'
+        return code, exchange
+
     def get_history(self, symbol: str, frequency: str = "1d",
                    start_time: Optional[str] = None,
                    end_time: Optional[str] = None,
@@ -71,13 +112,7 @@ class AKShareDataSource(BaseDataSource):
         self._ensure_connected()
 
         try:
-            # 解析品种代码
-            if '.' in symbol:
-                code, exchange = symbol.split('.')
-                exchange = exchange.upper()
-            else:
-                code = symbol
-                exchange = 'SH'
+            code, exchange = self._parse_symbol(symbol)
 
             # 根据交易所选择对应的接口
             df = self._fetch_history(code, exchange, frequency, start_time, end_time)
@@ -138,16 +173,30 @@ class AKShareDataSource(BaseDataSource):
                     df = ak.stock_zh_a_minute(symbol=f"{code}.{exchange}", period=frequency)
                 return df
 
-            # 期货数据
+            # 期货数据 - 使用 akshare 新版本 API
             elif exchange in ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']:
                 try:
-                    df = ak.futures_sina(symbol=f"{exchange.lower()}_{code.lower()}")
+                    # futures_zh_daily_sina 获取期货日线数据
+                    symbol_code = f"{code}{exchange.lower()}" if not code.endswith(exchange.lower()) else code
+                    df = ak.futures_zh_daily_sina(symbol=symbol_code)
                     if not df.empty:
                         return df
-                except:
+                except Exception:
                     pass
-                df = ak.futures_main_sina(symbol=code)
-                return df
+                # 回退到 futures_main_sina
+                try:
+                    df = ak.futures_main_sina(symbol=code)
+                    if not df.empty:
+                        return df
+                except Exception:
+                    pass
+                # 最后尝试 futures_hist_em
+                try:
+                    df = ak.futures_hist_em(symbol=code)
+                    return df
+                except Exception:
+                    pass
+                return pd.DataFrame()
 
             df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start_time, end_date=end_time)
             return df
@@ -159,43 +208,88 @@ class AKShareDataSource(BaseDataSource):
     def _fetch_realtime(self, symbol: str) -> Dict:
         """获取单个品种的实时行情"""
         try:
-            if '.' in symbol:
-                code, exchange = symbol.split('.')
-                exchange = exchange.upper()
-            else:
-                code = symbol
-                exchange = 'SH'
+            code, exchange = self._parse_symbol(symbol)
 
-            # 股票实时行情
+            # 股票实时行情 - 使用缓存的全市场数据
             if exchange in ['SH', 'SZ', 'BJ']:
-                df = ak.stock_zh_a_spot()
-                tick = df[df['代码'] == code].iloc[0].to_dict()
+                df = self._get_cached_spot()
+                if df is None:
+                    try:
+                        df = ak.stock_zh_a_spot()
+                        self._set_cached_spot(df)
+                    except Exception as e:
+                        logger.warning(f"AKShare 获取全市场行情失败: {e}")
+                        return None
+
+                # akshare 新版返回的代码格式可能是 'sz000001'（带交易所前缀）
+                tick = df[df['代码'] == code]
+                if tick.empty:
+                    # 尝试带交易所前缀匹配
+                    prefix_map = {'SH': 'sh', 'SZ': 'sz', 'BJ': 'bj'}
+                    prefix = prefix_map.get(exchange, '')
+                    prefixed_code = f"{prefix}{code}"
+                    tick = df[df['代码'] == prefixed_code]
+                if tick.empty:
+                    # 模糊匹配
+                    tick = df[df['代码'].str.contains(code, na=False)]
+                if tick.empty:
+                    return None
+                tick = tick.iloc[0].to_dict()
                 return {
                     'symbol': symbol,
                     'last_price': float(tick.get('最新价', 0)),
-                    'open': float(tick.get('开盘价', 0)),
-                    'high': float(tick.get('最高价', 0)),
-                    'low': float(tick.get('最低价', 0)),
+                    'open': float(tick.get('今开', 0)),
+                    'high': float(tick.get('最高', 0)),
+                    'low': float(tick.get('最低', 0)),
                     'volume': int(tick.get('成交量', 0)),
                     'amount': float(tick.get('成交额', 0)),
-                    'change': float(tick.get('涨跌幅', 0)),
-                    'bid_price': float(tick.get('买一价', 0)),
-                    'ask_price': float(tick.get('卖一价', 0)),
+                    'change_pct': float(tick.get('涨跌幅', 0)),
+                    'change': float(tick.get('涨跌额', 0)),
+                    'bid_price': float(tick.get('买入', 0)),
+                    'ask_price': float(tick.get('卖出', 0)),
+                    'prev_close': float(tick.get('昨收', 0)),
                     'timestamp': pd.Timestamp.now().isoformat()
                 }
 
+            # 期货实时行情 - 使用 futures_zh_realtime
             elif exchange in ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']:
-                df = ak.futures_sina(symbol=f"{exchange.lower()}_{code.lower()}")
-                if not df.empty:
-                    return {
-                        'symbol': symbol,
-                        'last_price': float(df.iloc[-1]['close']),
-                        'open': float(df.iloc[-1]['open']),
-                        'high': float(df.iloc[-1]['high']),
-                        'low': float(df.iloc[-1]['low']),
-                        'volume': int(df.iloc[-1]['volume']),
-                        'timestamp': df.iloc[-1]['datetime']
-                    }
+                try:
+                    df = ak.futures_zh_realtime(symbol=code)
+                    if not df.empty:
+                        row = df.iloc[0].to_dict()
+                        return {
+                            'symbol': symbol,
+                            'last_price': float(row.get('最新价', 0)),
+                            'open': float(row.get('今开盘', 0)),
+                            'high': float(row.get('最高价', 0)),
+                            'low': float(row.get('最低价', 0)),
+                            'volume': int(row.get('成交量', 0)),
+                            'open_interest': int(row.get('持仓量', 0)),
+                            'bid_price': float(row.get('买一价', 0)),
+                            'ask_price': float(row.get('卖一价', 0)),
+                            'prev_close': float(row.get('昨结算', 0)),
+                            'change_pct': float(row.get('涨跌幅', 0)),
+                            'timestamp': pd.Timestamp.now().isoformat()
+                        }
+                except Exception:
+                    pass
+
+                # 回退到 futures_main_sina 日线
+                try:
+                    df = ak.futures_main_sina(symbol=code)
+                    if not df.empty:
+                        last = df.iloc[-1]
+                        return {
+                            'symbol': symbol,
+                            'last_price': float(last.get('close', 0)),
+                            'open': float(last.get('open', 0)),
+                            'high': float(last.get('high', 0)),
+                            'low': float(last.get('low', 0)),
+                            'volume': int(last.get('volume', 0)),
+                            'timestamp': str(last.get('datetime', '')),
+                        }
+                except Exception:
+                    pass
 
             return None
 
@@ -210,13 +304,15 @@ class AKShareDataSource(BaseDataSource):
 
         column_mapping = {
             '日期': 'datetime', '时间': 'datetime', '交易日期': 'datetime',
-            'open': 'open', '开盘': 'open', '开盘价': 'open',
+            'date': 'datetime',
+            'open': 'open', '开盘': 'open', '开盘价': 'open', '今开盘': 'open',
             'high': 'high', '最高': 'high', '最高价': 'high',
             'low': 'low', '最低': 'low', '最低价': 'low',
             'close': 'close', '收盘': 'close', '收盘价': 'close', '最新价': 'close',
             'volume': 'volume', '成交量': 'volume', 'vol': 'volume',
             'amount': 'amount', '成交额': 'amount',
             'change': 'change', '涨跌幅': 'change',
+            '持仓量': 'open_interest',
         }
 
         # 重命名列
