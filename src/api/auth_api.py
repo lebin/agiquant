@@ -16,6 +16,7 @@
 - 用户由 Django 统一管理，FastAPI 通过调用 Django 认证验证用户
 - JWT Token 用于 App/小程序/第三方 API 调用
 - Admin 管理后台使用 Django 原生 Session 认证
+- Django 导入采用延迟加载，避免 AppRegistryNotReady 错误
 
 认证方式对比：
 ┌─────────────────┬──────────────────┬─────────────────────────────┐
@@ -37,41 +38,6 @@ import jwt
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
-
-# ============================================================
-# 添加 Django 路径并设置环境
-# ============================================================
-
-DJANGO_PATH = Path(__file__).parent.parent / "admin"
-sys.path.insert(0, str(DJANGO_PATH.parent))
-sys.path.insert(0, str(DJANGO_PATH))
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-
-# ============================================================
-# 导入 Django 认证模块
-# ============================================================
-
-try:
-    from django.contrib.auth import authenticate
-    from django.contrib.auth.models import User
-    _DJANGO_AVAILABLE = True
-except ImportError:
-    User = None
-    authenticate = None
-    _DJANGO_AVAILABLE = False
-
-# ============================================================
-# 导入 Admin 验证码模块
-# ============================================================
-
-try:
-    from src.admin.auth import generate_captcha, verify_captcha
-    _ADMIN_AVAILABLE = True
-except ImportError:
-    generate_captcha = None
-    verify_captcha = None
-    _ADMIN_AVAILABLE = False
 
 # ============================================================
 # 配置
@@ -111,11 +77,6 @@ class LoginResponse(BaseModel):
     expires_in: int = Field(..., description="有效期（秒）")
 
 
-class RefreshRequest(BaseModel):
-    """刷新Token请求"""
-    refresh_token: Optional[str] = Field(None, description="Refresh Token（可选）")
-
-
 class RefreshResponse(BaseModel):
     """刷新Token响应"""
     token: str = Field(..., description="新的JWT Token")
@@ -123,26 +84,107 @@ class RefreshResponse(BaseModel):
 
 
 # ============================================================
-# 辅助函数
+# Django 认证（延迟加载）
 # ============================================================
 
+def _get_django_auth():
+    """
+    延迟加载 Django 认证模块
+
+    在函数内部设置 Django 环境并导入认证模块，
+    避免在模块加载时触发 AppRegistryNotReady 错误。
+
+    Returns:
+        (authenticate_func, UserModel) 或 (None, None)
+    """
+    try:
+        # 添加 Django 路径
+        django_path = Path(__file__).parent.parent / "admin"
+        sys.path.insert(0, str(django_path.parent))
+        sys.path.insert(0, str(django_path))
+
+        # 设置 Django 环境
+        os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+
+        # 初始化 Django
+        import django
+        django.setup()
+
+        # 导入 Django 认证模块
+        from django.contrib.auth import authenticate
+        from django.contrib.auth.models import User
+
+        return authenticate, User
+
+    except Exception as e:
+        print(f"⚠️ Django 认证初始化失败: {e}")
+        return None, None
+
+
 def _ensure_django_available():
-    """确保 Django 可用"""
-    if not _DJANGO_AVAILABLE:
+    """
+    确保 Django 认证可用
+
+    Returns:
+        (authenticate_func, UserModel)
+
+    Raises:
+        HTTPException: Django 不可用
+    """
+    auth_func, user_model = _get_django_auth()
+
+    if auth_func is None or user_model is None:
         raise HTTPException(
             status_code=500,
-            detail="Django 认证模块不可用，请检查 Django 是否正确安装"
+            detail="Django 认证模块不可用，请检查 Django 是否正确配置"
         )
+
+    return auth_func, user_model
+
+
+# ============================================================
+# Admin 验证码（延迟加载）
+# ============================================================
+
+def _get_admin_captcha():
+    """
+    延迟加载 Admin 验证码模块
+
+    Returns:
+        (generate_captcha_func, verify_captcha_func) 或 (None, None)
+    """
+    try:
+        from src.admin.auth import generate_captcha, verify_captcha
+        return generate_captcha, verify_captcha
+    except ImportError as e:
+        print(f"⚠️ Admin 验证码模块导入失败: {e}")
+        return None, None
 
 
 def _ensure_admin_available():
-    """确保 Admin 模块可用"""
-    if not _ADMIN_AVAILABLE:
+    """
+    确保 Admin 验证码模块可用
+
+    Returns:
+        (generate_captcha_func, verify_captcha_func)
+
+    Raises:
+        HTTPException: Admin 模块不可用
+    """
+    gen_func, verify_func = _get_admin_captcha()
+
+    if gen_func is None or verify_func is None:
         raise HTTPException(
             status_code=500,
             detail="Admin 模块不可用，验证码功能无法使用"
         )
 
+    return gen_func, verify_func
+
+
+# ============================================================
+# JWT 辅助函数
+# ============================================================
 
 def create_jwt_token(user_id: int, username: str, is_staff: bool = False) -> str:
     """
@@ -209,8 +251,8 @@ async def get_verification_code():
     Raises:
         HTTPException: Admin 模块不可用
     """
-    _ensure_admin_available()
-    return generate_captcha()
+    gen_func, _ = _ensure_admin_available()
+    return gen_func()
 
 
 @router.post("/login", response_model=LoginResponse, summary="App/小程序登录")
@@ -230,16 +272,16 @@ async def app_login(request: LoginRequest):
     Raises:
         HTTPException: 验证码错误、用户名或密码错误、账户被禁用
     """
-    _ensure_django_available()
+    auth_func, User = _ensure_django_available()
 
     # 1. 验证码校验（如果启用）
     if request.captcha_uuid and request.captcha_code:
-        _ensure_admin_available()
-        if not verify_captcha(request.captcha_uuid, request.captcha_code):
+        _, verify_func = _ensure_admin_available()
+        if not verify_func(request.captcha_uuid, request.captcha_code):
             raise HTTPException(status_code=400, detail="验证码错误或已过期")
 
     # 2. Django 认证
-    user = authenticate(username=request.username, password=request.password)
+    user = auth_func(username=request.username, password=request.password)
 
     if user is None:
         raise HTTPException(status_code=401, detail="用户名或密码错误")

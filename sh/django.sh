@@ -41,7 +41,7 @@ cmd_makemigrations() {
     check_django
     cd "$ADMIN_DIR"
     info "生成迁移文件..."
-    python manage.py makemigrations "$@"
+    python $MANAGE_PY makemigrations "$@"
     success "迁移文件生成完成"
 }
 
@@ -49,20 +49,20 @@ cmd_migrate() {
     check_django
     cd "$ADMIN_DIR"
     info "执行数据库迁移..."
-    python manage.py migrate "$@"
+    python $MANAGE_PY migrate "$@"
     success "迁移完成"
 }
 
 cmd_showmigrations() {
     check_django
     cd "$ADMIN_DIR"
-    python manage.py showmigrations "$@"
+    python $MANAGE_PY showmigrations "$@"
 }
 
 cmd_sqlmigrate() {
     check_django
     cd "$ADMIN_DIR"
-    python manage.py sqlmigrate "$@"
+    python $MANAGE_PY sqlmigrate "$@"
 }
 
 # 2. 用户管理
@@ -70,7 +70,7 @@ cmd_createsuperuser() {
     check_django
     cd "$ADMIN_DIR"
     info "创建超级管理员..."
-    python manage.py createsuperuser "$@"
+    python $MANAGE_PY createsuperuser "$@"
     success "创建完成"
 }
 
@@ -78,7 +78,7 @@ cmd_changepassword() {
     check_django
     cd "$ADMIN_DIR"
     info "修改用户密码..."
-    python manage.py changepassword "$@"
+    python $MANAGE_PY changepassword "$@"
     success "密码修改完成"
 }
 
@@ -88,7 +88,7 @@ cmd_runserver() {
     cd "$ADMIN_DIR"
     PORT="${1:-8001}"
     info "启动 Django 开发服务器 (端口: $PORT)..."
-    python manage.py runserver "0.0.0.0:$PORT"
+    python $MANAGE_PY runserver "0.0.0.0:$PORT"
 }
 
 cmd_runserver_plus() {
@@ -96,7 +96,7 @@ cmd_runserver_plus() {
     cd "$ADMIN_DIR"
     PORT="${1:-8001}"
     info "启动 Django 开发服务器 (django-extensions, 端口: $PORT)..."
-    python manage.py runserver_plus "0.0.0.0:$PORT"
+    python $MANAGE_PY runserver_plus "0.0.0.0:$PORT"
 }
 
 # 4. 交互式 Shell
@@ -104,29 +104,29 @@ cmd_shell() {
     check_django
     cd "$ADMIN_DIR"
     info "启动 Django Shell..."
-    python manage.py shell "$@"
+    python $MANAGE_PY shell "$@"
 }
 
 cmd_shell_plus() {
     check_django
     cd "$ADMIN_DIR"
     info "启动 Django Shell Plus (django-extensions)..."
-    python manage.py shell_plus "$@"
+    python $MANAGE_PY shell_plus "$@"
 }
 
 # 5. 静态文件
 cmd_collectstatic() {
     check_django
-    cd "$ADMIN_DIR"
+    cd "$PROJECT_ROOT"
     info "收集静态文件..."
-    python manage.py collectstatic --noinput "$@"
+    PYTHONPATH=. python $MANAGE_PY collectstatic --noinput "$@"
     success "静态文件收集完成"
 }
 
 cmd_findstatic() {
     check_django
     cd "$ADMIN_DIR"
-    python manage.py findstatic "$@"
+    python $MANAGE_PY findstatic "$@"
 }
 
 # 6. 数据库管理
@@ -134,7 +134,7 @@ cmd_dbshell() {
     check_django
     cd "$ADMIN_DIR"
     info "连接数据库..."
-    python manage.py dbshell "$@"
+    python $MANAGE_PY dbshell "$@"
 }
 
 cmd_reset_db() {
@@ -143,7 +143,7 @@ cmd_reset_db() {
     warn "此操作将删除所有数据！"
     read -p "确认删除所有数据？(yes/no): " confirm
     if [ "$confirm" = "yes" ]; then
-        python manage.py flush "$@"
+        python $MANAGE_PY flush "$@"
         success "数据已清空"
     else
         info "操作已取消"
@@ -154,14 +154,14 @@ cmd_reset_db() {
 cmd_check() {
     check_django
     cd "$ADMIN_DIR"
-    python manage.py check "$@"
+    python $MANAGE_PY check "$@"
     success "检查通过"
 }
 
 cmd_validate() {
     check_django
     cd "$ADMIN_DIR"
-    python manage.py validate "$@"
+    python $MANAGE_PY validate "$@"
 }
 
 # 8. 测试
@@ -169,14 +169,14 @@ cmd_test() {
     check_django
     cd "$ADMIN_DIR"
     info "运行测试..."
-    python manage.py test "$@"
+    python $MANAGE_PY test "$@"
 }
 
 cmd_test_coverage() {
     check_django
     cd "$ADMIN_DIR"
     info "运行测试并生成覆盖率报告..."
-    python manage.py test "$@" --cov=.
+    python $MANAGE_PY test "$@" --cov=.
     success "覆盖率报告生成完成"
 }
 
@@ -184,7 +184,7 @@ cmd_test_coverage() {
 cmd_show_urls() {
     check_django
     cd "$ADMIN_DIR"
-    python manage.py show_urls "$@"
+    python $MANAGE_PY show_urls "$@"
 }
 
 # 10. 创建应用/模型
@@ -195,7 +195,7 @@ cmd_startapp() {
         error "请指定应用名称: ./sh/django.sh startapp <app_name>"
         exit 1
     fi
-    python manage.py startapp "$@"
+    python $MANAGE_PY startapp "$@"
     success "应用创建完成"
 }
 
@@ -203,21 +203,21 @@ cmd_startapp() {
 cmd_dumpdata() {
     check_django
     cd "$ADMIN_DIR"
-    python manage.py dumpdata "$@"
+    python $MANAGE_PY dumpdata "$@"
 }
 
 # 12. 导入数据
 cmd_loaddata() {
     check_django
     cd "$ADMIN_DIR"
-    python manage.py loaddata "$@"
+    python $MANAGE_PY loaddata "$@"
 }
 
 # 13. 发送测试邮件
 cmd_sendtestemail() {
     check_django
     cd "$ADMIN_DIR"
-    python manage.py sendtestemail "$@"
+    python $MANAGE_PY sendtestemail "$@"
 }
 
 # 14. 创建迁移文件并执行
@@ -225,10 +225,10 @@ cmd_makemigrate() {
     check_django
     cd "$ADMIN_DIR"
     info "生成迁移文件..."
-    python manage.py makemigrations "$@"
+    python $MANAGE_PY makemigrations "$@"
     success "迁移文件生成完成"
     info "执行迁移..."
-    python manage.py migrate "$@"
+    python $MANAGE_PY migrate "$@"
     success "迁移完成"
 }
 
