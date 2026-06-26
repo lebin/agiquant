@@ -19,6 +19,7 @@ Tushare 数据源适配器测试
 """
 
 import pytest
+import pandas as pd
 from unittest.mock import patch, MagicMock
 from src.core.data.tushare_adapter import TushareDataSource
 from test.fixtures.test_data import TEST_SYMBOLS

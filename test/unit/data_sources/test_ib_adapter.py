@@ -78,5 +78,7 @@ class TestIBDataSource:
             ds = IBDataSource()
             ds._connected = True
             ds.reconnect()
-            assert ds._connected is False, "重连后应重置连接状态"
+            # 重连会先重置状态再调用 _ensure_connected 重新建立连接
+            # mock 环境下 _ensure_connected 会成功，_connected 恢复为 True
+            assert ds._connected is True, "重连后应恢复连接状态"
             print("✅ 重连成功")

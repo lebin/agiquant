@@ -52,11 +52,14 @@ class TestOESAdapter:
         """测试: 获取实时行情"""
         mock_sock = MagicMock()
         mock_socket.return_value = mock_sock
-        mock_sock.recv.return_value = b'{"last_price": 11.5, "bid_price": 11.49, "ask_price": 11.51, "volume": 5000000, "high": 11.6, "low": 11.4, "open": 11.5, "close": 11.5}'
+        # 设置recv按调用顺序返回不同值: 先登录响应，再行情响应
+        mock_sock.recv.side_effect = [
+            b'{"status": "success"}',
+            b'{"last_price": 11.5, "bid_price": 11.49, "ask_price": 11.51, "volume": 5000000, "high": 11.6, "low": 11.4, "open": 11.5, "close": 11.5}'
+        ]
 
         ds = OESAdapter('127.0.0.1', 9000, 'test', 'test')
-        # 模拟登录成功
-        mock_sock.recv.return_value = b'{"status": "success"}'
+        ds._socket = mock_sock
         ds._login_success = True
         ds._connected = True
 
@@ -87,6 +90,8 @@ class TestOESAdapter:
         """测试: 重连"""
         mock_sock = MagicMock()
         mock_socket.return_value = mock_sock
+        # 模拟登录响应
+        mock_sock.recv.return_value = b'{"status": "success"}'
 
         ds = OESAdapter('127.0.0.1', 9000, 'test', 'test')
         ds._connected = True
@@ -94,8 +99,10 @@ class TestOESAdapter:
         ds._socket = mock_sock
 
         ds.reconnect()
-        assert ds._connected is False, "重连后应重置连接状态"
-        assert ds._login_success is False, "重连后应重置登录状态"
+        # 重连会先重置状态，然后调用 _ensure_connected 重新连接
+        # mock 环境下登录成功，_connected 和 _login_success 恢复为 True
+        assert ds._connected is True, "重连后应恢复连接状态"
+        assert ds._login_success is True, "重连后应恢复登录状态"
         print("✅ 重连成功")
 
     def test_is_stock(self):

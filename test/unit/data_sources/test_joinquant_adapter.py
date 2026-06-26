@@ -113,8 +113,9 @@ class TestJoinQuantDataSource:
             ds = JoinQuantDataSource(username='test', password='test')
             ds._connected = True
             ds.reconnect()
-            # 重连后会重置连接状态，然后重新认证
-            assert ds._connected is False, "重连后应重置连接状态"
+            # 重连会先重置状态再调用 _ensure_connected 重新认证
+            # mock 环境下认证成功，_connected 恢复为 True
+            assert ds._connected is True, "重连后应恢复连接状态"
             print("✅ 重连成功")
 
     def test_to_jq_code(self):

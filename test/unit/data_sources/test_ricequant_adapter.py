@@ -129,7 +129,9 @@ class TestRiceQuantDataSource:
             ds = RiceQuantDataSource(license_path='/path/to/license.lic')
             ds._connected = True
             ds.reconnect()
-            assert ds._connected is False, "重连后应重置连接状态"
+            # 重连会先重置状态再调用 _ensure_connected 重新连接
+            # mock 环境下连接成功，_connected 恢复为 True
+            assert ds._connected is True, "重连后应恢复连接状态"
             print("✅ 重连成功")
 
     def test_to_rq_code(self):

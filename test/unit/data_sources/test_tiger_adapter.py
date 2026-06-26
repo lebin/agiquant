@@ -65,7 +65,12 @@ class TestTigerDataSource:
     def test_get_history(self):
         """测试: 获取历史K线"""
         with patch('src.core.data.tiger_adapter._TIGER_AVAILABLE', True), \
-             patch('src.core.data.tiger_adapter.QuoteClient') as MockClient:
+             patch('src.core.data.tiger_adapter.QuoteClient') as MockClient, \
+             patch('src.core.data.tiger_adapter.BarPeriod') as MockBarPeriod, \
+             patch('src.core.data.tiger_adapter.Market') as MockMarket:
+
+            MockBarPeriod.DAY = 'day'
+            MockMarket.US = 'US'
 
             mock_client = MagicMock()
             mock_bar = MagicMock()
@@ -80,6 +85,7 @@ class TestTigerDataSource:
 
             ds = TigerDataSource(tiger_id='test_id', private_key='test_key')
             ds._connected = True
+            ds._client = mock_client
             df = ds.get_history(TEST_SYMBOLS['stock'], '1d')
 
             assert not df.empty, "K线数据不应为空"
@@ -107,6 +113,7 @@ class TestTigerDataSource:
 
             ds = TigerDataSource(tiger_id='test_id', private_key='test_key')
             ds._connected = True
+            ds._client = mock_client
             result = ds.get_full_tick([TEST_SYMBOLS['stock']])
 
             assert TEST_SYMBOLS['stock'] in result, "应包含品种"
@@ -126,10 +133,15 @@ class TestTigerDataSource:
         with patch('src.core.data.tiger_adapter._TIGER_AVAILABLE', True), \
              patch('src.core.data.tiger_adapter.QuoteClient') as MockClient:
 
+            mock_client = MagicMock()
+            MockClient.return_value = mock_client
+
             ds = TigerDataSource(tiger_id='test_id', private_key='test_key')
             ds._connected = True
             ds.reconnect()
-            assert ds._connected is False, "重连后应重置连接状态"
+            # 重连会先重置状态再调用 _ensure_connected 重新连接
+            # mock 环境下连接成功，_connected 恢复为 True
+            assert ds._connected is True, "重连后应恢复连接状态"
             print("✅ 重连成功")
 
     def test_detect_market(self):

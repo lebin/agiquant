@@ -91,6 +91,10 @@ def test_client():
     os.environ["DATABASE_URL"] = "sqlite:///:memory:"
     os.environ["AITRADING_MASTER_KEY"] = "test_master_key_for_testing"
 
+    # 确保 Django 配置允许在 async 上下文中使用同步 ORM
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "src.admin.config.settings")
+    os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
+
     # 导入应用（延迟导入，确保环境变量已设置）
     from src.main import app
 
@@ -102,7 +106,10 @@ def test_client():
     yield client
 
     # 清理
-    db_manager.drop_tables()
+    try:
+        db_manager.drop_tables()
+    except Exception:
+        pass
 
 
 @pytest.fixture
