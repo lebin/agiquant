@@ -8,67 +8,80 @@ Django Admin 自定义视图
 
 功能说明：
 1. 提供所有自定义管理页面的视图函数
-2. 通过 FastAPI API 获取数据
+2. 直接调用 API 层函数（同进程内调用，无需 HTTP 代理）
 3. 渲染对应的 HTML 模板
 
 设计原则：
 - 所有视图需要 staff_member_required（管理员登录）
-- POST 接口需要 csrf_exempt（由 FastAPI 处理认证）
-- 通过 call_fastapi 统一调用 FastAPI 接口
+- POST 接口需要 csrf_exempt
+- 通过直接 import API 函数复用业务逻辑，消除 HTTP 开销
+- 使用 _make_user() 构造 user dict 传递给 API 函数（替代 FastAPI Depends 注入）
+- 使用 _run_async() 同步化异步 API 函数调用
 """
 
 import json
-import httpx
+import asyncio
 from django.shortcuts import render
 from django.http import JsonResponse
 from django.contrib.admin.views.decorators import staff_member_required
 from django.views.decorators.csrf import csrf_exempt
-from django.conf import settings
+
 
 # ============================================================
-# FastAPI 客户端
+# 工具函数
 # ============================================================
 
-# 从 settings 读取 FastAPI 基础 URL
-FASTAPI_BASE_URL = getattr(settings, "FASTAPI_BASE_URL", "http://localhost:8000/api/v1")
-
-
-def call_fastapi(endpoint, method="GET", data=None, params=None):
+def _make_user(request=None):
     """
-    调用 FastAPI API
+    构造 user dict 传递给 API 函数（替代 FastAPI Depends 注入）
 
-    Args:
-        endpoint: API 端点路径（如 "strategy/list"）
-        method: HTTP 方法（GET/POST/PUT/DELETE）
-        data: POST/PUT 请求的 JSON 数据
-        params: GET 请求的查询参数
-
-    Returns:
-        dict: FastAPI 返回的 JSON 数据
-
-    设计说明：
-        - 使用 httpx 作为 HTTP 客户端
-        - 超时设置为 30 秒
-        - 错误时返回标准错误格式
+    Django Admin 使用 Django Session 认证（staff_member_required），
+    不经过 JWT。对于不需要严格多租户隔离的管理后台，
+    使用 'admin' 作为默认 user_id。
     """
-    url = f"{FASTAPI_BASE_URL}/{endpoint.lstrip('/')}"
+    user = {"user_id": "admin", "username": "admin", "is_staff": True}
+    if request and request.user.is_authenticated:
+        user["user_id"] = str(request.user.id)
+        user["username"] = request.user.username
+        user["is_staff"] = request.user.is_staff
+    return user
+
+
+def _run_async(coro):
+    """
+    在同步 Django 视图中运行异步 API 函数
+
+    所有 FastAPI API 函数都是 async def，需要在 Django 同步视图中
+    通过 asyncio 运行。
+    """
     try:
-        with httpx.Client(timeout=30.0) as client:
-            if method.upper() == "GET":
-                response = client.get(url, params=params)
-            elif method.upper() == "POST":
-                response = client.post(url, json=data)
-            elif method.upper() == "PUT":
-                response = client.put(url, json=data)
-            elif method.upper() == "DELETE":
-                response = client.delete(url)
-            else:
-                return {"code": -1, "message": f"不支持的方法: {method}"}
-            return response.json()
-    except httpx.TimeoutException:
-        return {"code": -1, "message": "请求超时"}
-    except httpx.ConnectError:
-        return {"code": -1, "message": "无法连接到 FastAPI 服务"}
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            # 如果已有运行中的事件循环（uvicorn），创建新任务
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                future = executor.submit(asyncio.run, coro)
+                return future.result(timeout=60)
+        else:
+            return loop.run_until_complete(coro)
+    except RuntimeError:
+        return asyncio.run(coro)
+
+
+def _json_response(result):
+    """将 API 函数返回值包装为 JsonResponse"""
+    if isinstance(result, dict):
+        return JsonResponse(result)
+    # 对于 Response/FileResponse 等非 dict 类型，直接返回 dict
+    return JsonResponse({"code": 0, "data": result})
+
+
+def _safe_call(async_func, *args, **kwargs):
+    """
+    安全调用 API 函数，捕获异常并返回标准错误格式
+    """
+    try:
+        return _run_async(async_func(*args, **kwargs))
     except Exception as e:
         return {"code": -1, "message": str(e)}
 
@@ -79,46 +92,47 @@ def call_fastapi(endpoint, method="GET", data=None, params=None):
 
 @staff_member_required
 def dashboard_view(request):
-    """
-    仪表盘页面
-
-    功能：显示系统概览，包括统计卡片、收益曲线、资产配置
-    """
+    """仪表盘页面"""
     return render(request, "dashboard.html", {"title": "仪表盘"})
 
 
 @staff_member_required
 def dashboard_stats_api(request):
     """仪表盘统计数据 API"""
-    result = call_fastapi("portfolio/summary")
-    return JsonResponse(result)
+    from src.api.portfolio_api import get_portfolio_summary
+    user = _make_user(request)
+    result = _safe_call(get_portfolio_summary, current_user=user)
+    return _json_response(result)
 
 
 @staff_member_required
 def dashboard_returns_api(request):
     """仪表盘收益曲线数据 API"""
-    days = request.GET.get("days", 30)
-    result = call_fastapi("portfolio/equity", params={"days": days})
-    return JsonResponse(result)
+    from src.api.portfolio_api import get_equity_curve
+    days = int(request.GET.get("days", 30))
+    result = _safe_call(get_equity_curve, days=days)
+    return _json_response(result)
 
 
 @staff_member_required
 def dashboard_allocation_api(request):
-    """仪表盘资产配置数据 API - 从 FastAPI 获取真实数据"""
+    """仪表盘资产配置数据 API - 直接调用 API 层获取真实数据"""
+    from src.api.portfolio_api import get_portfolio_summary
+    from src.api.position_api import list_positions
+
     try:
-        # 尝试从 FastAPI 获取投资组合数据
-        result = call_fastapi("portfolio/summary")
-        if result and result.get("code", -1) == 0:
-            return JsonResponse(result)
-        
+        user = _make_user(request)
+        result = _run_async(get_portfolio_summary(current_user=user))
+        if result and isinstance(result, dict):
+            return JsonResponse({"code": 0, "data": result})
+
         # 回退：从持仓数据计算资产配置
-        positions = call_fastapi("position/list")
+        positions = _run_async(list_positions(current_user=user))
         if positions and positions.get("items"):
             allocation = {}
             for pos in positions.get("items", []):
                 market_value = float(pos.get("market_value", 0))
                 symbol = pos.get("symbol", "")
-                # 根据品种代码判断类型
                 if any(c.isalpha() and c.islower() for c in symbol):
                     category = "期货"
                 elif symbol.isdigit() and len(symbol) == 6:
@@ -127,18 +141,18 @@ def dashboard_allocation_api(request):
                     category = "基金"
                 else:
                     category = "其他"
-                
+
                 allocation[category] = allocation.get(category, 0) + market_value
-            
+
             if allocation:
                 total = sum(allocation.values())
-                data = [{"name": k, "value": round(v / total * 100, 1) if total > 0 else 0} 
+                data = [{"name": k, "value": round(v / total * 100, 1) if total > 0 else 0}
                         for k, v in allocation.items()]
                 return JsonResponse({"code": 0, "data": data})
     except Exception:
         pass
 
-    # 默认模拟数据
+    # 默认数据
     return JsonResponse({
         "code": 0,
         "data": [
@@ -169,25 +183,23 @@ def kline_view(request, symbol="BTC_USDT"):
 @staff_member_required
 def market_data_api(request):
     """行情中心数据 API"""
+    from src.api.symbol_api import list_symbols
     keyword = request.GET.get("keyword", "")
     page = int(request.GET.get("page", 1))
     page_size = int(request.GET.get("page_size", 20))
-    result = call_fastapi("symbol/list", params={
-        "keyword": keyword, "page": page, "page_size": page_size
-    })
-    return JsonResponse(result)
+    result = _safe_call(list_symbols, keyword=keyword, page=page, page_size=page_size)
+    return _json_response(result)
 
 
 @staff_member_required
 def kline_data_api(request):
     """K线数据 API"""
+    from src.api.market_api import get_kline_data
     symbol = request.GET.get("symbol", "BTC_USDT")
     period = request.GET.get("period", "1d")
     limit = int(request.GET.get("limit", 100))
-    result = call_fastapi(f"market/kline/{symbol}", params={
-        "period": period, "limit": limit
-    })
-    return JsonResponse(result)
+    result = _safe_call(get_kline_data, symbol=symbol, period=period, limit=limit)
+    return _json_response(result)
 
 
 # ============================================================
@@ -215,52 +227,86 @@ def export_view(request):
 @staff_member_required
 def strategy_list_api(request):
     """策略列表 API"""
+    from src.api.strategy_api import list_strategies
     category = request.GET.get("category", "")
     status = request.GET.get("status", "")
-    result = call_fastapi("strategy/list", params={"category": category, "status": status})
-    return JsonResponse(result)
+    result = _safe_call(list_strategies, category=category or None, status=status or None)
+    return _json_response(result)
 
 
 @csrf_exempt
 @staff_member_required
 def strategy_action_api(request, strategy_id, action):
-    """策略操作 API（启动/停止）"""
-    result = call_fastapi(f"strategy/{strategy_id}/{action}", method="POST")
-    return JsonResponse(result)
+    """策略操作 API（启动/停止/暂停/恢复）"""
+    from src.api.strategy_api import start_strategy, stop_strategy, pause_strategy, resume_strategy
+
+    action_map = {
+        "start": start_strategy,
+        "stop": stop_strategy,
+        "pause": pause_strategy,
+        "resume": resume_strategy,
+    }
+
+    func = action_map.get(action)
+    if not func:
+        return JsonResponse({"code": -1, "message": f"不支持的操作: {action}"})
+
+    user = _make_user(request)
+    # start/stop 需要 current_user，pause/resume 不需要
+    if action in ("start", "stop"):
+        result = _safe_call(func, strategy_id=strategy_id, current_user=user)
+    else:
+        result = _safe_call(func, strategy_id=strategy_id)
+    return _json_response(result)
 
 
 @csrf_exempt
 @staff_member_required
 def studio_save_api(request):
     """保存策略代码"""
+    from src.api.custom_strategy_api import save_strategy, StrategyCodeCreate
     data = json.loads(request.body)
-    result = call_fastapi("custom_strategy/save", method="POST", data=data)
-    return JsonResponse(result)
+    user = _make_user(request)
+    strategy_data = StrategyCodeCreate(**data)
+    result = _safe_call(save_strategy, data=strategy_data, current_user=user)
+    return _json_response(result)
 
 
 @csrf_exempt
 @staff_member_required
 def studio_verify_api(request, strategy_id):
     """验证策略语法"""
-    result = call_fastapi(f"custom_strategy/{strategy_id}/verify", method="POST")
-    return JsonResponse(result)
+    from src.api.custom_strategy_api import verify_strategy
+    user = _make_user(request)
+    result = _safe_call(verify_strategy, strategy_id=strategy_id, current_user=user)
+    return _json_response(result)
 
 
 @csrf_exempt
 @staff_member_required
 def studio_deploy_api(request, strategy_id):
     """部署策略（热加载）"""
-    result = call_fastapi(f"custom_strategy/{strategy_id}/deploy", method="POST")
-    return JsonResponse(result)
+    from src.api.custom_strategy_api import deploy_strategy
+    user = _make_user(request)
+    data = json.loads(request.body) if request.body else {}
+    environment = data.get("environment", "sim")
+    result = _safe_call(deploy_strategy, strategy_id=strategy_id, environment=environment, current_user=user)
+    return _json_response(result)
 
 
 @csrf_exempt
 @staff_member_required
 def export_strategy_api(request):
     """导出策略"""
+    from src.api.export_api import export_strategy, ExportRequest
     data = json.loads(request.body)
-    result = call_fastapi("export/strategy", method="POST", data=data)
-    return JsonResponse(result)
+    user = _make_user(request)
+    export_data = ExportRequest(**data)
+    result = _safe_call(export_strategy, request=export_data, current_user=user)
+    # export_strategy 可能返回 Response 对象或 dict
+    if hasattr(result, 'body'):
+        return JsonResponse({"code": 0, "data": result.body.decode() if isinstance(result.body, bytes) else str(result.body)})
+    return _json_response(result)
 
 
 # ============================================================
@@ -283,25 +329,41 @@ def optimizer_view(request):
 @staff_member_required
 def backtest_run_api(request):
     """执行回测"""
+    from src.api.backtest_engine_api import create_backtest_task, BacktestTaskCreate
     data = json.loads(request.body)
-    result = call_fastapi("backtest/run", method="POST", data=data)
-    return JsonResponse(result)
+    user = _make_user(request)
+    task_data = BacktestTaskCreate(**data)
+    result = _safe_call(create_backtest_task, task=task_data, current_user=user)
+    return _json_response(result)
 
 
 @staff_member_required
 def backtest_tasks_api(request):
     """回测任务列表 API"""
-    result = call_fastapi("backtest/tasks")
-    return JsonResponse(result)
+    from src.api.backtest_engine_api import list_backtest_tasks
+    user = _make_user(request)
+    page = int(request.GET.get("page", 1))
+    page_size = int(request.GET.get("page_size", 20))
+    instance_id = request.GET.get("instance_id")
+    result = _safe_call(
+        list_backtest_tasks,
+        page=page, page_size=page_size,
+        instance_id=int(instance_id) if instance_id else None,
+        current_user=user
+    )
+    return _json_response(result)
 
 
 @csrf_exempt
 @staff_member_required
 def optimizer_run_api(request):
     """执行参数优化"""
+    from src.api.optimizer_api import run_optimization, OptimizeRequest
     data = json.loads(request.body)
-    result = call_fastapi("optimizer/run", method="POST", data=data)
-    return JsonResponse(result)
+    user = _make_user(request)
+    opt_data = OptimizeRequest(**data)
+    result = _safe_call(run_optimization, request=opt_data, current_user=user)
+    return _json_response(result)
 
 
 # ============================================================
@@ -323,25 +385,33 @@ def attribution_view(request):
 @staff_member_required
 def portfolio_summary_api(request):
     """投资组合概览 API"""
-    result = call_fastapi("portfolio/summary")
-    return JsonResponse(result)
+    from src.api.portfolio_api import get_portfolio_summary
+    user = _make_user(request)
+    result = _safe_call(get_portfolio_summary, current_user=user)
+    return _json_response(result)
 
 
 @staff_member_required
 def portfolio_equity_api(request):
     """权益曲线 API"""
+    from src.api.portfolio_api import get_equity_curve
     days = int(request.GET.get("days", 30))
-    result = call_fastapi("portfolio/equity", params={"days": days})
-    return JsonResponse(result)
+    result = _safe_call(get_equity_curve, days=days)
+    return _json_response(result)
 
 
 @staff_member_required
 def attribution_data_api(request):
     """归因数据 API"""
+    from src.api.attribution_api import get_attribution_report
     start = request.GET.get("start_date", "")
     end = request.GET.get("end_date", "")
-    result = call_fastapi("attribution/report", params={"start_date": start, "end_date": end})
-    return JsonResponse(result)
+    result = _safe_call(
+        get_attribution_report,
+        start_date=start or None,
+        end_date=end or None
+    )
+    return _json_response(result)
 
 
 # ============================================================
@@ -374,9 +444,12 @@ def report_view(request):
 @staff_member_required
 def report_generate_api(request):
     """生成报告 API"""
+    from src.api.report_api import generate_report, ReportRequest
     data = json.loads(request.body)
-    result = call_fastapi("report/generate", method="POST", data=data)
-    return JsonResponse(result)
+    user = _make_user(request)
+    report_data = ReportRequest(**data)
+    result = _safe_call(generate_report, request=report_data, current_user=user)
+    return _json_response(result)
 
 
 # ============================================================
@@ -404,30 +477,36 @@ def factors_view(request):
 @staff_member_required
 def datasource_list_api(request):
     """数据源列表 API"""
-    result = call_fastapi("config/data_sources")
-    return JsonResponse(result)
+    from src.api.config_status_api import list_data_sources
+    result = _safe_call(list_data_sources)
+    return _json_response(result)
 
 
 @csrf_exempt
 @staff_member_required
 def datasource_check_api(request, name):
     """数据源健康检查 API"""
-    result = call_fastapi(f"config/data_sources/{name}/check", method="POST")
-    return JsonResponse(result)
+    from src.api.config_status_api import check_data_source
+    result = _safe_call(check_data_source, name=name)
+    return _json_response(result)
 
 
 @staff_member_required
 def factors_list_api(request):
     """因子列表 API"""
+    from src.api.factor_api import list_factors
     category = request.GET.get("category", "")
-    result = call_fastapi("factor/list", params={"category": category})
-    return JsonResponse(result)
+    result = _safe_call(list_factors, category=category or None)
+    return _json_response(result)
 
 
 @csrf_exempt
 @staff_member_required
 def factors_evaluate_api(request):
     """因子评估 API"""
+    from src.api.factor_api import evaluate_factor, FactorEvaluateRequest
     data = json.loads(request.body)
-    result = call_fastapi("factor/evaluate", method="POST", data=data)
-    return JsonResponse(result)
+    user = _make_user(request)
+    eval_data = FactorEvaluateRequest(**data)
+    result = _safe_call(evaluate_factor, request=eval_data, current_user=user)
+    return _json_response(result)
