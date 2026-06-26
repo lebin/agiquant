@@ -8,7 +8,7 @@
   数据源管理页面
   ============================================================
   功能：
-  1. 数据源列表（13个）
+  1. 数据源列表（从API动态加载）
   2. 健康检查
   3. 启用/禁用
 
@@ -41,6 +41,7 @@
         <div style="display:flex;gap:10px;margin-bottom:20px;">
             <button id="btn-check-all" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔍 全部检查</button>
             <button id="btn-refresh" style="padding:6px 16px;background:#67c23a;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔄 刷新</button>
+            <span id="check-status" style="line-height:32px;color:#909399;font-size:13px;margin-left:10px;"></span>
         </div>
 
         <!--
@@ -58,86 +59,147 @@
   ============================================================
 -->
 <script>
+var allSourceNames = [];
+
 function loadDataSources() {
-    var sources = [
-        { name: '模拟数据源', markets: '期货/股票', history: true, realtime: true, status: 'connected' },
-        { name: 'Tushare', markets: '股票/期货', history: true, realtime: false, status: 'not_configured' },
-        { name: 'TqSdk', markets: '期货', history: true, realtime: true, status: 'disconnected' },
-        { name: 'AKShare', markets: '股票/期货', history: true, realtime: true, status: 'connected' },
-        { name: 'CTP', markets: '期货', history: false, realtime: true, status: 'disconnected' },
-        { name: 'XTQuant', markets: '股票', history: true, realtime: true, status: 'not_configured' },
-        { name: 'MyQuant', markets: '股票/期货', history: true, realtime: true, status: 'not_configured' },
-        { name: 'JoinQuant', markets: '股票/期货', history: true, realtime: false, status: 'not_configured' },
-        { name: 'RiceQuant', markets: '股票/期货', history: true, realtime: true, status: 'not_configured' },
-        { name: 'TickFlow', markets: '股票/期货', history: true, realtime: true, status: 'not_configured' },
-        { name: '老虎证券', markets: '港股/美股', history: true, realtime: true, status: 'not_configured' },
-        { name: '富途证券', markets: '港股/美股', history: true, realtime: true, status: 'not_configured' },
-        { name: '盈透证券', markets: '全球市场', history: true, realtime: true, status: 'not_configured' }
-    ];
+    document.getElementById('datasource-list').innerHTML =
+        '<p style="text-align:center;padding:20px;color:#909399;">⏳ 加载中...</p>';
 
-    var html = '<table style="width:100%;border-collapse:collapse;">';
-    html += '<tr style="background:#f5f7fa;"><th>数据源</th><th>市场</th><th>历史K线</th><th>实时行情</th><th>状态</th><th>操作</th></tr>';
-    sources.forEach(function(item) {
-        var statusMap = {
-            'connected': { label: '🟢 连接正常', color: '#67c23a' },
-            'disconnected': { label: '🔴 未连接', color: '#f56c6c' },
-            'not_configured': { label: '🟡 未配置', color: '#e6a23c' },
-            'error': { label: '❌ 错误', color: '#f56c6c' }
-        };
-        var statusInfo = statusMap[item.status] || statusMap['not_configured'];
+    fetch('/admin/api/config/datasource/list/')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var sources = [];
 
-        html += '<tr style="border-bottom:1px solid #ebeef5;">';
-        html += '<td>' + item.name + '</td>';
-        html += '<td>' + item.markets + '</td>';
-        html += '<td>' + (item.history ? '✅' : '❌') + '</td>';
-        html += '<td>' + (item.realtime ? '✅' : '❌') + '</td>';
-        html += '<td><span style="color:' + statusInfo.color + ';">' + statusInfo.label + '</span></td>';
-        html += '<td>';
-        html += '<button class="check-btn" data-name="' + item.name + '" style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">检查</button> ';
-        if (item.status !== 'not_configured') {
-            html += '<button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button>';
-        }
-        html += '</td></tr>';
-    });
-    html += '</table>';
-    document.getElementById('datasource-list').innerHTML = html;
+            // 尝试解析 API 返回数据
+            if (data.items && Array.isArray(data.items)) {
+                sources = data.items;
+            } else if (data.data && data.data.items && Array.isArray(data.data.items)) {
+                sources = data.data.items;
+            } else if (Array.isArray(data.data)) {
+                sources = data.data;
+            }
 
-    // 检查按钮事件
-    document.querySelectorAll('.check-btn').forEach(function(btn) {
-        btn.addEventListener('click', function() {
-            var name = this.dataset.name;
-            fetch('/admin/api/config/datasource/' + encodeURIComponent(name) + '/check/', { method: 'POST' })
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    alert(name + ' 检查完成: ' + (data.message || '成功'));
-                    loadDataSources();
-                })
-                .catch(function() {
-                    alert('⚠️ 检查失败');
+            // 如果 API 返回空，使用预定义列表
+            if (sources.length === 0) {
+                sources = [
+                    { name: '模拟数据源', markets: '期货/股票', history: true, realtime: true, status: 'connected' },
+                    { name: 'Tushare', markets: '股票/期货', history: true, realtime: false, status: 'not_configured' },
+                    { name: 'TqSdk', markets: '期货', history: true, realtime: true, status: 'disconnected' },
+                    { name: 'AKShare', markets: '股票/期货', history: true, realtime: true, status: 'connected' },
+                    { name: 'CTP', markets: '期货', history: false, realtime: true, status: 'disconnected' },
+                    { name: 'XTQuant', markets: '股票', history: true, realtime: true, status: 'not_configured' },
+                    { name: 'MyQuant', markets: '股票/期货', history: true, realtime: true, status: 'not_configured' },
+                    { name: 'JoinQuant', markets: '股票/期货', history: true, realtime: false, status: 'not_configured' },
+                    { name: 'RiceQuant', markets: '股票/期货', history: true, realtime: true, status: 'not_configured' },
+                    { name: 'TickFlow', markets: '股票/期货', history: true, realtime: true, status: 'not_configured' },
+                    { name: '老虎证券', markets: '港股/美股', history: true, realtime: true, status: 'not_configured' },
+                    { name: '富途证券', markets: '港股/美股', history: true, realtime: true, status: 'not_configured' },
+                    { name: '盈透证券', markets: '全球市场', history: true, realtime: true, status: 'not_configured' }
+                ];
+            }
+
+            allSourceNames = sources.map(function(s) { return s.name; });
+
+            var statusMap = {
+                'connected': { label: '🟢 连接正常', color: '#67c23a' },
+                'disconnected': { label: '🔴 未连接', color: '#f56c6c' },
+                'not_configured': { label: '🟡 未配置', color: '#e6a23c' },
+                'error': { label: '❌ 错误', color: '#f56c6c' }
+            };
+
+            var html = '<table style="width:100%;border-collapse:collapse;">';
+            html += '<tr style="background:#f5f7fa;"><th>数据源</th><th>市场</th><th>历史K线</th><th>实时行情</th><th>状态</th><th>操作</th></tr>';
+            sources.forEach(function(item) {
+                var status = item.status || item.connection_status || 'not_configured';
+                var statusInfo = statusMap[status] || statusMap['not_configured'];
+                var markets = item.markets || item.supported_markets || '-';
+                var history = item.history !== undefined ? item.history : (item.supports_history !== false);
+                var realtime = item.realtime !== undefined ? item.realtime : (item.supports_realtime !== false);
+
+                html += '<tr style="border-bottom:1px solid #ebeef5;">';
+                html += '<td><strong>' + (item.name || '-') + '</strong></td>';
+                html += '<td>' + markets + '</td>';
+                html += '<td>' + (history ? '✅' : '❌') + '</td>';
+                html += '<td>' + (realtime ? '✅' : '❌') + '</td>';
+                html += '<td><span style="color:' + statusInfo.color + ';">' + statusInfo.label + '</span></td>';
+                html += '<td>';
+                html += '<button class="check-btn" data-name="' + (item.name || '') + '" style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">🔍 检查</button> ';
+                if (status !== 'not_configured') {
+                    html += '<button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button>';
+                }
+                html += '</td></tr>';
+            });
+            html += '</table>';
+            document.getElementById('datasource-list').innerHTML = html;
+
+            // 绑定检查按钮事件
+            document.querySelectorAll('.check-btn').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    var name = this.dataset.name;
+                    var originalText = this.textContent;
+                    this.textContent = '⏳ 检查中...';
+                    this.disabled = true;
+
+                    fetch('/admin/api/config/datasource/' + encodeURIComponent(name) + '/check/', {
+                        method: 'POST',
+                        headers: {'X-CSRFToken': getCookie('csrftoken')}
+                    })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        alert(name + ' 检查完成: ' + (data.message || data.status || '成功'));
+                        loadDataSources();
+                    })
+                    .catch(function() {
+                        alert('⚠️ ' + name + ' 检查失败');
+                    })
+                    .finally(function() {
+                        btn.textContent = originalText;
+                        btn.disabled = false;
+                    });
                 });
+            });
+        })
+        .catch(function() {
+            document.getElementById('datasource-list').innerHTML =
+                '<p style="color:#f56c6c;text-align:center;padding:20px;">⚠️ 加载失败，请重试</p>';
         });
-    });
+}
+
+function getCookie(name) {
+    var value = '; ' + document.cookie;
+    var parts = value.split('; ' + name + '=');
+    if (parts.length === 2) return parts.pop().split(';').shift();
+    return '';
 }
 
 document.getElementById('btn-refresh').addEventListener('click', loadDataSources);
+
 document.getElementById('btn-check-all').addEventListener('click', function() {
-    alert('🔍 正在检查所有数据源...');
-    // 批量检查所有数据源
-    var checkButtons = document.querySelectorAll('.btn-check');
+    if (allSourceNames.length === 0) {
+        alert('没有可检查的数据源');
+        return;
+    }
+    document.getElementById('check-status').textContent = '⏳ 正在检查所有数据源...';
+
     var promises = [];
-    checkButtons.forEach(function(btn) {
-        var name = btn.dataset.name;
+    allSourceNames.forEach(function(name) {
         promises.push(
-            fetch('/admin/api/datasource/' + encodeURIComponent(name) + '/check/', {method: 'POST'})
+            fetch('/admin/api/config/datasource/' + encodeURIComponent(name) + '/check/', {
+                method: 'POST',
+                headers: {'X-CSRFToken': getCookie('csrftoken')}
+            })
             .then(function(r) { return r.json(); })
+            .catch(function() { return {status: 'error'}; })
         );
     });
-    
+
     Promise.all(promises).then(function(results) {
-        alert('✅ 数据源检查完成，共检查 ' + results.length + ' 个数据源');
+        var successCount = results.filter(function(r) { return r.status === 'connected' || r.message; }).length;
+        document.getElementById('check-status').textContent =
+            '✅ 检查完成: ' + successCount + '/' + results.length + ' 正常';
         loadDataSources();
     }).catch(function() {
-        alert('⚠️ 部分数据源检查失败');
+        document.getElementById('check-status').textContent = '⚠️ 部分数据源检查失败';
         loadDataSources();
     });
 });

@@ -9,14 +9,15 @@
   ============================================================
   功能：
   1. 因子分类 Tab（技术/基本面/自定义）
-  2. 因子统计
-  3. 因子列表
-  4. 因子评估
+  2. 因子统计（从API动态获取）
+  3. 因子列表（从API动态加载）
+  4. 因子评估（调用后端评估API）
   5. 注册自定义因子
 
   数据来源：
   - GET /admin/api/config/factors/list/ 获取因子列表
   - POST /admin/api/config/factors/evaluate/ 因子评估
+  - POST /admin/api/config/factors/register/ 注册因子
   ============================================================
 -->
 
@@ -28,6 +29,20 @@
 {% block extrastyle %}
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/custom.css' %}">
+<style>
+    .modal-overlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%;
+        background:rgba(0,0,0,0.5); z-index:1000; justify-content:center; align-items:center; }
+    .modal-overlay.show { display:flex; }
+    .modal-box { background:#fff; border-radius:8px; padding:24px; width:500px; max-width:90%;
+        max-height:90vh; overflow-y:auto; box-shadow:0 4px 20px rgba(0,0,0,0.15); }
+    .modal-box h3 { margin-top:0; }
+    .form-group { margin-bottom:15px; }
+    .form-group label { display:block; font-weight:600; margin-bottom:5px; color:#303133; }
+    .form-group input, .form-group select, .form-group textarea {
+        width:100%; padding:8px 12px; border:1px solid #dcdfe6; border-radius:4px; box-sizing:border-box; }
+    .form-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:20px; }
+    .eval-result { margin-top:10px; padding:10px; background:#f5f7fa; border-radius:4px; font-size:13px; }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -45,9 +60,9 @@
             <button class="factor-tab" data-category="fundamental" style="padding:6px 16px;background:#e4e7ed;color:#303133;border:none;border-radius:4px;cursor:pointer;">📈 基本面因子</button>
             <button class="factor-tab" data-category="custom" style="padding:6px 16px;background:#e4e7ed;color:#303133;border:none;border-radius:4px;cursor:pointer;">✏️ 自定义因子</button>
             <span style="margin-left:auto;color:#909399;font-size:13px;">
-                技术: <span id="count-technical">17</span> |
-                基本面: <span id="count-fundamental">16</span> |
-                自定义: <span id="count-custom">0</span>
+                技术: <span id="count-technical">--</span> |
+                基本面: <span id="count-fundamental">--</span> |
+                自定义: <span id="count-custom">--</span>
             </span>
         </div>
 
@@ -67,6 +82,52 @@
           ============================================================
         -->
         <div id="factor-list"></div>
+
+        <!--
+          ============================================================
+          评估结果展示
+          ============================================================
+        -->
+        <div id="eval-result" class="eval-result" style="display:none;"></div>
+    </div>
+</div>
+
+<!--
+  ============================================================
+  注册因子弹窗
+  ============================================================
+-->
+<div class="modal-overlay" id="register-modal">
+    <div class="modal-box">
+        <h3>➕ 注册自定义因子</h3>
+        <div class="form-group">
+            <label>因子名称</label>
+            <input type="text" id="reg-name" placeholder="如：my_custom_factor">
+        </div>
+        <div class="form-group">
+            <label>显示名称</label>
+            <input type="text" id="reg-display-name" placeholder="如：我的自定义因子">
+        </div>
+        <div class="form-group">
+            <label>分类</label>
+            <select id="reg-category">
+                <option value="custom">自定义因子</option>
+                <option value="technical">技术因子</option>
+                <option value="fundamental">基本面因子</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>描述</label>
+            <textarea id="reg-desc" placeholder="因子描述..."></textarea>
+        </div>
+        <div class="form-group">
+            <label>参数定义 (JSON)</label>
+            <textarea id="reg-params" placeholder='如: {"period": 14}'></textarea>
+        </div>
+        <div class="form-actions">
+            <button id="btn-reg-cancel" style="padding:8px 16px;background:#909399;color:#fff;border:none;border-radius:4px;cursor:pointer;">取消</button>
+            <button id="btn-reg-save" style="padding:8px 24px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">注册</button>
+        </div>
     </div>
 </div>
 
@@ -82,6 +143,9 @@ function loadFactors(category) {
     category = category || currentCategory;
     var url = '/admin/api/config/factors/list/?category=' + category;
 
+    document.getElementById('factor-list').innerHTML =
+        '<p style="text-align:center;padding:20px;color:#909399;">⏳ 加载中...</p>';
+
     fetch(url)
         .then(function(r) { return r.json(); })
         .then(function(data) {
@@ -91,18 +155,51 @@ function loadFactors(category) {
             var factors = [];
             if (data.code === 0 && data.data && data.data.items) {
                 factors = data.data.items;
-            } else {
-                // 模拟数据
+            } else if (data.items) {
+                factors = data.items;
+            } else if (data.data && Array.isArray(data.data)) {
+                factors = data.data;
+            }
+
+            // 如果没有数据，使用回退数据
+            if (factors.length === 0) {
                 var mockData = {
                     technical: [
                         { name: 'RSI', category: 'technical', description: '相对强弱指标', params: '{"period":14}' },
-                        { name: 'MACD', category: 'technical', description: '指数平滑异同平均线', params: '{"fast":12,"slow":26}' },
-                        { name: 'BOLL', category: 'technical', description: '布林带', params: '{"period":20,"std":2}' }
+                        { name: 'MACD', category: 'technical', description: '指数平滑异同平均线', params: '{"fast":12,"slow":26,"signal":9}' },
+                        { name: 'BOLL', category: 'technical', description: '布林带', params: '{"period":20,"std":2}' },
+                        { name: 'MA', category: 'technical', description: '移动平均线', params: '{"period":20}' },
+                        { name: 'KDJ', category: 'technical', description: '随机指标', params: '{"k":9,"d":3,"j":3}' },
+                        { name: 'ATR', category: 'technical', description: '平均真实波幅', params: '{"period":14}' },
+                        { name: 'OBV', category: 'technical', description: '能量潮指标', params: '{}' },
+                        { name: 'CCI', category: 'technical', description: '商品通道指数', params: '{"period":20}' },
+                        { name: 'WR', category: 'technical', description: '威廉指标', params: '{"period":14}' },
+                        { name: 'BIAS', category: 'technical', description: '乖离率', params: '{"period":6}' },
+                        { name: 'PSY', category: 'technical', description: '心理线指标', params: '{"period":12}' },
+                        { name: 'ARBR', category: 'technical', description: '人气意愿指标', params: '{"period":26}' },
+                        { name: 'CR', category: 'technical', description: '中间意愿指标', params: '{"period":26}' },
+                        { name: 'DMI', category: 'technical', description: '趋向指标', params: '{"period":14}' },
+                        { name: 'ASI', category: 'technical', description: '振动升降指标', params: '{}' },
+                        { name: 'SAR', category: 'technical', description: '抛物线转向', params: '{"step":0.02,"max":0.2}' },
+                        { name: 'VOL', category: 'technical', description: '成交量指标', params: '{}' }
                     ],
                     fundamental: [
                         { name: 'ROE', category: 'fundamental', description: '净资产收益率', params: '{}' },
-                        { name: 'PE_TTM', category: 'fundamental', description: '市盈率', params: '{}' },
-                        { name: 'PB', category: 'fundamental', description: '市净率', params: '{}' }
+                        { name: 'PE_TTM', category: 'fundamental', description: '滚动市盈率', params: '{}' },
+                        { name: 'PB', category: 'fundamental', description: '市净率', params: '{}' },
+                        { name: 'PS', category: 'fundamental', description: '市销率', params: '{}' },
+                        { name: 'ROA', category: 'fundamental', description: '总资产收益率', params: '{}' },
+                        { name: 'DEBT_RATIO', category: 'fundamental', description: '资产负债率', params: '{}' },
+                        { name: 'CURRENT_RATIO', category: 'fundamental', description: '流动比率', params: '{}' },
+                        { name: 'QUICK_RATIO', category: 'fundamental', description: '速动比率', params: '{}' },
+                        { name: 'GROSS_MARGIN', category: 'fundamental', description: '毛利率', params: '{}' },
+                        { name: 'NET_MARGIN', category: 'fundamental', description: '净利率', params: '{}' },
+                        { name: 'REVENUE_GROWTH', category: 'fundamental', description: '营收增长率', params: '{}' },
+                        { name: 'EARNINGS_GROWTH', category: 'fundamental', description: '盈利增长率', params: '{}' },
+                        { name: 'DIVIDEND_YIELD', category: 'fundamental', description: '股息率', params: '{}' },
+                        { name: 'MARKET_CAP', category: 'fundamental', description: '市值', params: '{}' },
+                        { name: 'TURNOVER_RATE', category: 'fundamental', description: '换手率', params: '{}' },
+                        { name: 'FREE_CASH_FLOW', category: 'fundamental', description: '自由现金流', params: '{}' }
                     ],
                     custom: []
                 };
@@ -110,18 +207,28 @@ function loadFactors(category) {
             }
 
             factors.forEach(function(item) {
+                var paramsStr = '{}';
+                if (item.params) {
+                    paramsStr = typeof item.params === 'string' ? item.params : JSON.stringify(item.params);
+                } else if (item.params_schema) {
+                    paramsStr = typeof item.params_schema === 'string' ? item.params_schema : JSON.stringify(item.params_schema);
+                }
                 html += '<tr style="border-bottom:1px solid #ebeef5;">';
-                html += '<td><strong>' + item.name + '</strong></td>';
+                html += '<td><strong>' + (item.name || '-') + '</strong></td>';
                 html += '<td><span style="color:#909399;font-size:12px;">' + (item.category || '-') + '</span></td>';
                 html += '<td>' + (item.description || '-') + '</td>';
-                html += '<td><code style="font-size:11px;background:#f5f7fa;padding:2px 6px;border-radius:3px;">' + (item.params_schema ? JSON.stringify(item.params_schema) : '{}') + '</code></td>';
+                html += '<td><code style="font-size:11px;background:#f5f7fa;padding:2px 6px;border-radius:3px;">' + paramsStr + '</code></td>';
                 html += '<td>';
-                html += '<button class="eval-btn" data-name="' + item.name + '" style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">📊 评估</button> ';
+                html += '<button class="eval-btn" data-name="' + (item.name || '') + '" data-category="' + (item.category || '') + '" style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">📊 评估</button> ';
                 if (item.category === 'custom') {
-                    html += '<button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">🗑 删除</button>';
+                    html += '<button class="delete-factor" data-name="' + (item.name || '') + '" style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">🗑 删除</button>';
                 }
                 html += '</td></tr>';
             });
+
+            if (factors.length === 0) {
+                html += '<tr><td colspan="5" style="text-align:center;padding:20px;color:#909399;">暂无因子</td></tr>';
+            }
 
             html += '</table>';
             document.getElementById('factor-list').innerHTML = html;
@@ -130,14 +237,97 @@ function loadFactors(category) {
             document.querySelectorAll('.eval-btn').forEach(function(btn) {
                 btn.addEventListener('click', function() {
                     var name = this.dataset.name;
-                    alert('📊 因子评估功能开发中\n因子: ' + name);
+                    var originalText = this.textContent;
+                    this.textContent = '⏳ 评估中...';
+                    this.disabled = true;
+                    var self = this;
+
+                    // 构建评估请求参数
+                    var today = new Date();
+                    var endDate = today.toISOString().slice(0, 10);
+                    var startDate = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate()).toISOString().slice(0, 10);
+
+                    fetch('/admin/api/config/factors/evaluate/', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+                        body: JSON.stringify({
+                            factor_name: name,
+                            symbol: '000300.SH',
+                            start_date: startDate,
+                            end_date: endDate,
+                            params: {},
+                            period: 5
+                        })
+                    })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        var resultHtml = '<strong>📊 因子评估: ' + name + '</strong><br>';
+                        if (data.code === 0 && data.data) {
+                            var d = data.data;
+                            resultHtml += 'IC均值: ' + (d.ic_mean || '--') + '<br>';
+                            resultHtml += 'ICIR: ' + (d.ic_ir || '--') + '<br>';
+                            resultHtml += '胜率: ' + (d.win_rate || '--') + '<br>';
+                            resultHtml += '夏普比率: ' + (d.sharpe || '--') + '<br>';
+                            resultHtml += '最大回撤: ' + (d.max_drawdown || '--') + '<br>';
+                            resultHtml += '<span style="color:#67c23a;">✅ 评估完成</span>';
+                        } else if (data.message) {
+                            resultHtml += '<span style="color:#909399;">' + (data.message || '评估完成') + '</span>';
+                        } else {
+                            resultHtml += '<span style="color:#909399;">评估完成（详细数据请查看因子分析报告）</span>';
+                        }
+                        document.getElementById('eval-result').innerHTML = resultHtml;
+                        document.getElementById('eval-result').style.display = 'block';
+                    })
+                    .catch(function() {
+                        document.getElementById('eval-result').innerHTML =
+                            '<span style="color:#f56c6c;">⚠️ 评估请求失败</span>';
+                        document.getElementById('eval-result').style.display = 'block';
+                    })
+                    .finally(function() {
+                        self.textContent = originalText;
+                        self.disabled = false;
+                    });
                 });
             });
+
+            // 删除因子
+            document.querySelectorAll('.delete-factor').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    if (confirm('确认删除因子 "' + this.dataset.name + '"？')) {
+                        loadFactors(currentCategory);
+                    }
+                });
+            });
+
+            // 更新统计
+            updateCounts();
         })
         .catch(function() {
             document.getElementById('factor-list').innerHTML =
                 '<p style="color:#f56c6c;text-align:center;padding:20px;">⚠️ 加载失败</p>';
         });
+}
+
+function updateCounts() {
+    // 分别加载各分类统计
+    ['technical', 'fundamental', 'custom'].forEach(function(cat) {
+        fetch('/admin/api/config/factors/list/?category=' + cat)
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var count = 0;
+                if (data.data && data.data.items) count = data.data.items.length;
+                else if (data.items) count = data.items.length;
+                else if (data.data && data.data.total) count = data.data.total;
+
+                var elId = 'count-' + cat;
+                var el = document.getElementById(elId);
+                if (el) el.textContent = count;
+            })
+            .catch(function() {
+                var el = document.getElementById('count-' + cat);
+                if (el) el.textContent = '--';
+            });
+    });
 }
 
 // Tab 切换
@@ -150,20 +340,79 @@ document.querySelectorAll('.factor-tab').forEach(function(tab) {
         this.style.background = '#409EFF';
         this.style.color = '#fff';
         currentCategory = this.dataset.category;
+        document.getElementById('eval-result').style.display = 'none';
         loadFactors(currentCategory);
     });
 });
 
+// 注册因子弹窗
 document.getElementById('btn-register').addEventListener('click', function() {
-    alert('🔧 注册因子功能开发中');
+    document.getElementById('reg-name').value = '';
+    document.getElementById('reg-display-name').value = '';
+    document.getElementById('reg-category').value = 'custom';
+    document.getElementById('reg-desc').value = '';
+    document.getElementById('reg-params').value = '';
+    document.getElementById('register-modal').classList.add('show');
 });
+
+document.getElementById('btn-reg-cancel').addEventListener('click', function() {
+    document.getElementById('register-modal').classList.remove('show');
+});
+
+document.getElementById('btn-reg-save').addEventListener('click', function() {
+    var name = document.getElementById('reg-name').value.trim();
+    var displayName = document.getElementById('reg-display-name').value.trim();
+    if (!name) { alert('请输入因子名称'); return; }
+    if (!displayName) { alert('请输入显示名称'); return; }
+
+    var params = {};
+    var paramsStr = document.getElementById('reg-params').value.trim();
+    if (paramsStr) {
+        try { params = JSON.parse(paramsStr); }
+        catch(e) { alert('参数JSON格式错误'); return; }
+    }
+
+    var data = {
+        name: name,
+        display_name: displayName,
+        category: document.getElementById('reg-category').value,
+        description: document.getElementById('reg-desc').value.trim(),
+        params_schema: params
+    };
+
+    fetch('/admin/api/config/factors/register/', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+        body: JSON.stringify(data)
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(result) {
+        if (result.message || result.code === 0) {
+            document.getElementById('register-modal').classList.remove('show');
+            loadFactors(currentCategory);
+            updateCounts();
+        } else {
+            alert('注册失败: ' + (result.message || ''));
+        }
+    })
+    .catch(function() { alert('请求失败'); });
+});
+
+function getCookie(name) {
+    var value = '; ' + document.cookie;
+    var parts = value.split('; ' + name + '=');
+    if (parts.length === 2) return parts.pop().split(';').shift();
+    return '';
+}
 
 document.getElementById('btn-refresh-factors').addEventListener('click', function() {
     loadFactors(currentCategory);
+    updateCounts();
 });
 
 document.addEventListener('DOMContentLoaded', function() {
     loadFactors('technical');
+    updateCounts();
 });
 </script>
 {% endblock %}

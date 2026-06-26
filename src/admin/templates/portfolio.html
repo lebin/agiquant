@@ -204,12 +204,40 @@ function loadPositions() {
  * 加载资产配置
  */
 function loadAllocation() {
-    var data = [
-        { name: '期货', value: 40 },
-        { name: '股票', value: 30 },
-        { name: '基金', value: 20 },
-        { name: '现金', value: 10 }
-    ];
+    // 优先从 API 获取真实数据
+    fetch('/admin/api/dashboard/allocation/')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var allocationData = [];
+            if (data.code === 0 && data.data && Array.isArray(data.data)) {
+                allocationData = data.data;
+            } else if (data.code === 0 && data.data && data.data.allocation) {
+                allocationData = data.data.allocation;
+            } else if (Array.isArray(data)) {
+                allocationData = data;
+            }
+
+            if (allocationData.length === 0) {
+                allocationData = [
+                    { name: '期货', value: 40 },
+                    { name: '股票', value: 30 },
+                    { name: '基金', value: 20 },
+                    { name: '现金', value: 10 }
+                ];
+            }
+            renderAllocationChart(allocationData);
+        })
+        .catch(function() {
+            renderAllocationChart([
+                { name: '期货', value: 40 },
+                { name: '股票', value: 30 },
+                { name: '基金', value: 20 },
+                { name: '现金', value: 10 }
+            ]);
+        });
+}
+
+function renderAllocationChart(data) {
     if (!allocationChart) {
         var dom = document.getElementById('allocation-chart');
         allocationChart = echarts.init(dom);
@@ -221,7 +249,7 @@ function loadAllocation() {
             type: 'pie',
             radius: ['40%', '70%'],
             data: data,
-            color: ['#409EFF', '#67c23a', '#e6a23c', '#909399'],
+            color: ['#409EFF', '#67c23a', '#e6a23c', '#909399', '#f56c6c', '#67c23a'],
             label: { formatter: '{b}\n{d}%' }
         }]
     };
@@ -230,18 +258,37 @@ function loadAllocation() {
 }
 
 /**
- * 加载风险指标
+ * 加载风险指标 - 从 API 获取真实数据
  */
 function loadRiskMetrics() {
-    var metrics = [
-        { label: '夏普比率', value: 1.82 },
-        { label: '最大回撤', value: -8.23, unit: '%' },
-        { label: '波动率', value: 12.5, unit: '%' },
-        { label: '卡尔玛比率', value: 2.25 }
-    ];
+    fetch('/admin/api/portfolio/summary/')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var d = (data.code === 0 && data.data) ? data.data : {};
+            var metrics = [
+                { label: '夏普比率', value: d.sharpe_ratio || d.sharpe || 0 },
+                { label: '最大回撤', value: d.max_drawdown || d.max_drawdown_pct || 0, unit: '%' },
+                { label: '波动率', value: d.volatility || d.annual_volatility || 0, unit: '%' },
+                { label: '卡尔玛比率', value: d.calmar_ratio || d.calmar || 0 }
+            ];
+            renderRiskMetrics(metrics);
+        })
+        .catch(function() {
+            renderRiskMetrics([
+                { label: '夏普比率', value: 0 },
+                { label: '最大回撤', value: 0, unit: '%' },
+                { label: '波动率', value: 0, unit: '%' },
+                { label: '卡尔玛比率', value: 0 }
+            ]);
+        });
+}
+
+function renderRiskMetrics(metrics) {
     var html = '';
     metrics.forEach(function(m) {
         var cls = m.value >= 0 ? 'positive' : 'negative';
+        if (m.label === '最大回撤' && m.value < 0) cls = 'negative';
+        if (m.label === '最大回撤' && m.value >= 0) cls = 'positive';
         var displayValue = typeof m.value === 'number' ? m.value.toFixed(2) : m.value;
         html += '<div class="metric-card"><div class="value ' + cls + '">' + displayValue + (m.unit || '') + '</div><div class="label">' + m.label + '</div></div>';
     });

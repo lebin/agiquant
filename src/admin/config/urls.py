@@ -104,6 +104,7 @@ urlpatterns = [
     path("optimizer/", views.optimizer_view, name="optimizer"),
     # 参数优化 API
     path("api/optimizer/run/", views.optimizer_run_api, name="optimizer_run"),
+    path("api/optimizer/history/", views.optimizer_history_api, name="optimizer_history"),
 
     # ============================================================
     # 9. 归因分析 (Attribution)
@@ -130,6 +131,14 @@ urlpatterns = [
 
     # 风险控制页面
     path("risk/", views.risk_view, name="risk"),
+    # 风险控制 API
+    path("api/risk/rules/", views.risk_rules_list_api, name="risk_rules_list"),
+    path("api/risk/rules/<int:rule_id>/enable/", views.risk_rule_enable_api, name="risk_rule_enable"),
+    path("api/risk/rules/<int:rule_id>/disable/", views.risk_rule_disable_api, name="risk_rule_disable"),
+    path("api/risk/rules/create/", views.risk_rule_create_api, name="risk_rule_create"),
+    path("api/risk/rules/<int:rule_id>/update/", views.risk_rule_update_api, name="risk_rule_update"),
+    path("api/risk/rules/<int:rule_id>/delete/", views.risk_rule_delete_api, name="risk_rule_delete"),
+    path("api/risk/monitor/", views.risk_monitor_api, name="risk_monitor"),
 
     # ============================================================
     # 12. 熔断管理 (Circuit Breaker)
@@ -137,6 +146,10 @@ urlpatterns = [
 
     # 熔断管理页面
     path("circuit-breaker/", views.circuit_breaker_view, name="circuit_breaker"),
+    # 熔断管理 API
+    path("api/circuit-breaker/rules/", views.circuit_breaker_rules_api, name="circuit_breaker_rules"),
+    path("api/circuit-breaker/rules/create/", views.circuit_breaker_create_api, name="circuit_breaker_create"),
+    path("api/circuit-breaker/rules/<int:rule_id>/reset/", views.circuit_breaker_reset_api, name="circuit_breaker_reset"),
 
     # ============================================================
     # 13. 报告中心 (Report)
@@ -146,6 +159,10 @@ urlpatterns = [
     path("report/", views.report_view, name="report"),
     # 报告中心 API
     path("api/report/generate/", views.report_generate_api, name="report_generate"),
+    path("api/report/list/", views.report_list_api, name="report_list"),
+    path("api/report/schedules/", views.report_schedules_api, name="report_schedules"),
+    path("api/report/schedule/create/", views.report_schedule_create_api, name="report_schedule_create"),
+    path("api/report/schedule/<str:schedule_id>/delete/", views.report_schedule_delete_api, name="report_schedule_delete"),
 
     # ============================================================
     # 14. 配置中心 (Config)
@@ -153,6 +170,10 @@ urlpatterns = [
 
     # 配置中心页面
     path("config/", views.config_view, name="config"),
+    # 配置中心 API
+    path("api/config/third_party/list/", views.third_party_config_list_api, name="third_party_config_list"),
+    path("api/config/third_party/save/", views.third_party_config_save_api, name="third_party_config_save"),
+    path("api/config/third_party/<int:config_id>/delete/", views.third_party_config_delete_api, name="third_party_config_delete"),
 
     # ============================================================
     # 15. 数据源管理 (Datasource)
@@ -173,6 +194,7 @@ urlpatterns = [
     # 因子库管理 API
     path("api/config/factors/list/", views.factors_list_api, name="factors_list"),
     path("api/config/factors/evaluate/", views.factors_evaluate_api, name="factors_evaluate"),
+    path("api/config/factors/register/", views.factors_register_api, name="factors_register"),
 
     # ============================================================
     # ★ Django Admin 原生管理（必须放在最后）

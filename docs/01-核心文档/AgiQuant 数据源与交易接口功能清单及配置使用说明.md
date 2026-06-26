@@ -1,8 +1,9 @@
 # AgiQuant 数据源与交易接口功能清单及配置使用说明
 
-**版本**：V6.0
-**更新日期**：2026年6月23日
-**系统版本**：AgiQuant V5.3.0
+**版本：V1.0**
+**制定日期：2026年6月26日**
+**项目名称：AgiQuant（吉宽）**
+**系统版本：V5.3.0**
 
 
 ## 第一章：概述
@@ -23,13 +24,13 @@ AgiQuant 通过**数据源适配器**和**交易执行器**两套独立的接口
 
 ## 第二章：数据源适配器
 
-### 2.1 数据源总览
+### 2.1 数据源总览（16个数据源适配器）
 
 | 数据源 | 市场覆盖 | 历史K线 | 实时行情 | 健康检查 | 自动重连 | 依赖包 |
 |--------|---------|:-------:|:-------:|:-------:|:-------:|--------|
-| **内置数据源** | 国内期货、A股 | ✅ | ✅ 模拟/新浪腾讯 | ✅ | ✅ | 无 |
+| **模拟数据源** | 国内期货、A股 | ✅ | ✅ 模拟/新浪腾讯 | ✅ | ✅ | 无 |
 | **TqSdk** | 国内期货 | ✅ | ✅ | ✅ | ✅ | `tqsdk>=3.7.1` |
-| **miniQMT** (xtquant) | 股票/基金/指数/期权 | ✅ | ✅ | ✅ | ✅ | `xtquant>=250516.1.1` |
+| **miniQMT** | 股票/基金/指数/期权 | ✅ | ✅ | ✅ | ✅ | `xtquant>=250516.1.1` |
 | **CTP** | 国内期货 | ❌ | ✅ | ✅ | ✅ | `vnpy_ctp>=6.7.11` |
 | **MyQuant** | 股票/基金/期货 | ✅ | ✅ | ✅ | ✅ | `gm>=3.0.184` |
 | **JoinQuant** | 股票/期货/基金 | ✅ | ❌ | ✅ | ✅ | `jqdatasdk>=1.0.0` |
@@ -37,14 +38,38 @@ AgiQuant 通过**数据源适配器**和**交易执行器**两套独立的接口
 | **Tushare** | 股票/期货/基金 | ✅ | ⚠️ Pro版 | ✅ | ✅ | `tushare>=1.4.0` |
 | **AKShare** | 股票/期货/基金 | ✅ | ✅ | ✅ | ✅ | `akshare>=1.18.64` |
 | **TickFlow** | 股票/期货（高频） | ✅ | ✅ 需API Key | ✅ | ✅ | `tickflow>=0.1.0` |
-| **老虎证券** (Tiger) | 港股/美股/A股 | ✅ | ✅ | ✅ | ✅ | `tigeropen>=3.5.9` |
-| **富途证券** (Futu) | 港股/美股/A股/基金 | ✅ | ✅ | ✅ | ✅ | `futu-api>=10.7.6708` |
-| **盈透证券** (IB) | 全球股票/期货/外汇/期权 | ✅ | ✅ | ✅ | ✅ | `ib_insync>=0.9.86` |
+| **老虎证券** | 港股/美股/A股 | ✅ | ✅ | ✅ | ✅ | `tigeropen>=3.5.9` |
+| **富途证券** | 港股/美股/A股/基金 | ✅ | ✅ | ✅ | ✅ | `futu-api>=10.7.6708` |
+| **盈透证券** | 全球股票/期货/外汇/期权 | ✅ | ✅ | ✅ | ✅ | `ib_insync>=0.9.86` |
 | **宽睿OES** | 国内股票（极速） | ❌ | ✅ | ✅ | ✅ | 无（标准库） |
 
-### 2.2 数据源详细说明
+### 2.2 数据源工厂（data_source_factory.py）
 
-#### 2.2.1 内置数据源 (BuiltinDataSource)
+**懒加载机制**：
+```python
+# 启动时只注册模拟数据源
+_source_classes = {'simulated': SimulatedDataSource}
+
+# 第三方适配器首次调用时动态加载
+def _ensure_adapter_loaded(name: str):
+    module = __import__(module_path, fromlist=[class_name])
+    _source_classes[name] = getattr(module, class_name)
+```
+
+### 2.3 模拟数据源（simulated_adapter.py）
+
+**核心功能**：
+1. 历史K线合规加工：提取统计特征 → 高斯Copula生成仿真数据
+2. 实时行情仿真：基于最后交易日数据，使用OU过程动态生成
+
+**配置开关**：
+```env
+HISTORY_DATA_SIMULATION_ENABLED=true  # true=仿真模式（合规）
+```
+
+### 2.4 数据源详细说明
+
+#### 2.4.1 内置数据源 (BuiltinDataSource)
 
 **功能说明**：
 - 系统默认数据源，开箱即用，无需任何第三方账号
@@ -77,7 +102,7 @@ AgiQuant 通过**数据源适配器**和**交易执行器**两套独立的接口
 
 ---
 
-#### 2.2.2 TqSdk（天勤量化）
+#### 2.4.2 TqSdk（天勤量化）
 
 **功能说明**：
 - 支持国内期货的完整历史数据（含Tick和K线）
@@ -102,7 +127,7 @@ df = source.get_history("rb2501.SHFE", "1d", "2025-01-01", "2025-12-31")
 
 ---
 
-#### 2.2.3 miniQMT（XTQuant）
+#### 2.4.3 miniQMT（XTQuant）
 
 **功能说明**：
 - 迅投miniQMT接口，覆盖股票、基金、指数、期权
@@ -122,7 +147,7 @@ XT_PASSWORD=your_password
 
 ---
 
-#### 2.2.4 CTP（综合交易平台）
+#### 2.4.4 CTP（综合交易平台）
 
 **功能说明**：
 - 使用`vnpy_ctp`独立封装（不依赖完整vnpy框架）
@@ -152,7 +177,7 @@ CTP_AUTH_CODE=your_auth_code            # 认证码（穿透式监管）
 
 ---
 
-#### 2.2.5 MyQuant（掘金量化）
+#### 2.4.5 MyQuant（掘金量化）
 
 **功能说明**：
 - 掘金量化SDK，使用**Token认证**（非用户名密码）
@@ -170,16 +195,9 @@ GM_TOKEN=your_gm_token_here
 2. 进入个人中心 → API Token
 3. 复制Token填入`.env`文件
 
-**使用示例**：
-```python
-from src.core.data.data_source_factory import data_source_factory
-source = data_source_factory.get_data_source("000001.SZ")
-# 首次调用时会自动使用GM_TOKEN认证
-```
-
 ---
 
-#### 2.2.6 JoinQuant（聚宽）
+#### 2.4.6 JoinQuant（聚宽）
 
 **功能说明**：
 - 聚宽量化平台数据接口
@@ -195,7 +213,7 @@ JQ_PASSWORD=your_password
 
 ---
 
-#### 2.2.7 RiceQuant（米筐）
+#### 2.4.7 RiceQuant（米筐）
 
 **功能说明**：
 - 米筐量化平台数据接口
@@ -209,7 +227,7 @@ RQ_LICENSE_PATH=/path/to/ricequant/license
 
 ---
 
-#### 2.2.8 Tushare
+#### 2.4.8 Tushare
 
 **功能说明**：
 - Tushare Pro数据接口
@@ -222,14 +240,9 @@ RQ_LICENSE_PATH=/path/to/ricequant/license
 TUSHARE_TOKEN=your_tushare_token_here
 ```
 
-**获取Token**：
-1. 注册Tushare账号
-2. 登录后获取Token
-3. 填入`.env`文件
-
 ---
 
-#### 2.2.9 AKShare
+#### 2.4.9 AKShare
 
 **功能说明**：
 - 开源数据接口，无需认证
@@ -247,7 +260,7 @@ pip install akshare>=1.18.64
 
 ---
 
-#### 2.2.10 其他数据源
+#### 2.4.10 其他数据源
 
 | 数据源 | 认证方式 | 配置说明 |
 |--------|----------|----------|
@@ -257,10 +270,108 @@ pip install akshare>=1.18.64
 | **盈透证券** | host + port + client_id | 需运行IB TWS/Gateway |
 | **宽睿OES** | user_id + password | Socket直连，适合极速交易场景 |
 
+### 2.5 安全导入机制说明
 
-## 第三章：交易接口（执行器）
+所有数据源和交易接口采用**安全导入（lazy loading）**模式：
 
-### 3.1 交易接口总览
+```python
+# 示例：TqSdk适配器
+try:
+    from tqsdk import TqApi, TqAuth
+    _TQSDK_AVAILABLE = True
+except ImportError:
+    TqApi = None
+    TqAuth = None
+    _TQSDK_AVAILABLE = False
+    logger.debug("TqSdk 不可用，请安装: pip install tqsdk")
+```
+
+**优势**：
+| 特性 | 说明 |
+|------|------|
+| **启动速度快** | 不加载未使用的第三方库 |
+| **按需安装** | 用户只需安装需要的数据源 |
+| **避免版本冲突** | 如protobuf等依赖包冲突 |
+| **数据库初始化安全** | `init_db.py`不依赖任何第三方包 |
+
+### 2.6 数据源路由配置
+
+系统支持按品种动态切换数据源，配置存储在`data/config.json`：
+
+```json
+{
+  "default_data_source": {
+    "futures": "tqsdk",
+    "stock": "xtquant"
+  },
+  "default_trading_source": {
+    "futures": "ctp",
+    "stock": "xtquant"
+  },
+  "current_data_source": {
+    "rb2501.SHFE": "builtin",
+    "000001.SZ": "tushare"
+  },
+  "source_support": {
+    "builtin": {"data": true, "trade": false},
+    "tqsdk": {"data": true, "trade": true},
+    "ctp": {"data": true, "trade": true}
+  }
+}
+```
+
+### 2.7 通过API配置数据源
+
+```bash
+# 获取品种当前数据源
+curl http://localhost:8000/api/v1/config/data_source/rb2501.SHFE
+
+# 设置品种数据源
+curl -X POST http://localhost:8000/api/v1/config/data_source/rb2501.SHFE \
+  -H "Content-Type: application/json" \
+  -d '{"source_name": "tqsdk"}'
+
+# 获取品种当前交易接口
+curl http://localhost:8000/api/v1/config/trading_source/rb2501.SHFE
+
+# 设置品种交易接口
+curl -X POST http://localhost:8000/api/v1/config/trading_source/rb2501.SHFE \
+  -H "Content-Type: application/json" \
+  -d '{"source_name": "ctp"}'
+```
+
+### 2.8 故障排查
+
+| 问题 | 可能原因 | 解决方案 |
+|------|----------|----------|
+| 数据源连接失败 | Token/密码错误 | 检查`.env`配置 |
+| 依赖包未安装 | ImportError | 安装对应的依赖包 |
+| 历史数据为空 | 数据源不支持历史数据 | 使用内置数据源或其他数据源 |
+| 实时行情不更新 | WebSocket连接断开 | 检查网络连接，启用自动重连 |
+| 认证失败 | Token过期 | 重新获取Token |
+
+**日志查看**：
+```bash
+# 查看系统日志
+./sh/manage.sh logs
+
+# 查看数据源健康检查日志
+grep "健康检查" ~/dev/app/logs/trading.log
+```
+
+**测试数据源连接**：
+```bash
+# 通过API测试
+curl -X POST http://localhost:8000/api/v1/config/data_sources/TqSdk/check
+
+# 查看数据源状态
+curl http://localhost:8000/api/v1/config/data_sources
+```
+
+
+## 第三章：交易执行器
+
+### 3.1 交易接口总览（9个执行器）
 
 | 交易接口 | 适用市场 | 下单 | 撤单 | 持仓查询 | 资金查询 | 穿透式监管 | 依赖包 |
 |----------|---------|:---:|:---:|:-------:|:-------:|:---------:|--------|
@@ -288,7 +399,7 @@ pip install akshare>=1.18.64
 - 持仓查询：`ReqQryInvestorPosition`
 - 资金查询：`ReqQryTradingAccount`
 
-**配置方式**：同数据源CTP配置（见2.2.4节）
+**配置方式**：同数据源CTP配置（见2.4.4节）
 
 ---
 
@@ -299,7 +410,7 @@ pip install akshare>=1.18.64
 - 基于`insert_order`接口实现下单
 - 自动连接天勤量化服务器
 
-**配置方式**：同数据源TqSdk配置（见2.2.2节）
+**配置方式**：同数据源TqSdk配置（见2.4.2节）
 
 ---
 
@@ -310,7 +421,7 @@ pip install akshare>=1.18.64
 - 支持`order_stock`和`cancel_order`
 - 需要QMT客户端运行
 
-**配置方式**：同数据源miniQMT配置（见2.2.3节）
+**配置方式**：同数据源miniQMT配置（见2.4.3节）
 
 ---
 
@@ -321,7 +432,7 @@ pip install akshare>=1.18.64
 - 支持股票、期货交易
 - 支持模拟和实盘
 
-**配置方式**：同数据源MyQuant配置（见2.2.5节）
+**配置方式**：同数据源MyQuant配置（见2.4.5节）
 
 ---
 
@@ -405,52 +516,6 @@ CTP_AUTH_CODE=your_auth_code
 TUSHARE_TOKEN=your_tushare_token
 ```
 
-### 4.2 数据源路由配置
-
-系统支持按品种动态切换数据源，配置存储在`data/config.json`：
-
-```json
-{
-  "default_data_source": {
-    "futures": "tqsdk",
-    "stock": "xtquant"
-  },
-  "default_trading_source": {
-    "futures": "ctp",
-    "stock": "xtquant"
-  },
-  "current_data_source": {
-    "rb2501.SHFE": "builtin",
-    "000001.SZ": "tushare"
-  },
-  "source_support": {
-    "builtin": {"data": true, "trade": false},
-    "tqsdk": {"data": true, "trade": true},
-    "ctp": {"data": true, "trade": true}
-  }
-}
-```
-
-### 4.3 通过API配置数据源
-
-```bash
-# 获取品种当前数据源
-curl http://localhost:8000/api/v1/config/data_source/rb2501.SHFE
-
-# 设置品种数据源
-curl -X POST http://localhost:8000/api/v1/config/data_source/rb2501.SHFE \
-  -H "Content-Type: application/json" \
-  -d '{"source_name": "tqsdk"}'
-
-# 获取品种当前交易接口
-curl http://localhost:8000/api/v1/config/trading_source/rb2501.SHFE
-
-# 设置品种交易接口
-curl -X POST http://localhost:8000/api/v1/config/trading_source/rb2501.SHFE \
-  -H "Content-Type: application/json" \
-  -d '{"source_name": "ctp"}'
-```
-
 
 ## 第五章：依赖包安装
 
@@ -483,80 +548,6 @@ pip install -r requirements.txt
 | 盈透证券 | `pip install ib_insync>=0.9.86` |
 
 
-## 第六章：安全导入机制说明
-
-### 6.1 设计原理
-
-所有数据源和交易接口采用**安全导入（lazy loading）**模式：
-
-```python
-# 示例：TqSdk适配器
-try:
-    from tqsdk import TqApi, TqAuth
-    _TQSDK_AVAILABLE = True
-except ImportError:
-    TqApi = None
-    TqAuth = None
-    _TQSDK_AVAILABLE = False
-    logger.debug("TqSdk 不可用，请安装: pip install tqsdk")
-```
-
-### 6.2 优势
-
-| 特性 | 说明 |
-|------|------|
-| **启动速度快** | 不加载未使用的第三方库 |
-| **按需安装** | 用户只需安装需要的数据源 |
-| **避免版本冲突** | 如protobuf等依赖包冲突 |
-| **数据库初始化安全** | `init_db.py`不依赖任何第三方包 |
-
-### 6.3 验证数据源可用性
-
-```bash
-# 验证TqSdk可用性
-python3 -c "from src.core.data.tqsdk_adapter import TqSdkDataSource; print('TqSdk OK')"
-
-# 验证miniQMT可用性
-python3 -c "from src.core.data.xtquant_adapter import XtQuantDataSource; print('XTQuant OK')"
-
-# 查看所有数据源状态
-curl http://localhost:8000/api/v1/config/data_sources
-```
-
-
-## 第七章：故障排查
-
-### 7.1 常见问题
-
-| 问题 | 可能原因 | 解决方案 |
-|------|----------|----------|
-| 数据源连接失败 | Token/密码错误 | 检查`.env`配置 |
-| 依赖包未安装 | ImportError | 安装对应的依赖包 |
-| 历史数据为空 | 数据源不支持历史数据 | 使用内置数据源或其他数据源 |
-| 实时行情不更新 | WebSocket连接断开 | 检查网络连接，启用自动重连 |
-| 认证失败 | Token过期 | 重新获取Token |
-
-### 7.2 日志查看
-
-```bash
-# 查看系统日志
-./sh/manage.sh logs
-
-# 查看数据源健康检查日志
-grep "健康检查" ~/dev/app/logs/trading.log
-```
-
-### 7.3 测试数据源连接
-
-```bash
-# 通过API测试
-curl -X POST http://localhost:8000/api/v1/config/data_sources/TqSdk/check
-
-# 查看数据源状态
-curl http://localhost:8000/api/v1/config/data_sources
-```
-
-
 ## 附录A：数据源市场代码对照
 
 ### A.1 交易所代码
@@ -586,6 +577,4 @@ curl http://localhost:8000/api/v1/config/data_sources
 
 ---
 
-**文档版本**：V1.0
-**更新日期**：2026年6月23日
-**维护者**：AgiQuant Team
+**文档结束**

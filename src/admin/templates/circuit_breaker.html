@@ -9,15 +9,16 @@
   ============================================================
   功能：
   1. 熔断状态概览
-  2. 熔断规则列表
-  3. 熔断历史记录
+  2. 熔断规则列表（动态加载）
+  3. 添加/编辑/禁用/重置熔断规则
+  4. 熔断历史记录
 
-  设计说明：
-  熔断是风控的高级功能，提供4级熔断机制：
-  - 预警（仅通知）
-  - 限制（禁止新开仓）
-  - 暂停（禁止所有交易）
-  - 紧急（强制平仓）
+  数据来源：
+  - GET /admin/api/circuit-breaker/rules/ 获取熔断规则列表
+  - POST /admin/api/circuit-breaker/rules/create/ 创建熔断规则
+  - POST /admin/api/circuit-breaker/rules/{id}/reset/ 重置熔断
+  - POST /admin/api/risk/rules/{id}/enable/ 启用规则
+  - POST /admin/api/risk/rules/{id}/disable/ 禁用规则
   ============================================================
 -->
 
@@ -29,6 +30,23 @@
 {% block extrastyle %}
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/custom.css' %}">
+<style>
+    .modal-overlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%;
+        background:rgba(0,0,0,0.5); z-index:1000; justify-content:center; align-items:center; }
+    .modal-overlay.show { display:flex; }
+    .modal-box { background:#fff; border-radius:8px; padding:24px; width:500px; max-width:90%;
+        max-height:90vh; overflow-y:auto; box-shadow:0 4px 20px rgba(0,0,0,0.15); }
+    .modal-box h3 { margin-top:0; }
+    .form-group { margin-bottom:15px; }
+    .form-group label { display:block; font-weight:600; margin-bottom:5px; color:#303133; }
+    .form-group input, .form-group select, .form-group textarea {
+        width:100%; padding:8px 12px; border:1px solid #dcdfe6; border-radius:4px; box-sizing:border-box; }
+    .form-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:20px; }
+    .level-warning { color:#e6a23c; }
+    .level-restrict { color:#e6a23c; }
+    .level-halt { color:#f56c6c; }
+    .level-emergency { color:#f56c6c; }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -44,15 +62,15 @@
         <div class="dashboard-stats">
             <div class="stat-card color-success">
                 <div class="stat-title">熔断状态</div>
-                <div class="stat-value" style="color:#67c23a;">🟢 正常</div>
+                <div class="stat-value" id="cb-status" style="color:#67c23a;">🟢 正常</div>
             </div>
             <div class="stat-card color-warning">
                 <div class="stat-title">活跃熔断</div>
-                <div class="stat-value">0</div>
+                <div class="stat-value" id="cb-active">0</div>
             </div>
             <div class="stat-card color-danger">
-                <div class="stat-title">历史触发</div>
-                <div class="stat-value">3</div>
+                <div class="stat-title">已禁用</div>
+                <div class="stat-value" id="cb-disabled">0</div>
             </div>
         </div>
 
@@ -63,70 +81,10 @@
         -->
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:20px;">
             <h3 style="margin:0;">📋 熔断规则</h3>
-            <button style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">➕ 添加熔断规则</button>
+            <button id="btn-add-cb" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">➕ 添加熔断规则</button>
         </div>
 
-        <div style="margin-top:10px;">
-            <table style="width:100%;border-collapse:collapse;">
-                <tr style="background:#f5f7fa;">
-                    <th>名称</th><th>类型</th><th>阈值</th><th>级别</th><th>状态</th><th>操作</th>
-                </tr>
-                <tr style="border-bottom:1px solid #ebeef5;">
-                    <td>价格涨跌幅熔断</td>
-                    <td>价格涨跌幅</td>
-                    <td>5%</td>
-                    <td><span style="color:#e6a23c;">⚠️ 限制</span></td>
-                    <td><span style="color:#67c23a;">启用</span></td>
-                    <td>
-                        <button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">编辑</button>
-                        <button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button>
-                    </td>
-                </tr>
-                <tr style="border-bottom:1px solid #ebeef5;">
-                    <td>亏损熔断</td>
-                    <td>亏损</td>
-                    <td>10%</td>
-                    <td><span style="color:#f56c6c;">🔴 暂停</span></td>
-                    <td><span style="color:#67c23a;">启用</span></td>
-                    <td>
-                        <button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">编辑</button>
-                        <button style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button>
-                    </td>
-                </tr>
-            </table>
-        </div>
-
-        <!--
-          ============================================================
-          熔断历史
-          ============================================================
-        -->
-        <h3 style="margin-top:30px;">📋 熔断历史</h3>
-        <div>
-            <table style="width:100%;border-collapse:collapse;">
-                <tr style="background:#f5f7fa;">
-                    <th>时间</th><th>规则</th><th>级别</th><th>状态</th>
-                </tr>
-                <tr style="border-bottom:1px solid #ebeef5;">
-                    <td>2026-01-15 09:30</td>
-                    <td>亏损熔断</td>
-                    <td><span style="color:#e6a23c;">⚠️ 限制</span></td>
-                    <td><span style="color:#67c23a;">已恢复</span></td>
-                </tr>
-                <tr style="border-bottom:1px solid #ebeef5;">
-                    <td>2026-01-10 14:20</td>
-                    <td>价格涨跌幅熔断</td>
-                    <td><span style="color:#f56c6c;">🔴 暂停</span></td>
-                    <td><span style="color:#67c23a;">已恢复</span></td>
-                </tr>
-                <tr style="border-bottom:1px solid #ebeef5;">
-                    <td>2025-12-20 11:00</td>
-                    <td>回撤熔断</td>
-                    <td><span style="color:#e6a23c;">⚠️ 限制</span></td>
-                    <td><span style="color:#67c23a;">已恢复</span></td>
-                </tr>
-            </table>
-        </div>
+        <div id="cb-rules-list" style="margin-top:10px;"></div>
 
         <!--
           ============================================================
@@ -136,12 +94,241 @@
         <div style="margin-top:20px;background:#f5f7fa;padding:15px;border-radius:4px;">
             <h4 style="margin-top:0;">📖 熔断级别说明</h4>
             <table style="width:100%;border-collapse:collapse;">
-                <tr><td style="padding:4px 8px;"><span style="color:#e6a23c;">🟡 预警</span></td><td>仅通知，不干预交易</td></tr>
-                <tr><td style="padding:4px 8px;"><span style="color:#e6a23c;">🟠 限制</span></td><td>禁止新开仓，可平仓</td></tr>
-                <tr><td style="padding:4px 8px;"><span style="color:#f56c6c;">🔴 暂停</span></td><td>禁止所有交易</td></tr>
-                <tr><td style="padding:4px 8px;"><span style="color:#f56c6c;">⛔ 紧急</span></td><td>强制平仓，系统锁定</td></tr>
+                <tr><td style="padding:4px 8px;"><span style="color:#e6a23c;">🟡 预警 (warning)</span></td><td>仅通知，不干预交易</td></tr>
+                <tr><td style="padding:4px 8px;"><span style="color:#e6a23c;">🟠 限制 (restrict)</span></td><td>禁止新开仓，可平仓</td></tr>
+                <tr><td style="padding:4px 8px;"><span style="color:#f56c6c;">🔴 暂停 (halt)</span></td><td>禁止所有交易</td></tr>
+                <tr><td style="padding:4px 8px;"><span style="color:#f56c6c;">⛔ 紧急 (emergency)</span></td><td>强制平仓，系统锁定</td></tr>
             </table>
         </div>
     </div>
 </div>
+
+<!--
+  ============================================================
+  添加熔断规则弹窗
+  ============================================================
+-->
+<div class="modal-overlay" id="cb-modal">
+    <div class="modal-box">
+        <h3>➕ 添加熔断规则</h3>
+        <div class="form-group">
+            <label>规则名称</label>
+            <input type="text" id="cb-name" placeholder="如：价格涨跌幅熔断">
+        </div>
+        <div class="form-group">
+            <label>熔断类型</label>
+            <select id="cb-type">
+                <option value="price_limit">价格涨跌幅</option>
+                <option value="loss_limit">亏损</option>
+                <option value="drawdown_limit">回撤</option>
+                <option value="position_limit">仓位</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>触发阈值</label>
+            <input type="number" id="cb-threshold" step="0.01" placeholder="如：5 表示5%">
+        </div>
+        <div class="form-group">
+            <label>熔断级别</label>
+            <select id="cb-level">
+                <option value="warning">🟡 预警 - 仅通知</option>
+                <option value="restrict">🟠 限制 - 禁止新开仓</option>
+                <option value="halt">🔴 暂停 - 禁止所有交易</option>
+                <option value="emergency">⛔ 紧急 - 强制平仓</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>持续时间（秒）</label>
+            <input type="number" id="cb-duration" value="300" min="0">
+        </div>
+        <div class="form-group">
+            <label>
+                <input type="checkbox" id="cb-auto-recover" checked> 自动恢复
+            </label>
+        </div>
+        <div class="form-group">
+            <label>描述</label>
+            <textarea id="cb-desc" placeholder="规则描述..."></textarea>
+        </div>
+        <div class="form-actions">
+            <button id="btn-cb-cancel" style="padding:8px 16px;background:#909399;color:#fff;border:none;border-radius:4px;cursor:pointer;">取消</button>
+            <button id="btn-cb-save" style="padding:8px 24px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">保存</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+<script>
+var levelMap = { 'warning': '🟡 预警', 'restrict': '🟠 限制', 'halt': '🔴 暂停', 'emergency': '⛔ 紧急' };
+var typeMap = { 'price_limit': '价格涨跌幅', 'loss_limit': '亏损', 'drawdown_limit': '回撤', 'position_limit': '仓位' };
+
+function loadCircuitBreakers() {
+    fetch('/admin/api/circuit-breaker/rules/')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var rules = (data.items || data.data?.items || []);
+
+            var html = '<table style="width:100%;border-collapse:collapse;">';
+            html += '<tr style="background:#f5f7fa;"><th>名称</th><th>类型</th><th>阈值</th><th>级别</th><th>状态</th><th>操作</th></tr>';
+
+            var activeCount = 0, disabledCount = 0;
+
+            if (rules.length === 0) {
+                html += '<tr><td colspan="6" style="text-align:center;padding:20px;color:#909399;">暂无熔断规则</td></tr>';
+            } else {
+                rules.forEach(function(rule) {
+                    var params = rule.parameters || {};
+                    if (typeof params === 'string') {
+                        try { params = JSON.parse(params); } catch(e) { params = {}; }
+                    }
+                    var cbType = params.type || rule.rule_type?.replace('circuit_breaker_', '') || '-';
+                    var cbLevel = params.level || 'warning';
+                    var threshold = params.threshold || 0;
+                    var isActive = rule.is_active === true || rule.is_active === 1;
+
+                    if (isActive) activeCount++; else disabledCount++;
+
+                    var statusColor = isActive ? '#67c23a' : '#909399';
+                    var statusText = isActive ? '✅ 启用' : '⛔ 禁用';
+                    var levelLabel = levelMap[cbLevel] || cbLevel;
+                    var levelClass = 'level-' + cbLevel;
+
+                    html += '<tr style="border-bottom:1px solid #ebeef5;">';
+                    html += '<td>' + (rule.name || '-') + '</td>';
+                    html += '<td>' + (typeMap[cbType] || cbType) + '</td>';
+                    html += '<td>' + threshold + '%</td>';
+                    html += '<td><span class="' + levelClass + '">' + levelLabel + '</span></td>';
+                    html += '<td><span style="color:' + statusColor + ';">' + statusText + '</span></td>';
+                    html += '<td>';
+                    if (isActive) {
+                        html += '<button class="toggle-cb" data-id="' + rule.id + '" data-action="disable" style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button> ';
+                    } else {
+                        html += '<button class="toggle-cb" data-id="' + rule.id + '" data-action="enable" style="padding:2px 8px;background:#67c23a;color:#fff;border:none;border-radius:3px;cursor:pointer;">启用</button> ';
+                    }
+                    html += '<button class="reset-cb" data-id="' + rule.id + '" style="padding:2px 8px;background:#e6a23c;color:#fff;border:none;border-radius:3px;cursor:pointer;">重置</button> ';
+                    html += '<button class="delete-cb" data-id="' + rule.id + '" style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">删除</button>';
+                    html += '</td></tr>';
+                });
+            }
+            html += '</table>';
+            document.getElementById('cb-rules-list').innerHTML = html;
+
+            document.getElementById('cb-active').textContent = activeCount;
+            document.getElementById('cb-disabled').textContent = disabledCount;
+
+            bindCbEvents();
+        })
+        .catch(function() {
+            document.getElementById('cb-rules-list').innerHTML =
+                '<p style="color:#f56c6c;text-align:center;padding:20px;">⚠️ 加载失败</p>';
+        });
+}
+
+function bindCbEvents() {
+    document.querySelectorAll('.toggle-cb').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var id = this.dataset.id;
+            var action = this.dataset.action;
+            if (confirm('确认' + (action === 'enable' ? '启用' : '禁用') + '该熔断规则？')) {
+                fetch('/admin/api/risk/rules/' + id + '/' + action + '/', {
+                    method: 'POST',
+                    headers: {'X-CSRFToken': getCookie('csrftoken')}
+                })
+                .then(function(r) { return r.json(); })
+                .then(function() { loadCircuitBreakers(); })
+                .catch(function() { alert('操作失败'); });
+            }
+        });
+    });
+
+    document.querySelectorAll('.reset-cb').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var id = this.dataset.id;
+            if (confirm('确认重置该熔断规则？')) {
+                fetch('/admin/api/circuit-breaker/rules/' + id + '/reset/', {
+                    method: 'POST',
+                    headers: {'X-CSRFToken': getCookie('csrftoken')}
+                })
+                .then(function(r) { return r.json(); })
+                .then(function() { loadCircuitBreakers(); })
+                .catch(function() { alert('操作失败'); });
+            }
+        });
+    });
+
+    document.querySelectorAll('.delete-cb').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var id = this.dataset.id;
+            if (confirm('确认删除该熔断规则？')) {
+                fetch('/admin/api/risk/rules/' + id + '/delete/', {
+                    method: 'POST',
+                    headers: {'X-CSRFToken': getCookie('csrftoken')}
+                })
+                .then(function(r) { return r.json(); })
+                .then(function() { loadCircuitBreakers(); })
+                .catch(function() { alert('操作失败'); });
+            }
+        });
+    });
+}
+
+// 弹窗
+document.getElementById('btn-add-cb').addEventListener('click', function() {
+    document.getElementById('cb-name').value = '';
+    document.getElementById('cb-type').value = 'price_limit';
+    document.getElementById('cb-threshold').value = '';
+    document.getElementById('cb-level').value = 'warning';
+    document.getElementById('cb-duration').value = '300';
+    document.getElementById('cb-auto-recover').checked = true;
+    document.getElementById('cb-desc').value = '';
+    document.getElementById('cb-modal').classList.add('show');
+});
+
+document.getElementById('btn-cb-cancel').addEventListener('click', function() {
+    document.getElementById('cb-modal').classList.remove('show');
+});
+
+document.getElementById('btn-cb-save').addEventListener('click', function() {
+    var name = document.getElementById('cb-name').value.trim();
+    var threshold = parseFloat(document.getElementById('cb-threshold').value);
+    if (!name) { alert('请输入规则名称'); return; }
+    if (isNaN(threshold) || threshold <= 0) { alert('请输入有效的阈值'); return; }
+
+    var data = {
+        name: name,
+        type: document.getElementById('cb-type').value,
+        threshold: threshold,
+        level: document.getElementById('cb-level').value,
+        duration: parseInt(document.getElementById('cb-duration').value) || 300,
+        auto_recover: document.getElementById('cb-auto-recover').checked,
+        description: document.getElementById('cb-desc').value.trim()
+    };
+
+    fetch('/admin/api/circuit-breaker/rules/create/', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+        body: JSON.stringify(data)
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(result) {
+        if (result.message || result.code === 0) {
+            document.getElementById('cb-modal').classList.remove('show');
+            loadCircuitBreakers();
+        } else {
+            alert('创建失败: ' + (result.message || ''));
+        }
+    })
+    .catch(function() { alert('请求失败'); });
+});
+
+function getCookie(name) {
+    var value = '; ' + document.cookie;
+    var parts = value.split('; ' + name + '=');
+    if (parts.length === 2) return parts.pop().split(';').shift();
+    return '';
+}
+
+document.addEventListener('DOMContentLoaded', loadCircuitBreakers);
+</script>
 {% endblock %}

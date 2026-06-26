@@ -78,9 +78,8 @@
             <!-- 侧边栏 -->
             <div class="studio-sidebar">
                 <h4>📁 我的策略</h4>
-                <div class="item">📄 趋势策略</div>
-                <div class="item">📄 双底策略</div>
-                <div class="item" style="color:#409EFF;">➕ 新建策略</div>
+                <div id="sidebar-strategies"><span style="color:#909399;font-size:12px;">加载中...</span></div>
+                <div class="item" id="sidebar-new-strategy" style="color:#409EFF;">➕ 新建策略</div>
                 <hr class="divider">
                 <h4>📚 模板库</h4>
                 <div class="item" data-template="trend">📄 趋势跟随模板</div>
@@ -88,10 +87,7 @@
                 <div class="item" data-template="rdp">📄 RDP反转模板</div>
                 <hr class="divider">
                 <h4>📊 因子库</h4>
-                <div class="item factor-item">RSI</div>
-                <div class="item factor-item">MACD</div>
-                <div class="item factor-item">ROE</div>
-                <div class="item factor-item">PE</div>
+                <div id="sidebar-factors"><span style="color:#909399;font-size:12px;">加载中...</span></div>
             </div>
 
             <!-- 编辑器 -->
@@ -150,11 +146,14 @@ function log(message, level) {
     consoleEl.scrollTop = consoleEl.scrollHeight;
 }
 
+var currentStrategyId = null;
+
 // 保存
 document.getElementById('btn-save').addEventListener('click', function() {
     log('💾 保存草稿...', 'info');
     var code = document.getElementById('code-editor').value;
-    var name = document.getElementById('strategy-name').value || '未命名策略';
+    var name = document.getElementById('strategy-name').textContent.trim();
+    if (name === '📝 未命名策略') name = '未命名策略';
     
     fetch('/admin/api/studio/save/', {
         method: 'POST',
@@ -163,9 +162,12 @@ document.getElementById('btn-save').addEventListener('click', function() {
     })
     .then(function(r) { return r.json(); })
     .then(function(data) {
-        if (data.code === 0 || data.message) {
+        if (data.code === 0 || data.message || data.id) {
+            if (data.id || data.strategy_id) {
+                currentStrategyId = data.id || data.strategy_id;
+                log('策略ID: ' + currentStrategyId, 'info');
+            }
             log('✅ 策略已保存为草稿', 'success');
-            log('策略ID: ' + (data.strategy_id || 'unknown'), 'info');
         } else {
             log('❌ 保存失败: ' + (data.message || '未知错误'), 'error');
         }
@@ -175,60 +177,90 @@ document.getElementById('btn-save').addEventListener('click', function() {
     });
 });
 
-// 验证
+// 验证 - 先保存再调用verify API
 document.getElementById('btn-verify').addEventListener('click', function() {
     log('🔍 验证语法...', 'info');
     var code = document.getElementById('code-editor').value;
+    var name = document.getElementById('strategy-name').textContent.trim();
+    if (name === '📝 未命名策略') name = '未命名策略';
     
+    // 客户端安全检查
+    var dangerousModules = ['os', 'subprocess', 'socket', 'shutil', 'sys'];
+    dangerousModules.forEach(function(mod) {
+        if (code.indexOf('import ' + mod) >= 0 || code.indexOf('from ' + mod) >= 0) {
+            log('⚠️ 危险模块检测: ' + mod, 'warning');
+        }
+    });
+    if (code.indexOf('eval(') >= 0 || code.indexOf('exec(') >= 0) {
+        log('⚠️ 危险函数检测: eval/exec', 'warning');
+    }
+    if (code.indexOf('class ') >= 0 && code.indexOf('BaseStrategy') >= 0 && code.indexOf('on_bar') >= 0) {
+        log('✅ 策略规范检查通过', 'success');
+    } else {
+        log('⚠️ 策略规范: 需继承BaseStrategy并实现on_bar方法', 'warning');
+    }
+
+    // 先保存，然后调用后端verify
     fetch('/admin/api/studio/save/', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
-        body: JSON.stringify({name: '_verify_temp', code: code, status: 'draft', verify_only: true})
+        body: JSON.stringify({name: name, code: code, status: 'draft'})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        var sid = data.id || data.strategy_id || currentStrategyId;
+        if (sid) {
+            currentStrategyId = sid;
+            log('调用后端验证...', 'info');
+            return fetch('/admin/api/studio/' + sid + '/verify/', {
+                method: 'POST',
+                headers: {'X-CSRFToken': getCookie('csrftoken')}
+            });
+        }
+        log('✅ 语法检查通过（客户端）', 'success');
+        return Promise.reject('no_id');
     })
     .then(function(r) { return r.json(); })
     .then(function(data) {
         if (data.code === 0 || data.message) {
-            // 验证语法
-            var dangerousModules = ['os', 'subprocess', 'socket', 'shutil', 'sys'];
-            var hasDanger = false;
-            dangerousModules.forEach(function(mod) {
-                if (code.indexOf('import ' + mod) >= 0 || code.indexOf('from ' + mod) >= 0) {
-                    log('⚠️ 危险模块检测: ' + mod, 'warning');
-                    hasDanger = true;
-                }
-            });
-            if (code.indexOf('eval(') >= 0 || code.indexOf('exec(') >= 0) {
-                log('⚠️ 危险函数检测: eval/exec', 'warning');
-                hasDanger = true;
-            }
-            if (!hasDanger) {
-                log('✅ 语法检查通过', 'success');
-                log('✅ 安全检查通过', 'success');
-            }
-            if (code.indexOf('class ') >= 0 && code.indexOf('BaseStrategy') >= 0 && code.indexOf('on_bar') >= 0) {
-                log('✅ 策略规范检查通过', 'success');
-            } else {
-                log('⚠️ 策略规范: 需继承BaseStrategy并实现on_bar方法', 'warning');
-            }
+            log('✅ 后端验证通过', 'success');
         } else {
-            log('❌ 验证失败', 'error');
+            log('⚠️ 验证结果: ' + (data.message || ''), 'warning');
         }
     })
     .catch(function(err) {
-        log('❌ 验证失败: ' + err.message, 'error');
+        if (err !== 'no_id') {
+            log('❌ 验证失败: ' + (err.message || err), 'error');
+        }
     });
 });
 
-// 部署
+// 部署 - 先保存再调用deploy API
 document.getElementById('btn-deploy').addEventListener('click', function() {
     log('🚀 部署策略...', 'info');
     var code = document.getElementById('code-editor').value;
-    var name = document.getElementById('strategy-name').value || '未命名策略';
+    var name = document.getElementById('strategy-name').textContent.trim();
+    if (name === '📝 未命名策略') name = '未命名策略';
     
     fetch('/admin/api/studio/save/', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
         body: JSON.stringify({name: name, code: code, status: 'active'})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        var sid = data.id || data.strategy_id || currentStrategyId;
+        if (sid) {
+            currentStrategyId = sid;
+            log('调用部署引擎...', 'info');
+            return fetch('/admin/api/studio/' + sid + '/deploy/', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+                body: JSON.stringify({environment: 'sim'})
+            });
+        }
+        log('✅ 策略已保存为active状态', 'success');
+        return Promise.reject('no_id');
     })
     .then(function(r) { return r.json(); })
     .then(function(data) {
@@ -240,7 +272,9 @@ document.getElementById('btn-deploy').addEventListener('click', function() {
         }
     })
     .catch(function(err) {
-        log('❌ 部署失败: ' + err.message, 'error');
+        if (err !== 'no_id') {
+            log('❌ 部署失败: ' + (err.message || err), 'error');
+        }
     });
 });
 
@@ -267,15 +301,93 @@ document.getElementById('btn-template').addEventListener('click', function() {
     log('📁 已加载模板', 'info');
 });
 
-// 因子插入（双击）
-document.querySelectorAll('.factor-item').forEach(function(item) {
-    item.addEventListener('dblclick', function() {
-        var name = this.textContent.trim();
+// 因子插入（双击）- 使用事件委托
+document.getElementById('sidebar-factors').addEventListener('dblclick', function(e) {
+    if (e.target.classList.contains('factor-item')) {
+        var name = e.target.textContent.trim();
         var code = '\n# 使用因子: ' + name + '\n' + name + '_values = factor_engine.calculate(df, "' + name + '")\n';
         var cursor = editor.selectionStart;
         editor.value = editor.value.substring(0, cursor) + code + editor.value.substring(cursor);
         log('📊 插入因子: ' + name, 'info');
-    });
+    }
+});
+
+// 加载侧边栏数据
+function loadSidebarStrategies() {
+    fetch('/admin/api/strategy/list/?page=1&page_size=100')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var items = [];
+            if (data.data && data.data.items) {
+                items = data.data.items;
+            } else if (data.items) {
+                items = data.items;
+            }
+            var html = '';
+            if (items.length === 0) {
+                html = '<span style="color:#909399;font-size:12px;">暂无策略</span>';
+            } else {
+                items.forEach(function(s) {
+                    var name = s.name || s.strategy_name || s.STRATEGY_NAME || '-';
+                    html += '<div class="item strategy-item" data-id="' + (s.id || s.strategy_id || '') + '">📄 ' + name + '</div>';
+                });
+            }
+            document.getElementById('sidebar-strategies').innerHTML = html;
+        })
+        .catch(function() {
+            document.getElementById('sidebar-strategies').innerHTML = '<span style="color:#f56c6c;font-size:12px;">加载失败</span>';
+        });
+}
+
+function loadSidebarFactors() {
+    fetch('/admin/api/config/factors/list/')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var items = [];
+            if (data.data && data.data.items) {
+                items = data.data.items;
+            } else if (data.items) {
+                items = data.items;
+            }
+            var html = '';
+            if (items.length === 0) {
+                html = '<span style="color:#909399;font-size:12px;">暂无因子</span>';
+            } else {
+                items.forEach(function(f) {
+                    var name = f.name || f.factor_name || '-';
+                    html += '<div class="item factor-item">' + name + '</div>';
+                });
+            }
+            document.getElementById('sidebar-factors').innerHTML = html;
+        })
+        .catch(function() {
+            document.getElementById('sidebar-factors').innerHTML = '<span style="color:#f56c6c;font-size:12px;">加载失败</span>';
+        });
+}
+
+// 新建策略 - 重置编辑器
+document.getElementById('sidebar-new-strategy').addEventListener('click', function() {
+    currentStrategyId = null;
+    document.getElementById('strategy-name').textContent = '📝 未命名策略';
+    editor.value = 'from src.core.strategy.base_strategy import BaseStrategy\n' +
+                   'from src.core.models.signal import TradingSignal, SignalAction\n\n' +
+                   'class MyStrategy(BaseStrategy):\n' +
+                   '    STRATEGY_ID = "my_custom_strategy"\n' +
+                   '    STRATEGY_NAME = "我的自定义策略"\n\n' +
+                   '    def get_default_params(self):\n' +
+                   '        return {\n' +
+                   '            "stop_loss_pct": 0.025,\n' +
+                   '            "take_profit_pct": 0.06\n' +
+                   '        }\n\n' +
+                   '    def on_bar(self, bar):\n' +
+                   '        return None';
+    log('📝 新建策略', 'info');
+});
+
+// 初始化
+document.addEventListener('DOMContentLoaded', function() {
+    loadSidebarStrategies();
+    loadSidebarFactors();
 });
 </script>
 {% endblock %}

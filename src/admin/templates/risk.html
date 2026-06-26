@@ -11,11 +11,16 @@
   1. 实时监控面板（总持仓、风险敞口、今日盈亏、活跃预警）
   2. 风控规则列表（CRUD）
   3. 规则启用/禁用
+  4. 添加/编辑/删除规则
 
   数据来源：
   - GET /admin/api/risk/rules/ 获取规则列表
+  - GET /admin/api/risk/monitor/ 获取监控数据
   - POST /admin/api/risk/rules/{id}/enable/ 启用规则
   - POST /admin/api/risk/rules/{id}/disable/ 禁用规则
+  - POST /admin/api/risk/rules/create/ 创建规则
+  - POST /admin/api/risk/rules/{id}/update/ 更新规则
+  - POST /admin/api/risk/rules/{id}/delete/ 删除规则
   ============================================================
 -->
 
@@ -27,6 +32,23 @@
 {% block extrastyle %}
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/custom.css' %}">
+<style>
+    .modal-overlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%;
+        background:rgba(0,0,0,0.5); z-index:1000; justify-content:center; align-items:center; }
+    .modal-overlay.show { display:flex; }
+    .modal-box { background:#fff; border-radius:8px; padding:24px; width:500px; max-width:90%;
+        max-height:90vh; overflow-y:auto; box-shadow:0 4px 20px rgba(0,0,0,0.15); }
+    .modal-box h3 { margin-top:0; }
+    .form-group { margin-bottom:15px; }
+    .form-group label { display:block; font-weight:600; margin-bottom:5px; color:#303133; }
+    .form-group input, .form-group select, .form-group textarea {
+        width:100%; padding:8px 12px; border:1px solid #dcdfe6; border-radius:4px; box-sizing:border-box; }
+    .form-group textarea { min-height:60px; resize:vertical; }
+    .form-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:20px; }
+    .alert-box { background:#fef0f0; border-left:3px solid #f56c6c; padding:10px 15px; border-radius:4px; margin-bottom:15px; }
+    .alert-box.warning { background:#fdf6ec; border-left-color:#e6a23c; }
+    .alert-box.success { background:#f0f9eb; border-left-color:#67c23a; }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -42,19 +64,19 @@
         <div class="dashboard-stats">
             <div class="stat-card color-primary">
                 <div class="stat-title">总持仓数</div>
-                <div class="stat-value" id="monitor-positions">8</div>
+                <div class="stat-value" id="monitor-positions">--</div>
             </div>
             <div class="stat-card color-warning">
                 <div class="stat-title">风险敞口</div>
-                <div class="stat-value" id="monitor-exposure">¥500,000</div>
+                <div class="stat-value" id="monitor-exposure">--</div>
             </div>
             <div class="stat-card color-success">
                 <div class="stat-title">今日盈亏</div>
-                <div class="stat-value" id="monitor-pnl" style="color:#67c23a;">+¥12,345</div>
+                <div class="stat-value" id="monitor-pnl">--</div>
             </div>
             <div class="stat-card color-danger">
                 <div class="stat-title">活跃预警</div>
-                <div class="stat-value" id="monitor-alerts">2</div>
+                <div class="stat-value" id="monitor-alerts">--</div>
             </div>
         </div>
 
@@ -80,84 +102,296 @@
 
 <!--
   ============================================================
+  添加/编辑规则弹窗
+  ============================================================
+-->
+<div class="modal-overlay" id="rule-modal">
+    <div class="modal-box">
+        <h3 id="modal-title">➕ 添加风控规则</h3>
+        <div class="form-group">
+            <label>规则名称</label>
+            <input type="text" id="rule-name" placeholder="如：单笔限制">
+        </div>
+        <div class="form-group">
+            <label>规则类型</label>
+            <select id="rule-type">
+                <option value="position_limit">仓位限制</option>
+                <option value="max_order_value">单笔最大金额</option>
+                <option value="daily_max_loss">日最大亏损</option>
+                <option value="trade_frequency_limit">交易频率限制</option>
+                <option value="blacklist">黑名单</option>
+                <option value="stop_loss_profit">止损止盈</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>优先级（数字越大越优先）</label>
+            <input type="number" id="rule-priority" value="10" min="0" max="100">
+        </div>
+        <div class="form-group">
+            <label>参数 (JSON格式)</label>
+            <textarea id="rule-params" placeholder='如: {"max_value": 1000000}'></textarea>
+        </div>
+        <div class="form-group">
+            <label>描述</label>
+            <textarea id="rule-desc" placeholder="规则描述..."></textarea>
+        </div>
+        <div class="form-actions">
+            <button id="btn-modal-cancel" style="padding:8px 16px;background:#909399;color:#fff;border:none;border-radius:4px;cursor:pointer;">取消</button>
+            <button id="btn-modal-save" style="padding:8px 24px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">保存</button>
+        </div>
+    </div>
+</div>
+
+<!--
+  ============================================================
   JavaScript 逻辑
   ============================================================
 -->
 <script>
+var currentEditId = null;
+
+/**
+ * 加载监控面板数据
+ */
+function loadMonitorData() {
+    fetch('/admin/api/risk/monitor/')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.total_positions !== undefined) {
+                document.getElementById('monitor-positions').textContent = data.total_positions || 0;
+                document.getElementById('monitor-exposure').textContent = '¥' + (data.total_exposure || 0).toLocaleString();
+                var pnl = data.daily_pnl || 0;
+                var pnlEl = document.getElementById('monitor-pnl');
+                pnlEl.textContent = (pnl >= 0 ? '+' : '') + pnl.toFixed(2);
+                pnlEl.style.color = pnl >= 0 ? '#67c23a' : '#f56c6c';
+                document.getElementById('monitor-alerts').textContent = (data.alerts || []).length;
+
+                // 渲染预警信息
+                var alertsHtml = '';
+                if (data.unread_notifications && data.unread_notifications.length > 0) {
+                    alertsHtml += '<div class="alert-box">';
+                    alertsHtml += '<span style="font-weight:600;">⚠️ 风险预警</span><br>';
+                    data.unread_notifications.forEach(function(n) {
+                        alertsHtml += '<span style="font-size:13px;color:#606266;">• ' + (n.title || n.content || '') + '</span><br>';
+                    });
+                    alertsHtml += '</div>';
+                } else {
+                    alertsHtml += '<div class="alert-box success">';
+                    alertsHtml += '<span style="font-weight:600;">✅ 无风险预警</span><br>';
+                    alertsHtml += '<span style="font-size:13px;color:#606266;">当前所有风控指标正常</span>';
+                    alertsHtml += '</div>';
+                }
+                document.getElementById('alert-list').innerHTML = alertsHtml;
+            }
+        })
+        .catch(function() {
+            document.getElementById('monitor-positions').textContent = '--';
+            document.getElementById('monitor-exposure').textContent = '--';
+            document.getElementById('monitor-pnl').textContent = '--';
+            document.getElementById('monitor-alerts').textContent = '--';
+        });
+}
+
 /**
  * 加载风控规则
  */
 function loadRiskRules() {
-    // 模拟数据
-    var rules = [
-        { id: 1, name: '单笔限制', type: '单笔最大金额', priority: 10, active: true, desc: '单笔不超过100万' },
-        { id: 2, name: '仓位限制', type: '仓位限制', priority: 20, active: true, desc: '仓位不超过80%' },
-        { id: 3, name: '止损限制', type: '止损止盈', priority: 5, active: false, desc: '单笔亏损不超过5%' }
-    ];
+    fetch('/admin/api/risk/rules/')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var rules = [];
+            if (data.items) {
+                rules = data.items;
+            } else if (data.data && data.data.items) {
+                rules = data.data.items;
+            }
 
-    var html = '<table style="width:100%;border-collapse:collapse;">';
-    html += '<tr style="background:#f5f7fa;"><th>规则名称</th><th>类型</th><th>优先级</th><th>状态</th><th>描述</th><th>操作</th></tr>';
-    rules.forEach(function(rule) {
-        var statusColor = rule.active ? '#67c23a' : '#909399';
-        var statusText = rule.active ? '✅ 启用' : '⛔ 禁用';
-        html += '<tr style="border-bottom:1px solid #ebeef5;">';
-        html += '<td>' + rule.name + '</td>';
-        html += '<td>' + rule.type + '</td>';
-        html += '<td>' + rule.priority + '</td>';
-        html += '<td><span style="color:' + statusColor + ';">' + statusText + '</span></td>';
-        html += '<td>' + rule.desc + '</td>';
-        html += '<td>';
-        if (rule.active) {
-            html += '<button class="toggle-rule" data-id="' + rule.id + '" data-action="disable" style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button> ';
-        } else {
-            html += '<button class="toggle-rule" data-id="' + rule.id + '" data-action="enable" style="padding:2px 8px;background:#67c23a;color:#fff;border:none;border-radius:3px;cursor:pointer;">启用</button> ';
-        }
-        html += '<button style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">编辑</button>';
-        html += '</td></tr>';
-    });
-    html += '</table>';
-    document.getElementById('risk-rules').innerHTML = html;
+            var html = '<table style="width:100%;border-collapse:collapse;">';
+            html += '<tr style="background:#f5f7fa;"><th>规则名称</th><th>类型</th><th>优先级</th><th>状态</th><th>描述</th><th>操作</th></tr>';
 
-    // 切换事件
+            if (rules.length === 0) {
+                html += '<tr><td colspan="6" style="text-align:center;padding:20px;color:#909399;">暂无风控规则，点击"添加规则"创建</td></tr>';
+            } else {
+                var typeMap = {
+                    'position_limit': '仓位限制',
+                    'max_order_value': '单笔最大金额',
+                    'daily_max_loss': '日最大亏损',
+                    'trade_frequency_limit': '交易频率限制',
+                    'blacklist': '黑名单',
+                    'stop_loss_profit': '止损止盈'
+                };
+                rules.forEach(function(rule) {
+                    var isActive = rule.is_active === true || rule.is_active === 1;
+                    var statusColor = isActive ? '#67c23a' : '#909399';
+                    var statusText = isActive ? '✅ 启用' : '⛔ 禁用';
+                    var ruleType = typeMap[rule.rule_type] || rule.rule_type || '-';
+                    html += '<tr style="border-bottom:1px solid #ebeef5;">';
+                    html += '<td>' + (rule.name || '-') + '</td>';
+                    html += '<td>' + ruleType + '</td>';
+                    html += '<td>' + (rule.priority || 0) + '</td>';
+                    html += '<td><span style="color:' + statusColor + ';">' + statusText + '</span></td>';
+                    html += '<td>' + (rule.description || '-') + '</td>';
+                    html += '<td>';
+                    if (isActive) {
+                        html += '<button class="toggle-rule" data-id="' + rule.id + '" data-action="disable" style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">禁用</button> ';
+                    } else {
+                        html += '<button class="toggle-rule" data-id="' + rule.id + '" data-action="enable" style="padding:2px 8px;background:#67c23a;color:#fff;border:none;border-radius:3px;cursor:pointer;">启用</button> ';
+                    }
+                    html += '<button class="edit-rule" data-id="' + rule.id + '" data-name="' + (rule.name || '') + '" data-type="' + (rule.rule_type || '') + '" data-priority="' + (rule.priority || 0) + '" data-desc="' + (rule.description || '') + '" data-params=\'' + JSON.stringify(rule.parameters || {}) + '\' data-version="' + (rule.version || 1) + '" style="padding:2px 8px;background:#409EFF;color:#fff;border:none;border-radius:3px;cursor:pointer;">编辑</button> ';
+                    html += '<button class="delete-rule" data-id="' + rule.id + '" style="padding:2px 8px;background:#f56c6c;color:#fff;border:none;border-radius:3px;cursor:pointer;">删除</button>';
+                    html += '</td></tr>';
+                });
+            }
+            html += '</table>';
+            document.getElementById('risk-rules').innerHTML = html;
+
+            // 绑定事件
+            bindRuleEvents();
+        })
+        .catch(function() {
+            document.getElementById('risk-rules').innerHTML =
+                '<p style="color:#f56c6c;text-align:center;padding:20px;">⚠️ 加载失败，请重试</p>';
+        });
+}
+
+function bindRuleEvents() {
+    // 启用/禁用
     document.querySelectorAll('.toggle-rule').forEach(function(btn) {
         btn.addEventListener('click', function() {
             var id = this.dataset.id;
             var action = this.dataset.action;
-            if (confirm('确认' + (action === 'enable' ? '启用' : '禁用') + '该规则？')) {
-                // 调用 API
+            var confirmMsg = action === 'enable' ? '确认启用该规则？' : '确认禁用该规则？';
+            if (confirm(confirmMsg)) {
                 fetch('/admin/api/risk/rules/' + id + '/' + action + '/', {
                     method: 'POST',
                     headers: {'X-CSRFToken': getCookie('csrftoken')}
                 })
                 .then(function(r) { return r.json(); })
                 .then(function(data) {
-                    if (data.message) {
+                    if (data.message || data.code === 0) {
                         loadRiskRules();
                         loadMonitorData();
                     } else {
-                        alert('操作失败');
+                        alert('操作失败: ' + (data.message || ''));
                     }
                 })
-                .catch(function() {
-                    alert('请求失败');
-                });
+                .catch(function() { alert('请求失败'); });
             }
         });
     });
 
-    // 模拟预警
-    var alertsHtml = '<div style="background:#fdf6ec;border-left:3px solid #e6a23c;padding:10px 15px;border-radius:4px;">';
-    alertsHtml += '<span style="font-weight:600;">⚠️ 风险预警</span><br>';
-    alertsHtml += '<span style="font-size:13px;color:#606266;">• 仓位限制: 总仓位已达78%（阈值80%）</span><br>';
-    alertsHtml += '<span style="font-size:13px;color:#606266;">• 单笔限制: 订单金额 1,200,000 超过限制 1,000,000</span>';
-    alertsHtml += '</div>';
-    document.getElementById('alert-list').innerHTML = alertsHtml;
+    // 编辑
+    document.querySelectorAll('.edit-rule').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            currentEditId = parseInt(this.dataset.id);
+            document.getElementById('modal-title').textContent = '✏️ 编辑风控规则';
+            document.getElementById('rule-name').value = this.dataset.name;
+            document.getElementById('rule-type').value = this.dataset.type;
+            document.getElementById('rule-priority').value = this.dataset.priority;
+            document.getElementById('rule-desc').value = this.dataset.desc;
+            try {
+                document.getElementById('rule-params').value = JSON.stringify(JSON.parse(this.dataset.params), null, 2);
+            } catch(e) {
+                document.getElementById('rule-params').value = this.dataset.params;
+            }
+            document.getElementById('rule-modal').classList.add('show');
+        });
+    });
+
+    // 删除
+    document.querySelectorAll('.delete-rule').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var id = this.dataset.id;
+            if (confirm('确认删除该风控规则？此操作不可撤销。')) {
+                fetch('/admin/api/risk/rules/' + id + '/delete/', {
+                    method: 'POST',
+                    headers: {'X-CSRFToken': getCookie('csrftoken')}
+                })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.message || data.code === 0) {
+                        loadRiskRules();
+                    } else {
+                        alert('删除失败: ' + (data.message || ''));
+                    }
+                })
+                .catch(function() { alert('请求失败'); });
+            }
+        });
+    });
 }
 
+// 弹窗控制
 document.getElementById('btn-add-rule').addEventListener('click', function() {
-    alert('添加规则功能开发中');
+    currentEditId = null;
+    document.getElementById('modal-title').textContent = '➕ 添加风控规则';
+    document.getElementById('rule-name').value = '';
+    document.getElementById('rule-type').value = 'position_limit';
+    document.getElementById('rule-priority').value = '10';
+    document.getElementById('rule-desc').value = '';
+    document.getElementById('rule-params').value = '';
+    document.getElementById('rule-modal').classList.add('show');
 });
 
-document.addEventListener('DOMContentLoaded', loadRiskRules);
+document.getElementById('btn-modal-cancel').addEventListener('click', function() {
+    document.getElementById('rule-modal').classList.remove('show');
+});
+
+document.getElementById('btn-modal-save').addEventListener('click', function() {
+    var name = document.getElementById('rule-name').value.trim();
+    if (!name) { alert('请输入规则名称'); return; }
+
+    var params = {};
+    var paramsStr = document.getElementById('rule-params').value.trim();
+    if (paramsStr) {
+        try { params = JSON.parse(paramsStr); }
+        catch(e) { alert('参数JSON格式错误'); return; }
+    }
+
+    var data = {
+        name: name,
+        rule_type: document.getElementById('rule-type').value,
+        priority: parseInt(document.getElementById('rule-priority').value) || 0,
+        parameters: params,
+        description: document.getElementById('rule-desc').value.trim()
+    };
+
+    var url = '/admin/api/risk/rules/create/';
+    if (currentEditId) {
+        url = '/admin/api/risk/rules/' + currentEditId + '/update/';
+        data.version = parseInt(document.querySelector('.edit-rule[data-id="' + currentEditId + '"]')?.dataset?.version) || 1;
+    }
+
+    fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+        body: JSON.stringify(data)
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(result) {
+        if (result.message || result.code === 0) {
+            document.getElementById('rule-modal').classList.remove('show');
+            loadRiskRules();
+            loadMonitorData();
+        } else {
+            alert('保存失败: ' + (result.message || ''));
+        }
+    })
+    .catch(function() { alert('请求失败'); });
+});
+
+function getCookie(name) {
+    var value = '; ' + document.cookie;
+    var parts = value.split('; ' + name + '=');
+    if (parts.length === 2) return parts.pop().split(';').shift();
+    return '';
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadMonitorData();
+    loadRiskRules();
+    // 每30秒自动刷新
+    setInterval(function() { loadMonitorData(); }, 30000);
+});
 </script>
 {% endblock %}

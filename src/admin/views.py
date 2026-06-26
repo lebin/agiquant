@@ -366,6 +366,17 @@ def optimizer_run_api(request):
     return _json_response(result)
 
 
+@staff_member_required
+def optimizer_history_api(request):
+    """优化历史列表 API"""
+    from src.api.optimizer_api import get_optimization_history
+    user = _make_user(request)
+    symbol = request.GET.get("symbol")
+    limit = int(request.GET.get("limit", 20))
+    result = _safe_call(get_optimization_history, symbol=symbol or None, limit=limit, current_user=user)
+    return _json_response(result)
+
+
 # ============================================================
 # 5. 投资组合 + 归因分析
 # ============================================================
@@ -430,6 +441,112 @@ def circuit_breaker_view(request):
     return render(request, "circuit_breaker.html", {"title": "熔断管理"})
 
 
+@staff_member_required
+def risk_rules_list_api(request):
+    """风控规则列表 API"""
+    from src.api.risk_api import list_risk_rules
+    user = _make_user(request)
+    page = int(request.GET.get("page", 1))
+    page_size = int(request.GET.get("page_size", 20))
+    rule_type = request.GET.get("rule_type")
+    result = _safe_call(list_risk_rules, page=page, page_size=page_size, rule_type=rule_type or None, current_user=user)
+    return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def risk_rule_enable_api(request, rule_id):
+    """启用风控规则"""
+    from src.api.risk_api import enable_risk_rule
+    user = _make_user(request)
+    result = _safe_call(enable_risk_rule, rule_id=rule_id, current_user=user)
+    return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def risk_rule_disable_api(request, rule_id):
+    """禁用风控规则"""
+    from src.api.risk_api import disable_risk_rule
+    user = _make_user(request)
+    result = _safe_call(disable_risk_rule, rule_id=rule_id, current_user=user)
+    return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def risk_rule_create_api(request):
+    """创建风控规则"""
+    from src.api.risk_api import create_risk_rule, RiskRuleCreate
+    data = json.loads(request.body)
+    user = _make_user(request)
+    rule_data = RiskRuleCreate(**data)
+    result = _safe_call(create_risk_rule, rule=rule_data, current_user=user)
+    return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def risk_rule_update_api(request, rule_id):
+    """更新风控规则"""
+    from src.api.risk_api import update_risk_rule, RiskRuleUpdate
+    data = json.loads(request.body)
+    user = _make_user(request)
+    update_data = RiskRuleUpdate(**data)
+    result = _safe_call(update_risk_rule, rule_id=rule_id, update_data=update_data, current_user=user)
+    return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def risk_rule_delete_api(request, rule_id):
+    """删除风控规则"""
+    from src.api.risk_api import delete_risk_rule
+    user = _make_user(request)
+    result = _safe_call(delete_risk_rule, rule_id=rule_id, current_user=user)
+    return _json_response(result)
+
+
+@staff_member_required
+def risk_monitor_api(request):
+    """风险监控面板 API"""
+    from src.api.risk_api import get_risk_monitor
+    user = _make_user(request)
+    result = _safe_call(get_risk_monitor, current_user=user)
+    return _json_response(result)
+
+
+@staff_member_required
+def circuit_breaker_rules_api(request):
+    """熔断规则列表 API"""
+    from src.api.risk_api import list_circuit_breaker_rules
+    user = _make_user(request)
+    result = _safe_call(list_circuit_breaker_rules, current_user=user)
+    return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def circuit_breaker_create_api(request):
+    """创建熔断规则"""
+    from src.api.risk_api import create_circuit_breaker_rule, CircuitBreakerCreate
+    data = json.loads(request.body)
+    user = _make_user(request)
+    rule_data = CircuitBreakerCreate(**data)
+    result = _safe_call(create_circuit_breaker_rule, rule=rule_data, current_user=user)
+    return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def circuit_breaker_reset_api(request, rule_id):
+    """重置熔断"""
+    from src.api.risk_api import reset_circuit_breaker
+    user = _make_user(request)
+    result = _safe_call(reset_circuit_breaker, rule_id=rule_id, current_user=user)
+    return _json_response(result)
+
+
 # ============================================================
 # 7. 报告中心
 # ============================================================
@@ -453,7 +570,7 @@ def report_generate_api(request):
 
 
 # ============================================================
-# 8. 配置中心 + 数据源管理 + 因子库
+# 8. 配置中心 + 数据源管理 + 因子库 + 第三方配置
 # ============================================================
 
 @staff_member_required
@@ -509,4 +626,112 @@ def factors_evaluate_api(request):
     user = _make_user(request)
     eval_data = FactorEvaluateRequest(**data)
     result = _safe_call(evaluate_factor, request=eval_data, current_user=user)
+    return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def factors_register_api(request):
+    """注册自定义因子 API"""
+    from src.api.factor_api import register_factor, FactorRegisterRequest
+    data = json.loads(request.body)
+    user = _make_user(request)
+    # FactorRegisterRequest 需要 formula 字段，前端可能不传
+    if "formula" not in data:
+        data["formula"] = "# 自定义因子公式\n# 请在此编写因子计算逻辑\npass"
+    factor_data = FactorRegisterRequest(**data)
+    result = _safe_call(register_factor, request=factor_data, current_user=user)
+    return _json_response(result)
+
+
+@staff_member_required
+def third_party_config_list_api(request):
+    """第三方配置列表 API"""
+    from src.api.third_party_config_api import list_configs
+    user = _make_user(request)
+    source_type = request.GET.get("source_type")
+    result = _safe_call(list_configs, source_type=source_type or None, current_user=user)
+    return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def third_party_config_save_api(request):
+    """保存第三方配置 API（使用 update_config，支持插入或更新）"""
+    from src.api.third_party_config_api import update_config, ConfigRequest
+    data = json.loads(request.body)
+    user = _make_user(request)
+    config_data = ConfigRequest(
+        source_type=data.get("source_type", ""),
+        config_name=data.get("config_name", "default"),
+        config_data=data.get("config_data", {})
+    )
+    result = _safe_call(update_config, request=config_data, current_user=user)
+    return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def third_party_config_delete_api(request, config_id):
+    """删除第三方配置 API"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    user = _make_user(request)
+    try:
+        db_manager.execute(text("""
+            DELETE FROM third_party_config 
+            WHERE id = :id AND user_id = :user_id
+        """), {"id": config_id, "user_id": user.get("user_id", "admin")})
+        return JsonResponse({"code": 0, "message": "配置已删除"})
+    except Exception as e:
+        return JsonResponse({"code": -1, "message": str(e)})
+
+
+@staff_member_required
+def report_list_api(request):
+    """报告列表 API（从数据库获取历史报告）"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    user = _make_user(request)
+    try:
+        rows = db_manager.fetch_all(text("""
+            SELECT * FROM notifications 
+            WHERE user_id = :user_id AND type = 'report'
+            ORDER BY created_at DESC
+            LIMIT :limit OFFSET :offset
+        """), {"user_id": user.get("user_id", "admin"), "limit": 20, "offset": 0})
+        items = [dict(r) for r in rows] if rows else []
+        return JsonResponse({"code": 0, "data": {"items": items, "total": len(items)}})
+    except Exception as e:
+        return JsonResponse({"code": 0, "data": {"items": [], "total": 0}})
+
+
+@staff_member_required
+def report_schedules_api(request):
+    """定时报告列表 API"""
+    from src.api.report_api import list_schedules
+    user = _make_user(request)
+    result = _safe_call(list_schedules, current_user=user)
+    return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def report_schedule_create_api(request):
+    """创建定时报告 API"""
+    from src.api.report_api import create_schedule_report, ScheduleReportRequest
+    data = json.loads(request.body)
+    user = _make_user(request)
+    schedule_data = ScheduleReportRequest(**data)
+    result = _safe_call(create_schedule_report, request=schedule_data, current_user=user)
+    return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def report_schedule_delete_api(request, schedule_id):
+    """删除定时报告 API"""
+    from src.api.report_api import delete_schedule
+    user = _make_user(request)
+    result = _safe_call(delete_schedule, schedule_id=str(schedule_id), current_user=user)
     return _json_response(result)

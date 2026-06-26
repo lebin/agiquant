@@ -205,12 +205,49 @@ document.getElementById('btn-optimize').addEventListener('click', function() {
 
 // 加载优化历史
 function loadOptimizerHistory() {
-    var html = '<table style="width:100%;border-collapse:collapse;">';
-    html += '<tr style="background:#f5f7fa;"><th>运行ID</th><th>品种</th><th>目标</th><th>最佳值</th><th>试验次数</th></tr>';
-    html += '<tr style="border-bottom:1px solid #ebeef5;"><td>OPT001</td><td>rb2501.SHFE</td><td>夏普比率</td><td>1.82</td><td>50</td></tr>';
-    html += '<tr style="border-bottom:1px solid #ebeef5;"><td>OPT002</td><td>cu2502.SHFE</td><td>总收益</td><td>18.5%</td><td>30</td></tr>';
-    html += '</table>';
-    document.getElementById('opt-history').innerHTML = html;
+    document.getElementById('opt-history').innerHTML =
+        '<p style="text-align:center;padding:20px;color:#909399;">⏳ 加载中...</p>';
+
+    fetch('/admin/api/optimizer/history/?limit=20')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var items = [];
+            if (data.data && data.data.items) {
+                items = data.data.items;
+            } else if (data.items) {
+                items = data.items;
+            }
+
+            var html = '<table style="width:100%;border-collapse:collapse;">';
+            html += '<tr style="background:#f5f7fa;"><th>运行ID</th><th>品种</th><th>目标</th><th>最佳值</th><th>试验次数</th><th>时间</th></tr>';
+
+            if (items.length === 0) {
+                html += '<tr><td colspan="6" style="text-align:center;padding:20px;color:#909399;">暂无优化记录</td></tr>';
+            } else {
+                items.forEach(function(item) {
+                    var bestValue = item.best_value;
+                    if (typeof bestValue === 'number') {
+                        bestValue = bestValue.toFixed(4);
+                    } else {
+                        bestValue = bestValue || '-';
+                    }
+                    html += '<tr style="border-bottom:1px solid #ebeef5;">';
+                    html += '<td>' + (item.run_id || '-') + '</td>';
+                    html += '<td>' + (item.symbol || '-') + '</td>';
+                    html += '<td>' + (item.target_metric || '-') + '</td>';
+                    html += '<td>' + bestValue + '</td>';
+                    html += '<td>' + (item.n_trials || '-') + '</td>';
+                    html += '<td>' + (item.created_at || '-') + '</td>';
+                    html += '</tr>';
+                });
+            }
+            html += '</table>';
+            document.getElementById('opt-history').innerHTML = html;
+        })
+        .catch(function() {
+            document.getElementById('opt-history').innerHTML =
+                '<p style="color:#f56c6c;text-align:center;padding:20px;">⚠️ 加载失败</p>';
+        });
 }
 
 document.addEventListener('DOMContentLoaded', function() {
