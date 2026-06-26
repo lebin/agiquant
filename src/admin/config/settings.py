@@ -120,7 +120,7 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "static"  # ★ src/admin/static/
 
 STATICFILES_DIRS = [
-    BASE_DIR / "static" / "agiquant",  # ★ src/admin/static/agiquant/
+    BASE_DIR / "static",  # ★ src/admin/static/agiquant/
 ]
 
 # ============================================================
