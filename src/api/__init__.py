@@ -33,11 +33,14 @@ API 层 - 按需导出
 - 因子管理: factor_api.py
 - 审计日志: audit_api.py
 - 健康检查: health_api.py
-- 依赖注入: dependencies.py
 """
 
-# ==================== API 路由 ====================
+# ============================================================
+# API 路由
+# ============================================================
+
 from .v1_api import router as v1_router
+from .auth_api import router as auth_router
 from .portfolio_api import router as portfolio_router
 from .strategy_api import router as strategy_router
 from .strategy_instance_api import router as strategy_instance_router
@@ -64,37 +67,46 @@ from .factor_api import router as factor_router
 from .audit_api import router as audit_router
 from .health_api import router as health_router
 
-# ==================== 依赖注入 ====================
+# ============================================================
+# 依赖注入（供外部使用）
+# ============================================================
 
-# ==================== 导出列表 ====================
+from .auth_api import get_current_user, get_current_active_user
+
+# ============================================================
+# 导出列表
+# ============================================================
+
 __all__ = [
     # 路由
-    'v1_router',
-    'portfolio_router',
-    'strategy_router',
-    'strategy_instance_router',
-    'custom_strategy_router',
-    'config_router',
-    'config_status_router',
-    'third_party_config_router',
-    'optimizer_router',
-    'attribution_router',
-    'report_router',
-    'backtest_router',
-    'backtest_engine_router',
-    'symbol_router',
-    'fee_router',
-    'account_router',
-    'market_router',
-    'ws_market_router',
-    'order_router',
-    'position_router',
-    'risk_router',
-    'notification_router',
-    'export_router',
-    'factor_router',
-    'audit_router',
-    'health_router',
+    "v1_router",
+    "auth_router",
+    "portfolio_router",
+    "strategy_router",
+    "strategy_instance_router",
+    "custom_strategy_router",
+    "config_router",
+    "config_status_router",
+    "third_party_config_router",
+    "optimizer_router",
+    "attribution_router",
+    "report_router",
+    "backtest_router",
+    "backtest_engine_router",
+    "symbol_router",
+    "fee_router",
+    "account_router",
+    "market_router",
+    "ws_market_router",
+    "order_router",
+    "position_router",
+    "risk_router",
+    "notification_router",
+    "export_router",
+    "factor_router",
+    "audit_router",
+    "health_router",
     # 依赖注入
-    'get_db_session',
+    "get_current_user",
+    "get_current_active_user",
 ]

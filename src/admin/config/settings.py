@@ -26,7 +26,7 @@ from pathlib import Path
 # 基础配置
 # ============================================================
 
-# 项目根目录
+# 项目根目录: src/admin/
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # 安全配置（生产环境必须修改）
@@ -59,12 +59,13 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
+# ★ Django 根 URLconf 指向 src/admin/config/urls.py
 ROOT_URLCONF = "src.admin.config.urls"
 
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [BASE_DIR / "templates"],  # ★ 统一模板目录
+        "DIRS": [BASE_DIR / "templates"],  # ★ src/admin/templates/
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -77,10 +78,11 @@ TEMPLATES = [
     },
 ]
 
+# ★ WSGI 入口指向 src/admin/config/wsgi.py
 WSGI_APPLICATION = "src.admin.config.wsgi.application"
 
 # ============================================================
-# 数据库配置（与 FastAPI 共用）
+# 数据库（与 FastAPI 共用）
 # ============================================================
 
 DATABASES = {
@@ -115,8 +117,11 @@ USE_TZ = True
 # ============================================================
 
 STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / "static"
-STATICFILES_DIRS = [BASE_DIR / "static" / "agiquant"]
+STATIC_ROOT = BASE_DIR / "static"  # ★ src/admin/static/
+
+STATICFILES_DIRS = [
+    BASE_DIR / "static" / "agiquant",  # ★ src/admin/static/agiquant/
+]
 
 # ============================================================
 # FastAPI 配置（供自定义视图调用）
@@ -174,47 +179,47 @@ SIMPLEUI_CONFIG = {
             "name": "策略管理",
             "icon": "fas fa-robot",
             "models": [
-                {"name": "策略实例", "icon": "fas fa-list", "url": "/admin/src/admin/strategyinstance/"},
+                {"name": "策略实例", "icon": "fas fa-list", "url": "/admin/agiquant/strategyinstance/"},
             ]
         },
         {
             "name": "交易管理",
             "icon": "fas fa-coins",
             "models": [
-                {"name": "订单管理", "icon": "fas fa-shopping-cart", "url": "/admin/src/admin/order/"},
-                {"name": "交易记录", "icon": "fas fa-receipt", "url": "/admin/src/admin/trade/"},
-                {"name": "资金账户", "icon": "fas fa-wallet", "url": "/admin/src/admin/fundingaccount/"},
+                {"name": "订单管理", "icon": "fas fa-shopping-cart", "url": "/admin/agiquant/order/"},
+                {"name": "交易记录", "icon": "fas fa-receipt", "url": "/admin/agiquant/trade/"},
+                {"name": "资金账户", "icon": "fas fa-wallet", "url": "/admin/agiquant/fundingaccount/"},
             ]
         },
         {
             "name": "回测管理",
             "icon": "fas fa-chart-bar",
             "models": [
-                {"name": "回测任务", "icon": "fas fa-tasks", "url": "/admin/src/admin/backtesttask/"},
+                {"name": "回测任务", "icon": "fas fa-tasks", "url": "/admin/agiquant/backtesttask/"},
             ]
         },
         {
             "name": "风控管理",
             "icon": "fas fa-shield-alt",
             "models": [
-                {"name": "风控规则", "icon": "fas fa-list", "url": "/admin/src/admin/riskrule/"},
+                {"name": "风控规则", "icon": "fas fa-list", "url": "/admin/agiquant/riskrule/"},
             ]
         },
         {
             "name": "系统配置",
             "icon": "fas fa-cog",
             "models": [
-                {"name": "第三方配置", "icon": "fas fa-plug", "url": "/admin/src/admin/thirdpartyconfig/"},
+                {"name": "第三方配置", "icon": "fas fa-plug", "url": "/admin/agiquant/thirdpartyconfig/"},
             ]
         },
         {
             "name": "监控审计",
             "icon": "fas fa-eye",
             "models": [
-                {"name": "每日权益", "icon": "fas fa-chart-line", "url": "/admin/src/admin/dailyequity/"},
-                {"name": "持仓快照", "icon": "fas fa-boxes", "url": "/admin/src/admin/position/"},
-                {"name": "通知消息", "icon": "fas fa-bell", "url": "/admin/src/admin/notification/"},
-                {"name": "审计日志", "icon": "fas fa-history", "url": "/admin/src/admin/auditlog/"},
+                {"name": "每日权益", "icon": "fas fa-chart-line", "url": "/admin/agiquant/dailyequity/"},
+                {"name": "持仓快照", "icon": "fas fa-boxes", "url": "/admin/agiquant/position/"},
+                {"name": "通知消息", "icon": "fas fa-bell", "url": "/admin/agiquant/notification/"},
+                {"name": "审计日志", "icon": "fas fa-history", "url": "/admin/agiquant/auditlog/"},
             ]
         },
     ]

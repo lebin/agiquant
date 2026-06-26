@@ -30,4 +30,5 @@ class AdminConfig(AppConfig):
     """
     default_auto_field = "django.db.models.BigAutoField"
     name = "src.admin"
+    label = "agiquant"
     verbose_name = "AgiQuant 管理后台"
