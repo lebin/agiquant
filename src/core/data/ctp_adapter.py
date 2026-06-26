@@ -4,12 +4,9 @@
 # File: src/core/data/ctp_adapter.py
 
 """
-CTP 数据源适配器 - 支持多版本（仅实时行情，不提供历史数据）
+CTP 行情数据源适配器（仅实时行情，不提供历史数据）
 
-支持版本：
-1. vnpy_ctp: CTP 标准版（>=6.7.11）
-2. vnpy_ctptest: CTP 穿透式测试版（>=6.7.2.1）
-3. vnpy_mini: CTP Mini 简化版（>=1.6.3.3）
+支持: openctp-ctp >= 6.7.11 (SWIG 标准 CTP 行情 API)
 
 功能：
 1. 实时行情订阅
@@ -17,11 +14,11 @@ CTP 数据源适配器 - 支持多版本（仅实时行情，不提供历史数�
 
 认证方式：
     user_id + password + broker_id
+    （行情通道通常不严格校验用户名密码）
 
 设计原则：
 - 懒加载：仅在首次调用时初始化
 - 启动时不做任何认证
-- 自动检测可用的 CTP 版本
 - CTP 不提供历史数据，仅提供实时行情
 """
 
@@ -33,53 +30,30 @@ import pandas as pd
 from src.core.data.base_data_source import BaseDataSource
 from src.core.utils.logger import logger
 
-# ==================== 安全导入多版本 CTP ====================
+# ==================== 安全导入 openctp_ctp 行情模块 ====================
 
-# 1. CTP 标准版（vnpy_ctp）
+_CTP_AVAILABLE = False
+_md_api = None
+
 try:
-    from vnpy_ctp.api import vnctpmd as md_std
-    _CTP_STD_AVAILABLE = True
-except (ImportError, AttributeError):
-    md_std = None
-    _CTP_STD_AVAILABLE = False
-    logger.debug("CTP 标准版 (vnpy_ctp) 不可用")
-
-# 2. CTP 穿透式测试版（vnpy_ctptest）
-try:
-    from vnpy_ctptest.api import vnctpmd as md_test
-    _CTP_TEST_AVAILABLE = True
-except (ImportError, AttributeError):
-    md_test = None
-    _CTP_TEST_AVAILABLE = False
-    logger.debug("CTP 穿透式测试版 (vnpy_ctptest) 不可用")
-
-# 3. CTP Mini 简化版（vnpy_mini）
-try:
-    from vnpy_mini.api import vnctpmd as md_mini
-    _CTP_MINI_AVAILABLE = True
-except (ImportError, AttributeError):
-    md_mini = None
-    _CTP_MINI_AVAILABLE = False
-    logger.debug("CTP Mini 简化版 (vnpy_mini) 不可用")
-
-# 检测可用版本
-_CTP_AVAILABLE = _CTP_STD_AVAILABLE or _CTP_TEST_AVAILABLE or _CTP_MINI_AVAILABLE
+    from openctp_ctp import thostmduserapi as _md_api
+    _CTP_AVAILABLE = True
+    logger.debug("openctp-ctp 行情接口可用")
+except (ImportError, AttributeError) as e:
+    _md_api = None
+    _CTP_AVAILABLE = False
+    logger.debug(f"openctp-ctp 不可用: {e}")
 
 if not _CTP_AVAILABLE:
-    logger.debug("CTP 不可用，请安装: pip install vnpy_ctp 或 vnpy_ctptest 或 vnpy_mini")
+    logger.debug("CTP 行情不可用, 请安装: pip install openctp-ctp")
 
 
 class CTPDataSource(BaseDataSource):
-    """CTP 数据源适配器 - 支持多版本"""
+    """CTP 行情数据源适配器 - openctp-ctp >= 6.7.11"""
 
-    # CTP 版本类型常量
-    CTP_STD = "standard"      # 标准版
-    CTP_TEST = "test"         # 穿透式测试版
-    CTP_MINI = "mini"         # Mini 简化版
-
-    def __init__(self, config: Dict = None, ctp_version: str = None):
+    def __init__(self, config: Dict = None):
         """
-        初始化 CTP 数据源
+        初始化 CTP 行情数据源
 
         Args:
             config: CTP 配置字典
@@ -87,18 +61,12 @@ class CTPDataSource(BaseDataSource):
                 - broker_id: 经纪商代码
                 - user_id: 用户ID
                 - password: 密码
-                - app_id: 应用ID（穿透式监管）
-                - auth_code: 认证码（穿透式监管）
-            ctp_version: CTP 版本（'standard', 'test', 'mini'）
-                         如果为 None，自动选择可用版本
         """
         self.config = config or {}
         self._md_address = self.config.get('md_address')
         self._broker_id = self.config.get('broker_id', '')
         self._user_id = self.config.get('user_id', '')
         self._password = self.config.get('password', '')
-        self._app_id = self.config.get('app_id', '')
-        self._auth_code = self.config.get('auth_code', '')
 
         # 从环境变量读取配置（如果未传入）
         if not self._md_address:
@@ -114,13 +82,13 @@ class CTPDataSource(BaseDataSource):
             from src.config.settings import settings
             self._password = getattr(settings, 'CTP_PASSWORD', '')
 
-        # 选择 CTP 版本
-        self._ctp_version = ctp_version or self._detect_version()
-
         self._api = None
         self._spi = None
         self._connected = False
         self._login_success = False
+
+        # 同步信号量（登录完成后释放）
+        self._semaphore: Optional[threading.Semaphore] = None
 
         # 行情数据缓存
         self._latest_quotes: Dict[str, Dict] = {}
@@ -128,27 +96,7 @@ class CTPDataSource(BaseDataSource):
         self._lock = threading.Lock()
 
         if not _CTP_AVAILABLE:
-            logger.warning("CTP 不可用，请安装: pip install vnpy_ctp 或 vnpy_ctptest 或 vnpy_mini")
-
-        logger.info(f"CTP 数据源使用版本: {self._ctp_version}")
-
-    def _detect_version(self) -> str:
-        """自动检测可用的 CTP 版本"""
-        if _CTP_STD_AVAILABLE:
-            return self.CTP_STD
-        if _CTP_TEST_AVAILABLE:
-            return self.CTP_TEST
-        if _CTP_MINI_AVAILABLE:
-            return self.CTP_MINI
-        return self.CTP_STD  # 默认
-
-    def _get_md_module(self):
-        """获取行情模块"""
-        if self._ctp_version == self.CTP_TEST and _CTP_TEST_AVAILABLE:
-            return md_test
-        if self._ctp_version == self.CTP_MINI and _CTP_MINI_AVAILABLE:
-            return md_mini
-        return md_std  # 默认标准版
+            logger.warning("CTP 行情不可用, 请安装: pip install openctp-ctp")
 
     def _ensure_connected(self):
         """确保已连接（懒加载认证）"""
@@ -156,37 +104,41 @@ class CTPDataSource(BaseDataSource):
             return
 
         if not _CTP_AVAILABLE:
-            raise RuntimeError("CTP 未安装，请执行: pip install vnpy_ctp 或 vnpy_ctptest 或 vnpy_mini")
+            raise RuntimeError("CTP 未安装, 请执行: pip install openctp-ctp")
 
         if not self._md_address:
             raise ValueError("CTP 行情前置地址未设置")
 
         try:
-            md_module = self._get_md_module()
-            if md_module is None:
-                raise RuntimeError(f"CTP {self._ctp_version} 模块不可用")
+            # 1. 创建 MdApi 实例
+            self._api = _md_api.CThostFtdcMdApi.CreateFtdcMdApi()
 
-            self._api = md_module.CThostFtdcMdApi.CreateFtdcMdApi()
-            self._spi = CTPMdSpi(self, md_module)
+            # 2. 创建 SPI 并注册
+            self._spi = _CTPMdSpi(self)
             self._api.RegisterSpi(self._spi)
+
+            # 3. 注册行情前置地址
             self._api.RegisterFront(self._md_address)
+
+            # 4. 初始化连接（异步，回调驱动）
+            self._semaphore = threading.Semaphore(0)
             self._api.Init()
 
             # 等待登录完成（最多10秒）
             timeout = 10
-            while not self._login_success and timeout > 0:
-                time.sleep(1)
-                timeout -= 1
+            acquired = self._semaphore.acquire(timeout=timeout)
 
             if self._login_success:
-                logger.info(f"CTP 数据源连接成功 ({self._ctp_version}): {self._md_address}")
+                logger.info(f"CTP 行情连接成功: {self._md_address}")
+            elif not acquired:
+                logger.warning(f"CTP 行情登录超时 ({timeout}s): {self._md_address}")
             else:
-                logger.warning(f"CTP 数据源登录超时 ({self._ctp_version}): {self._md_address}")
+                logger.warning(f"CTP 行情登录状态异常: {self._md_address}")
 
         except Exception as e:
             self._connected = False
             self._login_success = False
-            logger.error(f"CTP 数据源连接失败 ({self._ctp_version}): {e}")
+            logger.error(f"CTP 行情连接失败: {e}")
             raise RuntimeError(f"CTP 连接失败: {e}")
 
     def get_history(self, symbol: str, frequency: str = "1d",
@@ -239,13 +191,11 @@ class CTPDataSource(BaseDataSource):
 
         if self._connected and self._api:
             try:
-                md_module = self._get_md_module()
-                if md_module:
-                    # 订阅行情
-                    instrument = md_module.CThostFtdcSpecificInstrumentField()
-                    instrument.InstrumentID = symbol
-                    self._api.SubscribeMarketData([instrument], 1)
-                    logger.debug(f"CTP 订阅行情: {symbol}")
+                # openctp-ctp SubscribeMarketData 直接传合约ID列表
+                self._api.SubscribeMarketData(
+                    [symbol.encode('utf-8')], 1
+                )
+                logger.debug(f"CTP 订阅行情: {symbol}")
             except Exception as e:
                 logger.error(f"CTP 订阅行情失败 {symbol}: {e}")
 
@@ -288,74 +238,61 @@ class CTPDataSource(BaseDataSource):
         self._ensure_connected()
 
 
-# ==================== CTP 回调处理类 ====================
+# ==================== CTP 行情回调 SPI ====================
 
-class CTPMdSpi:
-    """CTP 行情回调处理类（通用）"""
+class _CTPMdSpi(_md_api.CThostFtdcMdSpi if _md_api else object):
+    """CTP 行情回调 SPI（标准 SPI 模式）"""
 
-    def __init__(self, adapter: CTPDataSource, md_module):
-        """
-        初始化回调处理器
-
-        Args:
-            adapter: CTPDataSource 实例
-            md_module: CTP 行情模块
-        """
+    def __init__(self, adapter: CTPDataSource):
+        if _md_api:
+            super().__init__()
         self.adapter = adapter
-        self.md_module = md_module
 
-    def OnFrontConnected(self):
+    def OnFrontConnected(self) -> None:
         """前置连接成功回调"""
         logger.info("CTP 行情前置连接成功")
         self.adapter._connected = True
 
-        if self.md_module:
-            # 构造登录请求
-            req = self.md_module.CThostFtdcReqUserLoginField()
-            req.BrokerID = self.adapter._broker_id
-            req.UserID = self.adapter._user_id
-            req.Password = self.adapter._password
+        # 构造登录请求
+        req = _md_api.CThostFtdcReqUserLoginField()
+        req.BrokerID = self.adapter._broker_id
+        req.UserID = self.adapter._user_id
+        req.Password = self.adapter._password
 
-            # 穿透式监管参数（如果配置了）
-            if self.adapter._app_id and self.adapter._auth_code:
-                req.UserProductInfo = self.adapter._app_id
-                req.AuthCode = self.adapter._auth_code
+        self.adapter._api.ReqUserLogin(req, 0)
 
-            self.adapter._api.ReqUserLogin(req, 0)
-
-    def OnFrontDisconnected(self, nReason: int):
+    def OnFrontDisconnected(self, nReason: int) -> None:
         """前置断开连接回调"""
-        logger.warning(f"CTP 行情前置断开: {nReason}")
+        logger.warning(f"CTP 行情前置断开: reason={nReason}")
         self.adapter._connected = False
 
-    def OnRspUserLogin(self, pRspUserLogin, pRspInfo, nRequestID, bIsLast):
+    def OnRspUserLogin(self, pRspUserLogin, pRspInfo, nRequestID, bIsLast) -> None:
         """用户登录响应回调"""
-        if pRspInfo and pRspInfo.ErrorID == 0:
-            logger.info(f"CTP 行情登录成功: {pRspUserLogin.TradingDay}")
-            self.adapter._login_success = True
+        if pRspInfo and pRspInfo.ErrorID != 0:
+            logger.error(f"CTP 行情登录失败: [{pRspInfo.ErrorID}] {pRspInfo.ErrorMsg}")
         else:
-            error_msg = pRspInfo.ErrorMsg if pRspInfo else "未知错误"
-            logger.error(f"CTP 行情登录失败: {error_msg}")
+            logger.info(f"CTP 行情登录成功: TradingDay={pRspUserLogin.TradingDay}")
+            self.adapter._login_success = True
+            # 释放信号量，通知主线程登录完成
+            self.adapter._semaphore.release()
 
-    def OnRspSubMarketData(self, pSpecificInstrument, pRspInfo, nRequestID, bIsLast):
+    def OnRspSubMarketData(self, pSpecificInstrument, pRspInfo, nRequestID, bIsLast) -> None:
         """订阅行情响应回调"""
-        if pRspInfo and pRspInfo.ErrorID == 0:
+        if pRspInfo and pRspInfo.ErrorID != 0:
+            logger.error(f"CTP 订阅行情失败: [{pRspInfo.ErrorID}] {pRspInfo.ErrorMsg}")
+        else:
             instrument = pSpecificInstrument.InstrumentID if pSpecificInstrument else "未知"
             logger.debug(f"CTP 订阅行情成功: {instrument}")
-        else:
-            error_msg = pRspInfo.ErrorMsg if pRspInfo else "未知错误"
-            logger.error(f"CTP 订阅行情失败: {error_msg}")
 
-    def OnRspUnSubMarketData(self, pSpecificInstrument, pRspInfo, nRequestID, bIsLast):
+    def OnRspUnSubMarketData(self, pSpecificInstrument, pRspInfo, nRequestID, bIsLast) -> None:
         """取消订阅行情响应回调"""
-        if pRspInfo and pRspInfo.ErrorID == 0:
+        if pRspInfo and pRspInfo.ErrorID != 0:
+            logger.error(f"CTP 取消订阅行情失败: [{pRspInfo.ErrorID}] {pRspInfo.ErrorMsg}")
+        else:
             instrument = pSpecificInstrument.InstrumentID if pSpecificInstrument else "未知"
             logger.debug(f"CTP 取消订阅行情成功: {instrument}")
-        else:
-            error_msg = pRspInfo.ErrorMsg if pRspInfo else "未知错误"
-            logger.error(f"CTP 取消订阅行情失败: {error_msg}")
 
-    def OnRtnDepthMarketData(self, pDepthMarketData):
+    def OnRtnDepthMarketData(self, pDepthMarketData) -> None:
         """
         深度行情数据推送回调
 

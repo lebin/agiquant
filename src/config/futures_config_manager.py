@@ -7,9 +7,9 @@
 期货配置管理器 - 遵循《本地K线数据使用规范》
 
 功能：
-1. 加载期货品种默认配置（future_config.csv）
-2. 支持临时配置覆盖（futures_config_temp.csv）
-3. 提供保证金、手续费、合约乘数等查询接口
+1. 加载期货品种配置（future_config.csv）
+2. 提供保证金、手续费、合约乘数等查询接口
+3. 支持从 openctp 数据中心定期同步配置（openctp_dc_sync.py）
 
 字段说明（遵循规范）：
     name              品种名称
@@ -33,7 +33,7 @@
 - 不依赖任何第三方数据源 SDK
 - 使用 CSV 文件存储配置，便于手工编辑
 - 遵循项目数据规范
-- 配置文件由项目提供（future_config.csv），不自动生成模板
+- 配置由 openctp 数据中心定期同步更新，不再需要临时配置文件
 """
 
 import csv
@@ -48,84 +48,96 @@ class FuturesConfigManager:
     """期货配置管理器 - 遵循《本地K线数据使用规范》"""
 
     def __init__(self):
-        """初始化配置管理器，加载默认配置和临时配置"""
+        """初始化配置管理器，加载期货品种配置"""
         data_root = Path(settings.DATA_ROOT).expanduser()
-        self.default_config_path = data_root / "base" / "future_config.csv"
-        self.temp_config_path = data_root / "base" / "futures_config_temp.csv"
+        self.config_path = data_root / "base" / "future_config.csv"
 
         # 配置缓存
-        self.default_config: Dict[str, Dict] = {}
-        self.temp_config: Dict[str, Dict] = {}
+        self._config: Dict[str, Dict] = {}
 
         # 加载配置
-        self._load_default_config()
-        self._load_temp_config()
+        self._load_config()
 
     # ==================== 配置加载 ====================
 
-    def _load_default_config(self):
+    def _load_config(self):
         """
-        加载默认配置文件（future_config.csv）
+        加载期货品种配置文件（future_config.csv）
 
-        注意：此文件由项目提供，包含所有期货品种的完整配置。
-        如果文件不存在，系统会发出警告并继续运行（使用空配置）。
+        配置文件由 openctp 数据中心定期同步维护，
+        也可手工编辑。如果文件不存在，系统会发出警告并继续运行。
         """
-        if not self.default_config_path.exists():
+        if not self.config_path.exists():
             logger.warning(
-                f"默认配置文件不存在: {self.default_config_path}\n"
-                f"请确保 {self.default_config_path} 文件存在，"
-                f"或从项目模板复制到数据目录。"
+                f"期货配置文件不存在: {self.config_path}\n"
+                f"请确保 {self.config_path} 文件存在，"
+                f"或运行 openctp 数据同步: python -m src.config.openctp_dc_sync"
             )
             return
 
         try:
-            with open(self.default_config_path, 'r', encoding='utf-8') as f:
+            with open(self.config_path, 'r', encoding='utf-8') as f:
                 reader = csv.DictReader(f)
                 for row in reader:
-                    code = row.get('code', '').strip()
+                    # 兼容中英文列名，统一大写
+                    code = (row.get('code') or row.get('品种代码') or '').strip().upper()
                     if not code:
                         continue
-                    self.default_config[code] = self._parse_row(row)
-            logger.info(f"加载默认期货配置: {len(self.default_config)} 个品种")
+                    self._config[code] = self._parse_row(row)
+            logger.info(f"加载期货配置: {len(self._config)} 个品种")
         except Exception as e:
-            logger.error(f"加载默认配置失败: {e}")
+            logger.error(f"加载期货配置失败: {e}")
 
-    def _load_temp_config(self):
-        """加载临时配置文件（运行时覆盖，futures_config_temp.csv）"""
-        if not self.temp_config_path.exists():
-            return
+    # 中英文列名映射（兼容两种格式的 CSV）
+    _FIELD_MAP = {
+        'name': ('name', '品种名称'),
+        'code': ('code', '品种代码'),
+        'exchange': ('exchange', '交易所代码'),
+        'list_date': ('list_date', '挂牌上市日期'),
+        'status': ('status', '交易状态'),
+        'trading_hours': ('trading_hours', '连续交易时段'),
+        'margin_rate': ('margin_rate', '保证金比率'),
+        'quote_unit': ('quote_unit', '报价单位'),
+        'tick_size': ('tick_size', '最小变动价格'),
+        'trade_unit': ('trade_unit', '交易单位'),
+        'limit_rate': ('limit_rate', '涨跌停板幅度'),
+        'fee_type': ('fee_type', '手续费方式'),
+        'fee_rate': ('fee_rate', '手续费率'),
+        'close_today_discount': ('close_today_discount', '平今折扣率'),
+        'forbidden': ('forbidden', '禁止交易'),
+        'min_volume': ('min_volume', '最少交易数量'),
+    }
 
-        try:
-            with open(self.temp_config_path, 'r', encoding='utf-8') as f:
-                reader = csv.DictReader(f)
-                for row in reader:
-                    code = row.get('code', '').strip()
-                    if not code:
-                        continue
-                    self.temp_config[code] = self._parse_row(row)
-            logger.info(f"加载临时期货配置: {len(self.temp_config)} 个品种")
-        except Exception as e:
-            logger.error(f"加载临时配置失败: {e}")
+    def _get_field(self, row: Dict, key: str, default=None):
+        """从 CSV 行获取字段值，支持中英文列名"""
+        en_key, cn_key = self._FIELD_MAP.get(key, (key, key))
+        val = row.get(en_key)
+        if val is not None and val != '':
+            return val
+        val = row.get(cn_key)
+        if val is not None and val != '':
+            return val
+        return default
 
     def _parse_row(self, row: Dict) -> Dict:
-        """解析 CSV 行 - 严格按照规范字段"""
+        """解析 CSV 行 - 兼容中英文列名"""
         return {
-            'name': row.get('name', ''),
-            'code': row.get('code', ''),
-            'exchange': row.get('exchange', ''),
-            'list_date': row.get('list_date', ''),
-            'status': row.get('status', 'E'),
-            'trading_hours': row.get('trading_hours', ''),
-            'margin_rate': float(row.get('margin_rate', 0.10)),
-            'quote_unit': row.get('quote_unit', ''),
-            'tick_size': float(row.get('tick_size', 1.0)),
-            'trade_unit': row.get('trade_unit', ''),
-            'limit_rate': float(row.get('limit_rate', 0.08)),
-            'fee_type': int(row.get('fee_type', 0)),
-            'fee_rate': float(row.get('fee_rate', 0)),
-            'close_today_discount': float(row.get('close_today_discount', 1.0)),
-            'forbidden': row.get('forbidden', 'N'),
-            'min_volume': int(row.get('min_volume', 1)),
+            'name': self._get_field(row, 'name', ''),
+            'code': self._get_field(row, 'code', ''),
+            'exchange': self._get_field(row, 'exchange', ''),
+            'list_date': self._get_field(row, 'list_date', ''),
+            'status': self._get_field(row, 'status', 'E'),
+            'trading_hours': self._get_field(row, 'trading_hours', ''),
+            'margin_rate': float(self._get_field(row, 'margin_rate', 0.10)),
+            'quote_unit': self._get_field(row, 'quote_unit', ''),
+            'tick_size': float(self._get_field(row, 'tick_size', 1.0)),
+            'trade_unit': self._get_field(row, 'trade_unit', ''),
+            'limit_rate': float(self._get_field(row, 'limit_rate', 0.08)),
+            'fee_type': int(self._get_field(row, 'fee_type', 0)),
+            'fee_rate': float(self._get_field(row, 'fee_rate', 0)),
+            'close_today_discount': float(self._get_field(row, 'close_today_discount', 1.0)),
+            'forbidden': self._get_field(row, 'forbidden', 'N'),
+            'min_volume': int(self._get_field(row, 'min_volume', 1)),
         }
 
     # ==================== 核心查询接口 ====================
@@ -150,7 +162,7 @@ class FuturesConfigManager:
 
     def get_config(self, symbol: str) -> Optional[Dict]:
         """
-        获取期货配置（优先使用临时配置，回退到默认配置）
+        获取期货配置
 
         Args:
             symbol: 完整合约代码（如 rb2401.SHFE）
@@ -160,13 +172,8 @@ class FuturesConfigManager:
         """
         base_code = self._extract_base_code(symbol)
 
-        # 优先使用临时配置（运行时覆盖）
-        if base_code in self.temp_config:
-            return self.temp_config[base_code].copy()
-
-        # 回退到默认配置
-        if base_code in self.default_config:
-            return self.default_config[base_code].copy()
+        if base_code in self._config:
+            return self._config[base_code].copy()
 
         logger.warning(f"未找到期货配置: {symbol} (base_code={base_code})")
         return None
@@ -181,10 +188,8 @@ class FuturesConfigManager:
         Returns:
             配置字典，如果未找到则返回 None
         """
-        if code in self.temp_config:
-            return self.temp_config[code].copy()
-        if code in self.default_config:
-            return self.default_config[code].copy()
+        if code in self._config:
+            return self._config[code].copy()
         return None
 
     # ==================== 单项查询接口 ====================
@@ -246,81 +251,6 @@ class FuturesConfigManager:
         }
         return trade_unit_map.get(trade_unit, 10)
 
-    # ==================== 配置管理 ====================
-
-    def set_temp_config(self, symbol: str, config: Dict) -> bool:
-        """
-        设置临时配置（运行时覆盖）
-
-        Args:
-            symbol: 完整合约代码
-            config: 配置字典
-
-        Returns:
-            True: 设置成功
-        """
-        base_code = self._extract_base_code(symbol)
-        self.temp_config[base_code] = config
-        self._save_temp_config()
-        logger.info(f"设置临时期货配置: {symbol}")
-        return True
-
-    def clear_temp_config(self, symbol: Optional[str] = None):
-        """
-        清除临时配置
-
-        Args:
-            symbol: 要清除的合约代码，如果为 None 则清除所有
-        """
-        if symbol:
-            base_code = self._extract_base_code(symbol)
-            if base_code in self.temp_config:
-                del self.temp_config[base_code]
-        else:
-            self.temp_config.clear()
-        self._save_temp_config()
-        logger.info(f"清除临时期货配置: {symbol or '全部'}")
-
-    def _save_temp_config(self):
-        """保存临时配置到 CSV 文件（futures_config_temp.csv）"""
-        if not self.temp_config:
-            if self.temp_config_path.exists():
-                self.temp_config_path.unlink()
-            return
-
-        self.temp_config_path.parent.mkdir(parents=True, exist_ok=True)
-
-        fieldnames = [
-            'name', 'code', 'exchange', 'list_date', 'status',
-            'trading_hours', 'margin_rate', 'quote_unit', 'tick_size',
-            'trade_unit', 'limit_rate', 'fee_type', 'fee_rate',
-            'close_today_discount', 'forbidden', 'min_volume'
-        ]
-
-        with open(self.temp_config_path, 'w', encoding='utf-8', newline='') as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            writer.writeheader()
-            for code, config in self.temp_config.items():
-                row = {
-                    'name': config.get('name', ''),
-                    'code': code,
-                    'exchange': config.get('exchange', ''),
-                    'list_date': config.get('list_date', ''),
-                    'status': config.get('status', 'E'),
-                    'trading_hours': config.get('trading_hours', ''),
-                    'margin_rate': config.get('margin_rate', 0.10),
-                    'quote_unit': config.get('quote_unit', ''),
-                    'tick_size': config.get('tick_size', 1.0),
-                    'trade_unit': config.get('trade_unit', ''),
-                    'limit_rate': config.get('limit_rate', 0.08),
-                    'fee_type': config.get('fee_type', 0),
-                    'fee_rate': config.get('fee_rate', 0),
-                    'close_today_discount': config.get('close_today_discount', 1.0),
-                    'forbidden': config.get('forbidden', 'N'),
-                    'min_volume': config.get('min_volume', 1),
-                }
-                writer.writerow(row)
-
     # ==================== 回测专用接口 ====================
 
     def get_config_for_backtest(self, symbol: str) -> Dict:
@@ -370,8 +300,6 @@ class FuturesConfigManager:
         列出所有已配置的品种代码
 
         Returns:
-            品种代码列表（去重后排序）
+            品种代码列表（排序）
         """
-        codes = set(self.default_config.keys())
-        codes.update(self.temp_config.keys())
-        return sorted(list(codes))
+        return sorted(list(self._config.keys()))

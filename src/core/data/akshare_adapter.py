@@ -159,51 +159,89 @@ class AKShareDataSource(BaseDataSource):
     def _fetch_history(self, code: str, exchange: str, frequency: str,
                       start_time: Optional[str], end_time: Optional[str]) -> pd.DataFrame:
         """根据交易所获取历史数据"""
-        try:
-            # 股票数据
-            if exchange in ['SH', 'SZ', 'BJ']:
-                if frequency == '1d':
-                    df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start_time, end_date=end_time)
-                elif frequency == '1w':
-                    df = ak.stock_zh_a_hist(symbol=code, period="weekly", start_date=start_time, end_date=end_time)
-                elif frequency == '1M':
-                    df = ak.stock_zh_a_hist(symbol=code, period="monthly", start_date=start_time, end_date=end_time)
-                else:
-                    # 分钟线
-                    df = ak.stock_zh_a_minute(symbol=f"{code}.{exchange}", period=frequency)
+        import time as _time
+        max_retries = 1
+        
+        for attempt in range(max_retries + 1):
+            try:
+                # 股票数据
+                if exchange in ['SH', 'SZ', 'BJ']:
+                    prefix = 'sz' if exchange == 'SZ' else ('sh' if exchange == 'SH' else 'bj')
+                    full_code = f"{prefix}{code}"
+                    
+                    if frequency in ('1d', '1w', '1M'):
+                        # 优先尝试 stock_zh_a_hist (东方财富)
+                        period_map = {'1d': 'daily', '1w': 'weekly', '1M': 'monthly'}
+                        try:
+                            df = ak.stock_zh_a_hist(
+                                symbol=code, period=period_map.get(frequency, 'daily'),
+                                start_date=start_time, end_date=end_time
+                            )
+                            if not df.empty:
+                                return df
+                        except Exception:
+                            pass
+                        
+                        # 回退到 stock_zh_a_daily (新浪，更稳定)
+                        try:
+                            df = ak.stock_zh_a_daily(symbol=full_code, adjust='')
+                            if not df.empty:
+                                # 按日期范围过滤
+                                if 'date' in df.columns:
+                                    df['date'] = pd.to_datetime(df['date'])
+                                    if start_time:
+                                        df = df[df['date'] >= pd.to_datetime(start_time)]
+                                    if end_time:
+                                        df = df[df['date'] <= pd.to_datetime(end_time)]
+                                return df
+                        except Exception:
+                            pass
+                    else:
+                        # 分钟线
+                        try:
+                            df = ak.stock_zh_a_minute(symbol=f"{code}.{exchange}", period=frequency)
+                            return df
+                        except Exception:
+                            pass
+                    
+                    return pd.DataFrame()
+
+                # 期货数据 - 使用 akshare 新版本 API
+                elif exchange in ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']:
+                    try:
+                        # futures_zh_daily_sina 获取期货日线数据
+                        symbol_code = f"{code}{exchange.lower()}" if not code.endswith(exchange.lower()) else code
+                        df = ak.futures_zh_daily_sina(symbol=symbol_code)
+                        if not df.empty:
+                            return df
+                    except Exception:
+                        pass
+                    # 回退到 futures_main_sina
+                    try:
+                        df = ak.futures_main_sina(symbol=code)
+                        if not df.empty:
+                            return df
+                    except Exception:
+                        pass
+                    # 最后尝试 futures_hist_em
+                    try:
+                        df = ak.futures_hist_em(symbol=code)
+                        return df
+                    except Exception:
+                        pass
+                    return pd.DataFrame()
+
+                df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start_time, end_date=end_time)
                 return df
 
-            # 期货数据 - 使用 akshare 新版本 API
-            elif exchange in ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']:
-                try:
-                    # futures_zh_daily_sina 获取期货日线数据
-                    symbol_code = f"{code}{exchange.lower()}" if not code.endswith(exchange.lower()) else code
-                    df = ak.futures_zh_daily_sina(symbol=symbol_code)
-                    if not df.empty:
-                        return df
-                except Exception:
-                    pass
-                # 回退到 futures_main_sina
-                try:
-                    df = ak.futures_main_sina(symbol=code)
-                    if not df.empty:
-                        return df
-                except Exception:
-                    pass
-                # 最后尝试 futures_hist_em
-                try:
-                    df = ak.futures_hist_em(symbol=code)
-                    return df
-                except Exception:
-                    pass
-                return pd.DataFrame()
-
-            df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start_time, end_date=end_time)
-            return df
-
-        except Exception as e:
-            logger.debug(f"AKShare 获取历史数据异常: {e}")
-            return pd.DataFrame()
+            except Exception as e:
+                if attempt < max_retries:
+                    wait = (attempt + 1) * 2
+                    logger.warning(f"AKShare 获取历史数据失败 (尝试 {attempt+1}/{max_retries+1}): {e}，{wait}秒后重试...")
+                    _time.sleep(wait)
+                else:
+                    logger.error(f"AKShare 获取历史数据失败（已达最大重试次数）: {e}")
+                    return pd.DataFrame()
 
     def _fetch_realtime(self, symbol: str) -> Dict:
         """获取单个品种的实时行情"""

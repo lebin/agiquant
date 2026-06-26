@@ -1,6 +1,7 @@
 #docs
 # docs/*
 test/reports/*
+skills/*
 
 # Admin static files
 src/admin/static/admin
@@ -44,6 +45,9 @@ data/*.db-shm
 data/cache/
 data/logs/
 data/backups/
+
+# openctp 同步备份文件
+data/base/*.csv.bak.*
 
 # Logs
 *.log

@@ -202,15 +202,18 @@ ccxt>=4.3.0
 # 六、交易接口
 # ============================================================
 
-# VNPY CTP: CTP 交易接口
-# - 国内期货交易
-# - 支持穿透式监管
-# - 下单/撤单/持仓查询/资金查询
-# - 认证方式: user_id + password + broker_id
-# - 支持版本: 标准版/穿透式测试版/Mini 版
-vnpy_ctp>=6.7.11                      # CTP 标准版
-vnpy_ctptest>=6.7.2.1                 # CTP 穿透式测试版
-vnpy_mini>=1.6.3.3                    # CTP Mini 简化版
+# # - 国内期货交易
+# # - 支持穿透式监管
+# # - 下单/撤单/持仓查询/资金查询
+# # - 认证方式: user_id + password + broker_id
+# openctp: CTP 交易接口
+openctp-ctp>=6.7.11.0
+
+# # VNPY CTP: CTP 交易接口
+# # - 支持版本: 标准版/穿透式测试版/Mini 版
+# vnpy_ctp>=6.7.11                      # CTP 标准版
+# vnpy_ctptest>=6.7.2.1                 # CTP 穿透式测试版
+# vnpy_mini>=1.6.3.3                    # CTP Mini 简化版
 
 # IB_Insync: Interactive Brokers
 # - 全球股票/期货/外汇/期权

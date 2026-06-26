@@ -299,6 +299,7 @@ class SymbolRegistry:
 
         Args:
             keyword: 搜索关键词（匹配代码或名称）
+                     支持期货合约代码搜索（如 rb2501 会匹配品种 rb）
             market: 市场过滤 (stock/fund/futures/index)
             page: 页码（从1开始）
             page_size: 每页数量
@@ -324,6 +325,14 @@ class SymbolRegistry:
                     keyword_lower in info.name.lower() or
                     keyword_lower in info.full_symbol.lower()):
                     matched.append(code)
+                    continue
+
+                # 期货合约代码匹配：如搜索 "rb2501" 时匹配品种 "rb"
+                # 期货品种代码为纯字母（如 rb, cf, ma），合约代码为品种+数字
+                if info.market == 'futures' and info.code.isalpha():
+                    if keyword_lower.startswith(info.code.lower()):
+                        matched.append(code)
+
             codes = matched
 
         # 排序（按代码）

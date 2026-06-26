@@ -133,6 +133,7 @@ async def list_symbols(
     - 按关键词搜索（代码/名称）
     - 按市场过滤
     - 分页（默认20条/页）
+    - 期货合约代码搜索（如 rb2501 匹配品种 rb）
 
     Returns:
         {
@@ -143,6 +144,8 @@ async def list_symbols(
             "total_pages": 总页数
         }
     """
+    import re
+
     try:
         results, total = symbol_registry.search(
             keyword=keyword or "",
@@ -151,8 +154,22 @@ async def list_symbols(
             page_size=page_size
         )
 
+        items = [r.to_dict() for r in results]
+
+        # 对于期货品种，如果搜索关键词包含合约数字后缀，自动生成合约级 full_symbol
+        if keyword and len(items) > 0:
+            keyword_lower = keyword.lower().strip()
+            contract_match = re.match(r'^([a-zA-Z]+)(\d+)$', keyword_lower)
+            if contract_match:
+                prod_code = contract_match.group(1)
+                for item in items:
+                    if item.get('market') == 'futures' and item.get('code', '').lower() == prod_code:
+                        exchange = item.get('exchange', '')
+                        item['full_symbol'] = f"{keyword_lower}.{exchange}"
+                        item['code'] = keyword_lower
+
         return {
-            'items': [r.to_dict() for r in results],
+            'items': items,
             'total': total,
             'page': page,
             'page_size': page_size,
@@ -180,9 +197,15 @@ async def search_symbols(
     """
     快速搜索品种（自动补全用）
 
+    支持：
+    - 按代码/名称搜索
+    - 期货合约代码搜索（如 rb2501 匹配品种 rb，并生成合约级 full_symbol）
+
     Returns:
         匹配的品种列表（最多50条）
     """
+    import re
+
     try:
         results, _ = symbol_registry.search(
             keyword=q,
@@ -191,9 +214,25 @@ async def search_symbols(
             page_size=limit
         )
 
+        items = [r.to_dict() for r in results]
+
+        # 对于期货品种，如果搜索关键词包含合约数字后缀（如 rb2501），
+        # 自动生成合约级别的 full_symbol，方便直接用于K线图
+        if q and len(items) > 0:
+            keyword_lower = q.lower().strip()
+            # 匹配 "品种代码+数字" 格式，如 rb2501, cf509, ma601
+            contract_match = re.match(r'^([a-zA-Z]+)(\d+)$', keyword_lower)
+            if contract_match:
+                prod_code = contract_match.group(1)
+                for item in items:
+                    if item.get('market') == 'futures' and item.get('code', '').lower() == prod_code:
+                        exchange = item.get('exchange', '')
+                        item['full_symbol'] = f"{keyword_lower}.{exchange}"
+                        item['code'] = keyword_lower  # 合约代码
+
         return {
-            'items': [r.to_dict() for r in results],
-            'count': len(results),
+            'items': items,
+            'count': len(items),
         }
 
     except Exception as e:

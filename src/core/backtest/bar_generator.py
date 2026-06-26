@@ -48,14 +48,14 @@ class BarGenerator:
         """
         self.base_frequency = base_frequency
 
-    def generate(self, df: pd.DataFrame, symbol: str, target_freq: Frequency) -> List[Bar]:
+    def generate(self, df: pd.DataFrame, symbol: str, target_freq) -> List[Bar]:
         """
         将原始数据聚合到目标周期
 
         Args:
             df: K线数据 DataFrame
             symbol: 品种代码
-            target_freq: 目标周期（Frequency枚举）
+            target_freq: 目标周期（Frequency枚举 或 字符串如 "1d"）
 
         Returns:
             Bar 对象列表
@@ -63,27 +63,42 @@ class BarGenerator:
         if df.empty:
             return []
 
+        # 兼容字符串和枚举
+        if isinstance(target_freq, str):
+            target_freq = Frequency(target_freq)
+
         # 标准化索引
         if 'datetime' not in df.columns and df.index.name != 'datetime':
             if isinstance(df.index, pd.DatetimeIndex):
                 df = df.reset_index()
                 df.rename(columns={'index': 'datetime'}, inplace=True)
 
-        df['datetime'] = pd.to_datetime(df['datetime'])
-        df.set_index('datetime', inplace=True)
+        # 如果已经是 DatetimeIndex，直接使用；否则从 datetime 列转换
+        if not isinstance(df.index, pd.DatetimeIndex):
+            if 'datetime' in df.columns:
+                df['datetime'] = pd.to_datetime(df['datetime'])
+                df.set_index('datetime', inplace=True)
+            else:
+                # 尝试转换现有索引
+                df.index = pd.to_datetime(df.index)
 
         # 聚合到目标周期
         target_offset = target_freq.to_pandas_offset()
 
-        resampled = df.resample(target_offset).agg({
+        # 构建聚合规则（只包含存在的列）
+        agg_rules = {
             'open': 'first',
             'high': 'max',
             'low': 'min',
             'close': 'last',
             'volume': 'sum',
-            'amount': 'sum' if 'amount' in df.columns else 'sum',
-            'open_interest': 'last' if 'open_interest' in df.columns else None
-        })
+        }
+        if 'amount' in df.columns:
+            agg_rules['amount'] = 'sum'
+        if 'open_interest' in df.columns:
+            agg_rules['open_interest'] = 'last'
+
+        resampled = df.resample(target_offset).agg(agg_rules)
         resampled = resampled.dropna()
 
         # 转换为 Bar 对象
@@ -92,13 +107,13 @@ class BarGenerator:
             bar = Bar(
                 symbol=symbol,
                 datetime=idx,
-                open=float(row['open']),
-                high=float(row['high']),
-                low=float(row['low']),
-                close=float(row['close']),
-                volume=float(row['volume']) if 'volume' in row else 0,
-                open_interest=float(row['open_interest']) if 'open_interest' in row and row['open_interest'] is not None else 0,
-                amount=float(row['amount']) if 'amount' in row else 0
+                open=float(row.get('open', 0)),
+                high=float(row.get('high', 0)),
+                low=float(row.get('low', 0)),
+                close=float(row.get('close', 0)),
+                volume=float(row.get('volume', 0)),
+                open_interest=float(row.get('open_interest', 0)),
+                amount=float(row.get('amount', 0))
             )
             bars.append(bar)
 

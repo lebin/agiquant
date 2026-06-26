@@ -61,7 +61,7 @@
           ============================================================
         -->
         <div class="kline-info" id="kline-info">
-            <span>📌 {{ symbol }}</span>
+            <span>📌 <span id="current-symbol-label">{{ symbol }}</span></span>
             <span>最新价: <span class="price" id="last-price">--</span></span>
             <span>涨跌幅: <span id="change-pct">--</span></span>
         </div>
@@ -73,12 +73,14 @@
         -->
         <div class="kline-controls">
             <span style="font-weight:600;">品种:</span>
-            <select id="symbol-select">
-                <option value="BTC_USDT" {% if symbol == "BTC_USDT" %}selected{% endif %}>BTC/USDT</option>
-                <option value="ETH_USDT" {% if symbol == "ETH_USDT" %}selected{% endif %}>ETH/USDT</option>
-                <option value="rb2501.SHFE" {% if symbol == "rb2501.SHFE" %}selected{% endif %}>螺纹钢</option>
-                <option value="000001.SZ" {% if symbol == "000001.SZ" %}selected{% endif %}>平安银行</option>
-            </select>
+            <div style="position:relative;display:inline-block;">
+                <input type="text" id="symbol-input"
+                       value="{{ symbol }}"
+                       placeholder="输入期货合约或股票代码搜索..."
+                       autocomplete="off"
+                       style="padding:6px 12px;border:1px solid #dcdfe6;border-radius:4px;width:280px;font-size:14px;">
+                <div id="symbol-suggestions" style="display:none;position:absolute;top:100%;left:0;right:0;max-height:300px;overflow-y:auto;background:#fff;border:1px solid #e4e7ed;border-radius:4px;box-shadow:0 4px 12px rgba(0,0,0,0.1);z-index:9999;"></div>
+            </div>
 
             <span style="font-weight:600;margin-left:20px;">周期:</span>
             <button class="period-btn" data-period="1m">1分钟</button>
@@ -107,12 +109,100 @@
 var chart = null;
 var currentSymbol = '{{ symbol }}';
 var currentPeriod = '1d';
+var searchTimer = null;
+var currentSearchResults = [];
+
+/**
+ * 搜索品种（自动补全）
+ */
+function searchSymbols(keyword) {
+    if (!keyword || keyword.trim().length === 0) {
+        hideSuggestions();
+        return;
+    }
+
+    var url = '/api/v1/symbol/search?q=' + encodeURIComponent(keyword.trim()) + '&limit=15';
+
+    fetch(url)
+        .then(function(r) { return r.json(); })
+        .then(function(resp) {
+            var items = resp.items || [];
+            currentSearchResults = items;
+            showSuggestions(items);
+        })
+        .catch(function(err) {
+            console.error('搜索品种失败:', err);
+            hideSuggestions();
+        });
+}
+
+/**
+ * 显示下拉建议列表
+ */
+function showSuggestions(items) {
+    var container = document.getElementById('symbol-suggestions');
+    if (!items || items.length === 0) {
+        container.style.display = 'none';
+        return;
+    }
+
+    var html = '';
+    items.forEach(function(item) {
+        var symbol = item.full_symbol || item.code || '';
+        var name = item.name || '';
+        var exchange = item.exchange || '';
+        var market = item.market || '';
+        var marketLabel = market === 'futures' ? '期货' : market === 'stock' ? '股票' : market === 'fund' ? '基金' : market === 'index' ? '指数' : '';
+        var code = item.code || '';
+
+        html += '<div class="suggestion-item" data-symbol="' + escapeHtml(symbol) + '" style="padding:8px 12px;cursor:pointer;border-bottom:1px solid #f0f0f0;display:flex;justify-content:space-between;align-items:center;">';
+        html += '<span><strong>' + escapeHtml(symbol) + '</strong> <span style="color:#909399;">' + escapeHtml(name) + '</span></span>';
+        html += '<span style="font-size:12px;color:#c0c4cc;">' + escapeHtml(marketLabel) + ' ' + escapeHtml(exchange) + '</span>';
+        html += '</div>';
+    });
+
+    container.innerHTML = html;
+    container.style.display = 'block';
+
+    // 绑定点击事件
+    container.querySelectorAll('.suggestion-item').forEach(function(el) {
+        el.addEventListener('mousedown', function(e) {
+            e.preventDefault(); // 防止 blur 先触发
+            var symbol = this.getAttribute('data-symbol');
+            selectSymbol(symbol);
+        });
+    });
+}
+
+/**
+ * 隐藏下拉建议
+ */
+function hideSuggestions() {
+    var container = document.getElementById('symbol-suggestions');
+    container.style.display = 'none';
+}
+
+/**
+ * 选中品种
+ */
+function selectSymbol(symbol) {
+    document.getElementById('symbol-input').value = symbol;
+    currentSymbol = symbol;
+    hideSuggestions();
+    loadKlineData();
+    // 更新URL（不刷新页面）
+    if (history.pushState) {
+        history.pushState(null, '', '/admin/kline/' + encodeURIComponent(symbol) + '/');
+    }
+}
 
 /**
  * 加载K线数据并渲染图表
  */
 function loadKlineData() {
-    var symbol = document.getElementById('symbol-select').value;
+    var symbol = document.getElementById('symbol-input').value;
+    if (!symbol) return;
+
     var period = document.querySelector('.period-btn.active').dataset.period;
     currentSymbol = symbol;
     currentPeriod = period;
@@ -211,6 +301,10 @@ function renderKline(data, symbol) {
  */
 function updateInfo(data) {
     if (!data || data.length === 0) return;
+
+    // 更新品种标签
+    document.getElementById('current-symbol-label').textContent = currentSymbol;
+
     var last = data[data.length - 1];
     document.getElementById('last-price').textContent = last.close || '--';
 
@@ -225,6 +319,42 @@ function updateInfo(data) {
 document.addEventListener('DOMContentLoaded', function() {
     loadKlineData();
 
+    // 品种搜索输入框
+    var symbolInput = document.getElementById('symbol-input');
+    symbolInput.addEventListener('input', function() {
+        if (searchTimer) clearTimeout(searchTimer);
+        var keyword = this.value;
+        searchTimer = setTimeout(function() {
+            searchSymbols(keyword);
+        }, 200);
+    });
+
+    symbolInput.addEventListener('focus', function() {
+        if (this.value.trim().length > 0) {
+            searchSymbols(this.value);
+        }
+    });
+
+    symbolInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            if (searchTimer) clearTimeout(searchTimer);
+            hideSuggestions();
+            loadKlineData();
+            if (history.pushState) {
+                history.pushState(null, '', '/admin/kline/' + encodeURIComponent(this.value) + '/');
+            }
+        }
+    });
+
+    // 点击其他地方关闭建议
+    document.addEventListener('click', function(e) {
+        var input = document.getElementById('symbol-input');
+        var suggestions = document.getElementById('symbol-suggestions');
+        if (e.target !== input && !suggestions.contains(e.target)) {
+            hideSuggestions();
+        }
+    });
+
     // 周期按钮切换
     document.querySelectorAll('.period-btn').forEach(function(btn) {
         btn.addEventListener('click', function() {
@@ -235,9 +365,6 @@ document.addEventListener('DOMContentLoaded', function() {
             loadKlineData();
         });
     });
-
-    // 品种切换
-    document.getElementById('symbol-select').addEventListener('change', loadKlineData);
 
     // 刷新按钮
     document.getElementById('refresh-btn').addEventListener('click', loadKlineData);

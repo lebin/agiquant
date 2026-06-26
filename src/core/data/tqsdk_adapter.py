@@ -108,7 +108,11 @@ class TqSdkDataSource(BaseDataSource):
         self._ensure_connected()
 
         try:
-            tqsdk_symbol = self.symbol_manager.to_tqsdk(symbol)
+            # 如果已经是 TQSdk 格式（如 KQ.m@SHFE.rb），直接使用
+            if symbol.startswith("KQ."):
+                tqsdk_symbol = symbol
+            else:
+                tqsdk_symbol = self.symbol_manager.to_tqsdk(symbol)
 
             freq_map = {'1d': 86400, '1h': 3600, '1m': 60, 'tick': 0}
             duration = freq_map.get(frequency, 86400)
@@ -116,6 +120,7 @@ class TqSdkDataSource(BaseDataSource):
             import time
             if duration > 0:
                 # TQSdk v3 API: get_kline_serial 获取K线序列
+                # 返回 TqDataFrame (pandas DataFrame 子类)
                 klines = self._api.get_kline_serial(
                     tqsdk_symbol,
                     duration_seconds=duration,
@@ -123,25 +128,30 @@ class TqSdkDataSource(BaseDataSource):
                 )
                 # 等待K线数据就绪
                 self._api.wait_update(deadline=time.time() + 5)
-                df = klines.to_df()
+                # TqDataFrame 是 DataFrame 子类，直接转标准 DataFrame
+                df = pd.DataFrame(klines) if klines is not None else pd.DataFrame()
             else:
                 # tick 数据
                 ticks = self._api.get_tick_serial(tqsdk_symbol, data_length=200)
                 self._api.wait_update(deadline=time.time() + 5)
-                df = ticks.to_df()
+                df = pd.DataFrame(ticks) if ticks is not None else pd.DataFrame()
 
             if df.empty:
                 return pd.DataFrame()
 
-            df.rename(columns={
-                'open': 'open',
-                'high': 'high',
-                'low': 'low',
-                'close': 'close',
-                'volume': 'volume'
-            }, inplace=True)
+            # TQSdk 返回的列名映射
+            col_mapping = {
+                'open_oi': 'open_interest',
+                'close_oi': 'close_interest',
+            }
+            df.rename(columns={k: v for k, v in col_mapping.items() if k in df.columns}, inplace=True)
 
-            df.index = pd.to_datetime(df.index)
+            # 确保 datetime 索引
+            if 'datetime' in df.columns:
+                df['datetime'] = pd.to_datetime(df['datetime'])
+                df.set_index('datetime', inplace=True)
+            else:
+                df.index = pd.to_datetime(df.index)
 
             if fields:
                 df = df[[f for f in fields if f in df.columns]]
