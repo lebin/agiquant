@@ -272,6 +272,7 @@ async def app_login(request: LoginRequest):
     Raises:
         HTTPException: 验证码错误、用户名或密码错误、账户被禁用
     """
+    import asyncio
     auth_func, User = _ensure_django_available()
 
     # 1. 验证码校验（如果启用）
@@ -280,8 +281,10 @@ async def app_login(request: LoginRequest):
         if not verify_func(request.captcha_uuid, request.captcha_code):
             raise HTTPException(status_code=400, detail="验证码错误或已过期")
 
-    # 2. Django 认证
-    user = auth_func(username=request.username, password=request.password)
+    # 2. Django 认证（同步调用需在线程池中执行）
+    user = await asyncio.to_thread(
+        auth_func, username=request.username, password=request.password
+    )
 
     if user is None:
         raise HTTPException(status_code=401, detail="用户名或密码错误")

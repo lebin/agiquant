@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: sh/agiquant.sh
+# 文件名: agiquant.sh
+# 相对路径: sh/agiquant.sh
+# 功能: AgiQuant 量化交易系统统一服务管理脚本，管理 FastAPI + Vue3 SPA 服务
 
 # AgiQuant 统一服务管理脚本
-# 管理 FastAPI + Django Admin 统一服务
+# 管理 FastAPI + Vue3 SPA 服务
 
 set -e
 
@@ -19,9 +21,6 @@ HOST="0.0.0.0"
 PORT="8000"
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MAIN_MODULE="src.main:app"
-
-# Django 管理命令
-DJANGO_MANAGE="$PROJECT_ROOT/src/admin/manage.py"
 
 # ==================== 颜色定义 ====================
 RED='\033[0;31m'
@@ -95,7 +94,6 @@ check_dependencies() {
         "loguru"
         "pydantic"
         "pydantic_settings"
-        "django"
     )
 
     info "检查核心依赖..."
@@ -184,60 +182,20 @@ except Exception as e:
         success "数据库就绪"
         return 0
     else
-        # 其他输出（可能是调试信息）
         success "数据库检查完成"
         return 0
     fi
 }
 
-check_django() {
-    if ! python3 -c "import django" 2>/dev/null; then
-        error "Django 未安装，请执行: pip install django django-simpleui"
-        return 1
-    fi
-    return 0
-}
-
-check_django_initialized() {
-    info "检查 Django 迁移状态..."
-    if [ ! -f "$PROJECT_ROOT/data/trading.db" ]; then
-        warn "数据库不存在，请先执行: $0 init-db"
-        return 1
-    fi
-
-    # 检查 Django 迁移是否已执行（检查 auth_user 表是否存在）
-    local table_check
-    table_check=$(python3 -c "
-import sqlite3
-try:
-    conn = sqlite3.connect('$PROJECT_ROOT/data/trading.db')
-    cursor = conn.cursor()
-    cursor.execute(\"SELECT name FROM sqlite_master WHERE type='table' AND name='auth_user'\")
-    result = cursor.fetchone()
-    conn.close()
-    print('OK' if result else 'MISSING')
-except Exception as e:
-    print(f'ERROR: {e}')
-" 2>&1)
-
-    if echo "$table_check" | grep -q "^OK"; then
-        success "Django 已初始化"
+check_vue3_dist() {
+    info "检查前端构建..."
+    if [ -f "$PROJECT_ROOT/src/web/dist/index.html" ]; then
+        success "Vue3 前端已构建"
         return 0
-    elif echo "$table_check" | grep -q "^MISSING"; then
-        warn "Django 未迁移，请执行: $0 migrate"
-        return 1
     else
-        warn "Django 检查失败: $table_check"
+        warn "Vue3 前端未构建，请执行: cd src/web && npm install && npm run build"
         return 1
     fi
-}
-
-check_django_manage() {
-    if [ ! -f "$DJANGO_MANAGE" ]; then
-        warn "Django 管理文件不存在: $DJANGO_MANAGE"
-        return 1
-    fi
-    return 0
 }
 
 cmd_check() {
@@ -258,10 +216,6 @@ cmd_check() {
     fi
 
     if [ $all_ok -eq 0 ]; then
-        check_django || all_ok=1
-    fi
-
-    if [ $all_ok -eq 0 ]; then
         check_import || all_ok=1
     fi
 
@@ -270,11 +224,7 @@ cmd_check() {
     fi
 
     if [ $all_ok -eq 0 ]; then
-        check_django_manage || all_ok=1
-    fi
-
-    if [ $all_ok -eq 0 ]; then
-        check_django_initialized || all_ok=1
+        check_vue3_dist || all_ok=1
     fi
 
     echo ""
@@ -290,40 +240,6 @@ cmd_check() {
 
 # ==================== 数据库命令 ====================
 
-cmd_migrate() {
-    echo ""
-    echo "=========================================="
-    echo "  Django 数据库迁移"
-    echo "=========================================="
-    echo ""
-
-    if ! check_django_manage; then
-        return 1
-    fi
-
-    cd "$PROJECT_ROOT/src/admin"
-    info "执行迁移..."
-    python manage.py migrate
-    success "迁移完成"
-}
-
-cmd_createsuperuser() {
-    echo ""
-    echo "=========================================="
-    echo "  创建 Django 超级管理员"
-    echo "=========================================="
-    echo ""
-
-    if ! check_django_manage; then
-        return 1
-    fi
-
-    cd "$PROJECT_ROOT/src/admin"
-    info "创建超级管理员..."
-    python manage.py createsuperuser
-    success "创建完成"
-}
-
 cmd_init_db() {
     echo ""
     echo "=========================================="
@@ -331,7 +247,6 @@ cmd_init_db() {
     echo "=========================================="
     echo ""
 
-    # 1. FastAPI 表
     info "初始化 FastAPI 表..."
     if [ -f "$PROJECT_ROOT/sh/init_db.py" ]; then
         python3 "$PROJECT_ROOT/sh/init_db.py"
@@ -339,17 +254,44 @@ cmd_init_db() {
         warn "init_db.py 不存在，跳过"
     fi
 
-    # 2. Django 表
-    if check_django_manage; then
-        cmd_migrate
-    else
-        warn "Django 管理文件不存在，跳过迁移"
-    fi
-
     echo ""
     success "数据库初始化完成"
+}
+
+cmd_create_user() {
     echo ""
-    info "下一步: 创建超级管理员 $0 createsuperuser"
+    echo "=========================================="
+    echo "  创建管理员用户"
+    echo "=========================================="
+    echo ""
+
+    python3 -c "
+import os, sys
+os.environ['AITRADING_MASTER_KEY'] = 'create_user'
+sys.path.insert(0, '$PROJECT_ROOT')
+
+from src.core.storage.database import db_manager
+from sqlalchemy import text
+
+username = input('用户名: ')
+password = input('密码: ')
+email = input('邮箱 (可选): ') or ''
+
+try:
+    from src.core.security.encryption import encryption_manager
+    encrypted_pw = encryption_manager.encrypt(password)
+except:
+    encrypted_pw = password
+
+try:
+    db_manager.execute(text('''
+        INSERT INTO auth_user (username, password, email, is_staff, is_active, is_superuser)
+        VALUES (:username, :password, :email, 1, 1, 1)
+    '''), {'username': username, 'password': encrypted_pw, 'email': email})
+    print(f'用户 {username} 创建成功')
+except Exception as e:
+    print(f'创建失败: {e}')
+"
 }
 
 # ==================== 服务命令 ====================
@@ -397,9 +339,11 @@ cmd_start() {
         success "服务启动成功 (PID: $pid)"
         echo ""
         info "访问地址:"
-        echo "  - Admin 管理后台: http://$HOST:$PORT/admin"
+        echo "  - 管理后台: http://$HOST:$PORT"
         echo "  - API 文档: http://$HOST:$PORT/docs"
         echo "  - 健康检查: http://$HOST:$PORT/health"
+        echo ""
+        info "默认账号: admin / admin123"
         echo ""
         info "日志文件: $LOG_FILE"
         info "查看实时日志: $0 logs -f"
@@ -468,9 +412,8 @@ cmd_status() {
         echo "║  日志文件: $LOG_FILE"
         echo "╠═══════════════════════════════════════════════════════════╣"
         echo "║  访问地址:                                              ║"
-        echo "║  Admin:  http://$HOST:$PORT/admin                      ║"
-        echo "║  API:    http://$HOST:$PORT/api/v1                    ║"
-        echo "║  Docs:   http://$HOST:$PORT/docs                      ║"
+        echo "║  管理后台: http://$HOST:$PORT                          ║"
+        echo "║  API 文档: http://$HOST:$PORT/docs                     ║"
     else
         echo "║  状态:    ${RED}已停止 ❌${NC}"
     fi
@@ -509,14 +452,14 @@ cmd_info() {
     echo "║  日志目录:   $LOG_DIR"
     echo "║  PID 文件:   $PID_FILE"
     echo "║  监听地址:   $HOST:$PORT"
-    echo "║  Admin 路径: /admin"
-    echo "║  API 路径:   /api/v1"
+    echo "║  前端:       Vue3 + Element Plus"
+    echo "║  后端:       FastAPI + SQLAlchemy"
     echo "╚═══════════════════════════════════════════════════════════╝"
     echo ""
 }
 
 cmd_help() {
-    echo "用法: $0 {start|stop|restart|status|logs|info|check|init-db|migrate|createsuperuser|help}"
+    echo "用法: $0 {start|stop|restart|status|logs|info|check|init-db|create-user|help}"
     echo ""
     echo "服务管理:"
     echo "  start           启动服务（自动执行环境检查）"
@@ -528,23 +471,22 @@ cmd_help() {
     echo "  check           执行环境检查（不启动服务）"
     echo ""
     echo "数据库管理:"
-    echo "  init-db         初始化数据库（FastAPI + Django）"
-    echo "  migrate         执行 Django 迁移"
-    echo "  createsuperuser 创建 Django 超级管理员"
+    echo "  init-db         初始化数据库"
+    echo "  create-user     创建管理员用户"
     echo ""
     echo "检查项:"
     echo "  - Python 版本"
     echo "  - pip 是否安装"
     echo "  - .env 文件是否存在"
-    echo "  - 核心依赖 (fastapi, uvicorn, sqlalchemy, loguru, pydantic, django)"
+    echo "  - 核心依赖 (fastapi, uvicorn, sqlalchemy, loguru, pydantic)"
     echo "  - 项目模块导入"
     echo "  - 数据库连接"
-    echo "  - Django 初始化状态"
+    echo "  - Vue3 前端构建"
     echo ""
     echo "示例:"
     echo "  $0 check           # 环境检查"
     echo "  $0 init-db         # 初始化数据库"
-    echo "  $0 createsuperuser # 创建管理员账号"
+    echo "  $0 create-user     # 创建管理员用户"
     echo "  $0 start           # 启动服务"
 }
 
@@ -558,8 +500,7 @@ case "$1" in
     info)            cmd_info ;;
     check)           cmd_check ;;
     init-db)         cmd_init_db ;;
-    migrate)         cmd_migrate ;;
-    createsuperuser) cmd_createsuperuser ;;
+    create-user)     cmd_create_user ;;
     help|--help|-h)  cmd_help ;;
     *)               cmd_help ;;
 esac

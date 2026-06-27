@@ -1,3 +1,10 @@
+#web server
+build/
+dist/
+static/
+node_modules/*
+**/node_modules/
+
 #docs
 # docs/*
 test/reports/*

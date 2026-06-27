@@ -1,0 +1,14 @@
+/**
+ * 文件名: index.css
+ * 相对路径: src/web/src/styles/index.css
+ * 功能: 全局样式，涨跌颜色定义
+ * 开源协议: AGPL-3.0
+ * 版权与作者: Copyright (c) 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+ * 创建日期: 2026-06-27
+ */
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
+.price-up { color: #f56c6c; }
+.price-down { color: #67c23a; }
+.price-flat { color: #909399; }

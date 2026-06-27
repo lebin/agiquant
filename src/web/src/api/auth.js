@@ -1,0 +1,13 @@
+/**
+ * 文件名: auth.js
+ * 相对路径: src/web/src/api/auth.js
+ * 功能: 认证API，登录/刷新/获取用户信息
+ * 开源协议: AGPL-3.0
+ * 版权与作者: Copyright (c) 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
+ * 创建日期: 2026-06-27
+ */
+import request from './request'
+
+export const login = (data) => request.post('/auth/login', data)
+export const refreshToken = (token) => request.post('/auth/refresh', { token })
+export const getMe = () => request.get('/auth/me')

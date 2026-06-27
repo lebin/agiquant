@@ -56,6 +56,7 @@ from .export_api import router as export_router
 from .factor_api import router as factor_router
 from .audit_api import router as audit_router
 from .health_api import router as health_router
+from .admin_api import router as admin_router
 
 # ==================== 创建 v1 路由 ====================
 router = APIRouter(prefix="/v1")
@@ -125,3 +126,6 @@ router.include_router(audit_router, prefix="/audit", tags=["审计日志"])
 
 # 健康检查
 router.include_router(health_router, prefix="/health", tags=["系统健康"])
+
+# 管理后台
+router.include_router(admin_router, tags=["管理后台"])

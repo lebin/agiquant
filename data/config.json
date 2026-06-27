@@ -1,16 +1,13 @@
 {
   "default_data_source": {
-    "futures": "akshare",
-    "stock": "akshare"
+    "futures": "tqsdk",
+    "stock": "tickflow"
   },
   "default_trading_source": {
     "futures": "simulated",
     "stock": "simulated"
   },
-  "current_data_source": {
-    "000001.SZSE": "akshare",
-    "600519.SSE": "akshare"
-  },
+  "current_data_source": {},
   "current_trading_source": {},
   "source_support": {
     "simulated": {

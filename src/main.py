@@ -7,10 +7,10 @@
 AgiQuant 量化交易系统 - 主入口
 
 统一服务：
-- /api/v1/*  → FastAPI 业务 API
-- /admin/*   → Django Admin 管理后台
-- /static/*  → 静态文件
-- /health    → 健康检查
+- /api/*      → FastAPI 业务 API + 管理后台 API
+- /*          → Vue3 SPA 静态文件
+- /health     → 健康检查
+- /docs       → API 文档
 """
 
 import os
@@ -19,9 +19,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.wsgi import WSGIMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 
 # ==================== 导入 API 路由 ====================
 from src.api.v1_api import router as v1_router
@@ -55,44 +54,32 @@ app.include_router(ws_market_router, prefix="/api/v1")
 async def health_check():
     return {"status": "ok", "version": "5.3.0"}
 
-# ==================== ★ 挂载静态文件 ====================
-# Django 静态文件（collectstatic 收集后的目录）
-django_static = Path(__file__).parent / "admin" / "static"
-if django_static.exists():
-    app.mount("/admin/static", StaticFiles(directory=str(django_static)), name="static")
-    print(f"✅ Django 静态文件已挂载: {django_static}")
+# ==================== 挂载 Vue3 静态文件 ====================
+WEB_DIST = Path(__file__).parent / "web" / "dist"
+
+if WEB_DIST.exists():
+    assets_dir = WEB_DIST / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="web-assets")
+
+    @app.get("/{full_path:path}")
+    async def serve_spa(full_path: str):
+        """SPA fallback - 所有非API路径返回 index.html 或静态文件"""
+        if full_path.startswith("api/") or full_path == "health" or full_path == "docs" or full_path == "openapi.json":
+            return None
+        file_path = WEB_DIST / full_path
+        if file_path.is_file():
+            return FileResponse(str(file_path))
+        return FileResponse(str(WEB_DIST / "index.html"))
+
+    print(f"✅ Vue3 前端已挂载: {WEB_DIST}")
 else:
-    print(f"⚠️ Django 静态文件目录不存在: {django_static}")
+    print(f"⚠️ Vue3 前端目录不存在: {WEB_DIST}")
+    print("   请执行: cd src/web && npm install && npm run build")
 
-
-# ==================== ★ 挂载 Django Admin ====================
-try:
-    admin_path = Path(__file__).parent / "admin"
-    sys.path.insert(0, str(admin_path.parent))
-    sys.path.insert(0, str(admin_path))
-
-    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "src.admin.config.settings")
-
-    from django.core.wsgi import get_wsgi_application
-    django_app = get_wsgi_application()
-
-    app.mount("/admin", WSGIMiddleware(django_app))
-    print("✅ Django Admin 已挂载: http://localhost:8000/admin")
-
-    @app.get("/")
-    async def root():
-        return RedirectResponse(url="/admin")
-
-except ImportError as e:
-    print(f"⚠️ Django 未安装: {e}")
     @app.get("/")
     async def root():
         return {"message": "AgiQuant API Server", "docs": "/docs"}
-except Exception as e:
-    print(f"⚠️ Django 挂载失败: {e}")
-    @app.get("/")
-    async def root():
-        return {"message": "AgiQuant API Server (Admin 不可用)", "docs": "/docs"}
 
 # ==================== 启动 ====================
 if __name__ == "__main__":
