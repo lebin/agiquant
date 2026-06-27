@@ -24,52 +24,73 @@
           active-text-color="#409EFF"
           router
         >
+          <!-- 首页 -->
           <el-menu-item index="/dashboard">
             <el-icon><DataBoard /></el-icon>
             <template #title>仪表盘</template>
           </el-menu-item>
 
+          <!-- 行情数据 -->
           <el-sub-menu index="market-group">
-            <template #title><el-icon><TrendCharts /></el-icon><span>行情交易</span></template>
+            <template #title><el-icon><TrendCharts /></el-icon><span>行情数据</span></template>
             <el-menu-item index="/market">行情中心</el-menu-item>
             <el-menu-item index="/kline">K线图表</el-menu-item>
+            <el-menu-item index="/ai-analysis">AI分析</el-menu-item>
+            <el-menu-item index="/ai-predict">AI预测</el-menu-item>
           </el-sub-menu>
 
+          <!-- 策略管理 -->
           <el-sub-menu index="strategy-group">
             <template #title><el-icon><Cpu /></el-icon><span>策略管理</span></template>
-            <el-menu-item index="/strategy">策略列表</el-menu-item>
-            <el-menu-item index="/studio">策略工坊</el-menu-item>
-            <el-menu-item index="/export">策略导出</el-menu-item>
-          </el-sub-menu>
-
-          <el-sub-menu index="analysis-group">
-            <template #title><el-icon><DataAnalysis /></el-icon><span>分析回测</span></template>
+            <el-menu-item index="/strategy">策略模板</el-menu-item>
+            <el-menu-item index="/studio">策略开发</el-menu-item>
+            <el-menu-item index="/strategy-instance">策略实例</el-menu-item>
             <el-menu-item index="/backtest">回测分析</el-menu-item>
             <el-menu-item index="/optimizer">参数优化</el-menu-item>
-            <el-menu-item index="/portfolio">投资组合</el-menu-item>
-            <el-menu-item index="/attribution">归因分析</el-menu-item>
           </el-sub-menu>
 
-          <el-sub-menu index="risk-group">
-            <template #title><el-icon><Shield /></el-icon><span>风险控制</span></template>
-            <el-menu-item index="/risk">风控规则</el-menu-item>
-            <el-menu-item index="/circuit-breaker">熔断管理</el-menu-item>
-          </el-sub-menu>
-
-          <el-sub-menu index="config-group">
-            <template #title><el-icon><Setting /></el-icon><span>系统配置</span></template>
-            <el-menu-item index="/config">配置中心</el-menu-item>
-            <el-menu-item index="/datasource">数据源</el-menu-item>
-            <el-menu-item index="/factors">因子库</el-menu-item>
-            <el-menu-item index="/third-party">第三方</el-menu-item>
-          </el-sub-menu>
-
-          <el-sub-menu index="system-group">
-            <template #title><el-icon><Tickets /></el-icon><span>系统管理</span></template>
+          <!-- 交易管理 -->
+          <el-sub-menu index="trade-group">
+            <template #title><el-icon><ShoppingCart /></el-icon><span>交易管理</span></template>
             <el-menu-item index="/account">账户管理</el-menu-item>
-            <el-menu-item index="/order">订单管理</el-menu-item>
+            <el-menu-item index="/trade-plan">交易计划</el-menu-item>
+            <el-menu-item index="/trade-signal">交易信号</el-menu-item>
             <el-menu-item index="/position">持仓管理</el-menu-item>
-            <el-menu-item index="/report">报告中心</el-menu-item>
+            <el-menu-item index="/trade-detail">成交明细</el-menu-item>
+          </el-sub-menu>
+
+          <!-- 报告管理 -->
+          <el-sub-menu index="report-group">
+            <template #title><el-icon><Document /></el-icon><span>报告管理</span></template>
+            <el-menu-item index="/report-account">账户绩效</el-menu-item>
+            <el-menu-item index="/report-plan">计划绩效</el-menu-item>
+            <el-menu-item index="/report-account-detail">账户报告</el-menu-item>
+            <el-menu-item index="/report-plan-detail">计划报告</el-menu-item>
+          </el-sub-menu>
+
+          <!-- 配置管理 -->
+          <el-sub-menu index="config-group">
+            <template #title><el-icon><Setting /></el-icon><span>配置管理</span></template>
+            <el-menu-item index="/datasource">数据源管理</el-menu-item>
+            <el-menu-item index="/third-party">交易接口管理</el-menu-item>
+            <el-menu-item index="/factors">因子库管理</el-menu-item>
+          </el-sub-menu>
+
+          <!-- 监控中心 -->
+          <el-sub-menu index="monitor-group">
+            <template #title><el-icon><Monitor /></el-icon><span>监控中心</span></template>
+            <el-menu-item index="/notification">消息中心</el-menu-item>
+            <el-menu-item index="/strategy-monitor">策略监控</el-menu-item>
+            <el-menu-item index="/fund-monitor">资金监控</el-menu-item>
+            <el-menu-item index="/api-monitor">接口监控</el-menu-item>
+            <el-menu-item index="/sys-monitor">系统监控</el-menu-item>
+          </el-sub-menu>
+
+          <!-- 系统管理 -->
+          <el-sub-menu index="system-group">
+            <template #title><el-icon><User /></el-icon><span>系统管理</span></template>
+            <el-menu-item index="/user">用户管理</el-menu-item>
+            <el-menu-item index="/role">角色权限</el-menu-item>
             <el-menu-item index="/audit">审计日志</el-menu-item>
           </el-sub-menu>
         </el-menu>
