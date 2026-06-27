@@ -1,6 +1,6 @@
 # AgiQuant — 系统架构与工程说明书
 
-**版本：V2.0**
+**版本：V2.1**
 **制定日期：2026年6月26日**
 **最后更新：2026年6月27日**
 **项目名称：AgiQuant（吉宽）**
@@ -15,11 +15,12 @@ AgiQuant 是基于江恩（W.D. Gann）交易理论的AI量化交易系统，融
 **工程根目录**：`agiquant/`
 
 **技术架构**：
-- **后端**：FastAPI + SQLAlchemy + JWT 认证
-- **管理后台**：Vue3 + Element Plus SPA（单页应用）
-- **前端**：Vue3 + ECharts + Pinia 状态管理（24个功能页面）
-- **App/小程序**：FastAPI REST API + JWT 认证
-- **数据源**：14个适配器（期货默认 TqSdk，股票默认 TickFlow）
+- **后端**：FastAPI + SQLAlchemy + JWT 认证 + RBAC权限
+- **管理后台**：Vue3 + Element Plus + ECharts SPA（单页应用）
+- **前端**：Vue3 + Composition API + Pinia 状态管理（24个功能页面）
+- **认证**：JWT Token + SVG验证码
+- **数据源**：14个适配器（期货默认 TqSdk，股票默认 TickFlow，支持自动回退）
+- **权限**：4级RBAC（superadmin/admin/trader/viewer）
 
 ### 1.2 项目命名原则
 
@@ -117,10 +118,10 @@ src/
 │       ├── layouts/                    # 布局组件
 │       │   └── AdminLayout.vue         # 管理后台布局（侧边栏+顶栏）
 │       ├── views/                      # 页面组件（24个）
-│       │   ├── login/                  # 登录页
+│       │   ├── login/                  # 登录页（含验证码）
 │       │   ├── dashboard/              # 仪表盘
 │       │   ├── market/                 # 行情中心
-│       │   ├── kline/                  # K线图表
+│       │   ├── kline/                  # K线图表（ECharts）
 │       │   ├── strategy/               # 策略管理/工坊/导出
 │       │   ├── backtest/               # 回测分析
 │       │   ├── optimizer/              # 参数优化
@@ -132,11 +133,18 @@ src/
 │       ├── components/                 # 公共组件
 │       └── styles/                     # 全局样式
 │
-├── api/                              # API 接口层（29个文件）
+├── auth/                               # ★ 用户认证模块（替代Django）
+│   ├── __init__.py                     # 模块初始化
+│   ├── models.py                       # 用户模型（SQLAlchemy ORM）+ RBAC权限
+│   ├── service.py                      # 认证服务（密码哈希、用户CRUD、权限检查）
+│   └── captcha.py                      # SVG验证码生成器
+│
+├── api/                              # API 接口层（31个文件）
 │   ├── __init__.py
 │   ├── v1_api.py                     # API v1 路由聚合
-│   ├── auth_api.py                   # JWT 认证 API（登录/刷新/登出）
+│   ├── auth_api.py                   # JWT 认证 API（登录/验证码/用户管理）
 │   ├── admin_api.py                  # ★ 管理后台 API（30+端点，Vue3前端调用）
+│   ├── symbol_search_api.py          # ★ 智能品种搜索 API（模糊搜索/自动补全）
 │   ├── portfolio_api.py              # 投资组合 API
 │   ├── strategy_api.py               # 策略管理 API
 │   ├── strategy_instance_api.py      # 策略实例管理 API
@@ -187,7 +195,7 @@ src/
 │   │   │   ├── data_generator.py     # 模拟数据生成器
 │   │   │   ├── data_writer.py        # CSV数据写入器
 │   │   │   └── realtime_simulator.py # 实时行情仿真器
-│   │   ├── tqsdk_adapter.py          # TqSdk 适配器
+│   │   ├── tqsdk_adapter.py          # TqSdk 适配器（期货默认，支持回退）
 │   │   ├── xtquant_adapter.py        # miniQMT 适配器
 │   │   ├── ctp_adapter.py            # CTP 适配器
 │   │   ├── akshare_adapter.py        # AKShare 适配器

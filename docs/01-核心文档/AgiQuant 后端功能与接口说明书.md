@@ -272,11 +272,13 @@ pip install -r requirements.txt
 
 ## 第五章：API 接口层
 
-### 5.1 API 模块总览（28个）
+### 5.1 API 模块总览（31个）
 
 | 模块 | 文件 | 核心功能 |
 |------|------|----------|
-| 认证 | `auth_api.py` | JWT Token 认证（App/小程序） |
+| 认证 | `auth_api.py` | JWT Token + 验证码认证 |
+| 管理后台 | `admin_api.py` | Vue3前端专用API（30+端点） |
+| 品种搜索 | `symbol_search_api.py` | 智能搜索/自动补全/数据源推荐 |
 | 投资组合 | `portfolio_api.py` | 组合概览/权益曲线/持仓 |
 | 策略管理 | `strategy_api.py` | 策略列表/启停/参数 |
 | 策略实例 | `strategy_instance_api.py` | 实例CRUD/激活/回测 |
@@ -301,40 +303,35 @@ pip install -r requirements.txt
 | 账户管理 | `account_api.py` | 账户CRUD/同步余额/同步持仓 |
 | 费用计算 | `fee_api.py` | 交易费用/保证金计算 |
 | 品种管理 | `symbol_api.py` | 品种列表/搜索/统计 |
-| 消息通知 | `notification_api.py` | 消息管理/配置 |
-| 因子管理 | `factor_api.py` | 因子库管理 |
-| 审计日志 | `audit_api.py` | 日志查询/导出 |
 
 ### 5.2 认证模块（auth_api.py）
 
-**职责**：App/小程序 JWT Token 认证
+**职责**：JWT Token 认证 + 验证码 + RBAC权限
 
 **核心流程**：
 ```
-App 登录 → 调用 Django authenticate() → 验证用户 → 生成 JWT Token → 返回
-后续请求 → 携带 Bearer Token → 解析 JWT → 获取用户
+获取验证码 → 用户输入验证码+用户名+密码 → 验证验证码 → 验证用户名密码 → 生成JWT Token → 返回
+后续请求 → 携带 Bearer Token → 解析JWT → 获取用户信息和权限
 ```
 
 **接口**：
 | 方法 | 路径 | 说明 |
 |:----:|------|------|
-| POST | `/api/auth/login` | 用户登录，返回 JWT Token |
+| GET | `/api/auth/captcha` | 获取SVG验证码 |
+| POST | `/api/auth/login` | 用户登录（需验证码） |
 | POST | `/api/auth/refresh` | 刷新 Token |
 | POST | `/api/auth/logout` | 用户登出 |
+| GET | `/api/auth/me` | 获取当前用户信息 |
+| GET | `/api/auth/users` | 用户列表（需管理员权限） |
+| POST | `/api/auth/users` | 创建用户（需管理员权限） |
 
-**用户验证**：
-```python
-from django.contrib.auth import authenticate
-
-@router.post("/login")
-async def app_login(username: str, password: str):
-    user = authenticate(username=username, password=password)
-    if not user:
-        raise HTTPException(401, "用户名或密码错误")
-    # 生成 JWT Token
-    token = jwt.encode({"user_id": user.id, "username": user.username}, JWT_SECRET)
-    return {"token": token}
-```
+**RBAC角色权限**：
+| 角色 | 权限 |
+|------|------|
+| superadmin | 所有权限（*） |
+| admin | 用户管理、策略、订单、风控、配置、报告 |
+| trader | 策略、订单、持仓、风控读、报告读 |
+| viewer | 所有只读权限 |
 
 ### 5.3 WebSocket 行情模块（ws_market_api.py）
 
