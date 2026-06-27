@@ -157,31 +157,18 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: url('@/assets/images/login-background.jpg') center/cover no-repeat;
   position: relative;
   overflow: hidden;
 }
 
-/* 背景装饰 */
+/* 半透明遮罩 */
 .login-page::before {
   content: '';
   position: absolute;
-  width: 600px;
-  height: 600px;
-  background: rgba(255,255,255,0.05);
-  border-radius: 50%;
-  top: -200px;
-  right: -200px;
-}
-.login-page::after {
-  content: '';
-  position: absolute;
-  width: 400px;
-  height: 400px;
-  background: rgba(255,255,255,0.05);
-  border-radius: 50%;
-  bottom: -100px;
-  left: -100px;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.05);
+  z-index: 0;
 }
 
 .login-container {
@@ -206,8 +193,11 @@ onMounted(() => {
   margin-bottom: 36px;
 }
 .login-logo {
-  font-size: 48px;
-  margin-bottom: 12px;
+  width: 80px;
+  height: 80px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  object-fit: contain;
 }
 .login-title {
   font-size: 28px;

@@ -104,13 +104,24 @@ async def get_equity_curve(
         日期和权益值列表
     """
     pm = get_portfolio_manager()
-    df = pm.get_equity_curve(days)
-    if df.empty:
+    result = pm.get_equity_curve(days)
+
+    # 如果返回的是列表（来自数据库查询）
+    if isinstance(result, list):
+        if not result:
+            return {'dates': [], 'values': []}
+        return {
+            'dates': [r.get('date', '') for r in result],
+            'values': [r.get('total_equity', 0) for r in result]
+        }
+
+    # 如果返回的是 DataFrame
+    if hasattr(result, 'empty') and result.empty:
         return {'dates': [], 'values': []}
 
     return {
-        'dates': df.index.strftime('%Y-%m-%d').tolist(),
-        'values': df['total_equity'].tolist()
+        'dates': result.index.strftime('%Y-%m-%d').tolist(),
+        'values': result['total_equity'].tolist()
     }
 
 

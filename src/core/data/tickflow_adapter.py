@@ -91,7 +91,7 @@ class TickFlowDataSource(BaseDataSource):
                 as_dataframe=True
             )
 
-            if data is None or (hasattr(data, 'empty') and data.empty):
+            if data is None or (isinstance(data, pd.DataFrame) and data.empty) or (isinstance(data, list) and len(data) == 0):
                 logger.warning(f"TickFlow 未获取到数据: {symbol}，回退到模拟数据")
                 return self._fallback_to_simulated(symbol, frequency, start_time, end_time, fields)
 

@@ -62,6 +62,13 @@ if WEB_DIST.exists():
     if assets_dir.exists():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="web-assets")
 
+    @app.get("/favicon.ico")
+    async def favicon():
+        favicon_path = WEB_DIST / "favicon.ico"
+        if favicon_path.exists():
+            return FileResponse(str(favicon_path), media_type="image/x-icon")
+        return FileResponse(str(Path(__file__).parent / "admin" / "static" / "img" / "logo.svg"), media_type="image/svg+xml")
+
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
         """SPA fallback - 所有非API路径返回 index.html 或静态文件"""

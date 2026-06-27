@@ -11,7 +11,7 @@
     <!-- 侧边栏 -->
     <el-aside :width="isCollapse ? '64px' : '220px'" class="sidebar">
       <div class="sidebar-logo" :class="{ collapsed: isCollapse }">
-        <span class="logo-icon">📊</span>
+        <img src="@/assets/logo/logo.png" alt="AgiQuant" class="logo-img" />
         <span v-if="!isCollapse" class="logo-text">AgiQuant</span>
       </div>
       <el-scrollbar class="sidebar-menu-wrap">
@@ -168,9 +168,16 @@ const handleCommand = (cmd) => {
   font-weight: 700;
   border-bottom: 1px solid rgba(255,255,255,0.1);
   flex-shrink: 0;
+  padding: 0 12px;
 }
 .sidebar-logo.collapsed .logo-text { display: none; }
-.logo-icon { font-size: 24px; }
+.logo-img {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+.logo-text { white-space: nowrap; }
 .sidebar-menu-wrap {
   flex: 1;
   overflow: hidden;

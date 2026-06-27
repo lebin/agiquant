@@ -58,8 +58,49 @@ async def dashboard_returns(
 
 @router.get("/dashboard/allocation")
 async def dashboard_allocation(current_user: dict = Depends(get_current_user)):
-    from src.api.portfolio_api import get_portfolio_summary
-    return await _safe_call(get_portfolio_summary, current_user=current_user)
+    """获取资产配置数据（饼图用）"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+
+    try:
+        # 获取持仓数据计算资产配置
+        rows = db_manager.fetch_all(text("""
+            SELECT symbol, market_value FROM positions
+            WHERE user_id = :user_id AND qty > 0
+        """), {"user_id": str(current_user.get("user_id", "admin"))})
+
+        if not rows:
+            # 返回默认配置
+            return {"code": 0, "data": [
+                {"name": "现金", "value": 100},
+            ]}
+
+        # 按品种分类计算配置
+        allocation = {}
+        for row in rows:
+            symbol = row.get('symbol', '')
+            mv = float(row.get('market_value', 0))
+            # 简单分类
+            if any(c.isalpha() and c.islower() for c in symbol.split('.')[0]):
+                category = "期货"
+            elif symbol.isdigit() and len(symbol) == 6:
+                category = "股票"
+            elif symbol.startswith('5') or symbol.startswith('1'):
+                category = "基金"
+            else:
+                category = "其他"
+            allocation[category] = allocation.get(category, 0) + mv
+
+        if allocation:
+            total = sum(allocation.values())
+            data = [{"name": k, "value": round(v / total * 100, 1) if total > 0 else 0}
+                    for k, v in allocation.items()]
+            return {"code": 0, "data": data}
+        else:
+            return {"code": 0, "data": [{"name": "现金", "value": 100}]}
+
+    except Exception:
+        return {"code": 0, "data": [{"name": "现金", "value": 100}]}
 
 
 # ============================================================
