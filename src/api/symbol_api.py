@@ -146,6 +146,12 @@ async def list_symbols(
             "total_pages": 总页数
         }
     """
+    # 参数规范化：当通过 Django 视图直接调用时，FastAPI 依赖注入不会执行，
+    # 参数可能是 Query 对象而非普通值，需要显式转换。
+    keyword = keyword if isinstance(keyword, str) else (str(keyword) if keyword else None)
+    market = market if isinstance(market, str) else None
+    exchange = exchange if isinstance(exchange, str) else None
+
     try:
         results, total = symbol_registry.search(
             keyword=keyword or "",
@@ -203,6 +209,10 @@ async def search_symbols(
     Returns:
         匹配的品种列表（最多50条）
     """
+    # 参数规范化：当通过 Django 视图直接调用时，FastAPI 依赖注入不会执行
+    q = q if isinstance(q, str) else str(q)
+    market = market if isinstance(market, str) else None
+
     try:
         results, _ = symbol_registry.search(
             keyword=q,

@@ -120,7 +120,7 @@ class SymbolManager:
             return
 
         try:
-            with open(file_path, 'r', encoding='utf-8') as f:
+            with open(file_path, 'r', encoding='utf-8-sig') as f:
                 reader = csv.DictReader(f)
                 for row in reader:
                     code = row.get('股指代码', '').strip()
