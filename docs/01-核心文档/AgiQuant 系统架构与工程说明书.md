@@ -1,8 +1,8 @@
 # AgiQuant — 系统架构与工程说明书
 
-**版本：V1.1**
+**版本：V2.0**
 **制定日期：2026年6月26日**
-**最后更新：2026年6月26日**
+**最后更新：2026年6月27日**
 **项目名称：AgiQuant（吉宽）**
 
 
@@ -15,10 +15,11 @@ AgiQuant 是基于江恩（W.D. Gann）交易理论的AI量化交易系统，融
 **工程根目录**：`agiquant/`
 
 **技术架构**：
-- **后端**：FastAPI + SQLAlchemy + Django Admin
-- **管理后台**：Django Admin + django-simpleui（挂载在 FastAPI 同一进程）
-- **前端**：Django Admin 自动生成 + 自定义模板视图（20+功能页面）
+- **后端**：FastAPI + SQLAlchemy + JWT 认证
+- **管理后台**：Vue3 + Element Plus SPA（单页应用）
+- **前端**：Vue3 + ECharts + Pinia 状态管理（24个功能页面）
 - **App/小程序**：FastAPI REST API + JWT 认证
+- **数据源**：14个适配器（期货默认 TqSdk，股票默认 TickFlow）
 
 ### 1.2 项目命名原则
 
@@ -97,54 +98,45 @@ agiquant/
 ```
 src/
 │
-├── admin/                             # ★ Django 管理后台
-│   ├── __init__.py                    # 包初始化（指定默认应用配置）
-│   ├── manage.py                      # Django 管理工具入口
-│   ├── apps.py                        # Django 应用配置（AdminConfig）
-│   ├── admin.py                       # Admin 注册（12个模型，含品牌配置）
-│   ├── models.py                      # Django ORM 模型（16张表，与FastAPI共用）
-│   ├── views.py                       # 自定义视图（39个视图/API函数）
-│   │
-│   ├── config/                        # Django 配置目录
-│   │   ├── __init__.py
-│   │   ├── settings.py                # Django 主配置（含SimpleUI品牌/LOGO）
-│   │   ├── urls.py                    # Django URL 路由（59条路由）
-│   │   └── wsgi.py                    # Django WSGI 入口
-│   │
-│   ├── templates/                     # Django HTML 模板（17个文件）
-│   │   ├── base_site.html             # 基础模板（覆盖Admin默认）
-│   │   ├── dashboard.html             # 仪表盘
-│   │   ├── market.html                # 行情中心
-│   │   ├── kline.html                 # K线图（含ECharts）
-│   │   ├── strategy.html              # 策略管理
-│   │   ├── studio.html                # 策略工坊（代码编辑器）
-│   │   ├── export.html                # 策略导出
-│   │   ├── backtest.html              # 回测分析
-│   │   ├── optimizer.html             # 参数优化
-│   │   ├── attribution.html           # 归因分析
-│   │   ├── portfolio.html             # 投资组合
-│   │   ├── risk.html                  # 风险控制
-│   │   ├── circuit_breaker.html       # 熔断管理
-│   │   ├── report.html                # 报告中心
-│   │   ├── config.html                # 配置中心
-│   │   ├── datasource.html            # 数据源管理
-│   │   └── factors.html               # 因子库管理
-│   │
-│   └── static/                        # 静态文件目录
-│       ├── css/                       # CSS 样式
-│       │   └── custom.css             # 自定义样式（统计卡片/图表/表格）
-│       ├── js/                        # JavaScript 脚本
-│       │   ├── dashboard.js           # 仪表盘交互（ECharts图表）
-│       │   └── kline.js               # K线图交互（ECharts）
-│       ├── img/                       # 图片资源
-│       │   ├── logo.png               # 侧边栏 LOGO
-│       │   └── login_logo.png         # 登录页 LOGO
-│       └── admin/                     # Django Admin 原生静态文件
+├── web/                                # ★ Vue3 前端管理后台
+│   ├── package.json                    # 前端依赖配置
+│   ├── vite.config.js                  # Vite 构建配置
+│   ├── index.html                      # SPA 入口 HTML
+│   ├── dist/                           # 构建产物（FastAPI 静态文件服务）
+│   └── src/
+│       ├── main.js                     # Vue3 应用入口
+│       ├── App.vue                     # 根组件
+│       ├── api/                        # API 封装层
+│       │   ├── request.js              # Axios 实例 + JWT 拦截器
+│       │   ├── auth.js                 # 认证 API
+│       │   └── index.js                # 管理后台 API 汇总（30+接口）
+│       ├── router/                     # 路由配置
+│       │   └── index.js                # 24 个页面路由 + 登录守卫
+│       ├── stores/                     # Pinia 状态管理
+│       │   └── auth.js                 # 认证状态（JWT Token 持久化）
+│       ├── layouts/                    # 布局组件
+│       │   └── AdminLayout.vue         # 管理后台布局（侧边栏+顶栏）
+│       ├── views/                      # 页面组件（24个）
+│       │   ├── login/                  # 登录页
+│       │   ├── dashboard/              # 仪表盘
+│       │   ├── market/                 # 行情中心
+│       │   ├── kline/                  # K线图表
+│       │   ├── strategy/               # 策略管理/工坊/导出
+│       │   ├── backtest/               # 回测分析
+│       │   ├── optimizer/              # 参数优化
+│       │   ├── portfolio/              # 投资组合/归因分析
+│       │   ├── risk/                   # 风控规则/熔断管理
+│       │   ├── report/                 # 报告中心
+│       │   ├── config/                 # 配置中心/数据源/因子/第三方
+│       │   └── system/                 # 账户/订单/持仓/审计
+│       ├── components/                 # 公共组件
+│       └── styles/                     # 全局样式
 │
-├── api/                              # API 接口层（28个文件）
+├── api/                              # API 接口层（29个文件）
 │   ├── __init__.py
 │   ├── v1_api.py                     # API v1 路由聚合
-│   ├── auth_api.py                   # JWT 认证 API（App/小程序）
+│   ├── auth_api.py                   # JWT 认证 API（登录/刷新/登出）
+│   ├── admin_api.py                  # ★ 管理后台 API（30+端点，Vue3前端调用）
 │   ├── portfolio_api.py              # 投资组合 API
 │   ├── strategy_api.py               # 策略管理 API
 │   ├── strategy_instance_api.py      # 策略实例管理 API
@@ -169,8 +161,7 @@ src/
 │   ├── export_api.py                 # 策略导出 API
 │   ├── factor_api.py                 # 因子库管理 API
 │   ├── audit_api.py                  # 审计日志 API
-│   ├── health_api.py                 # 系统健康检查 API
-│   └── __init__.py
+│   └── health_api.py                 # 系统健康检查 API
 │
 ├── config/                           # 配置层
 │   ├── __init__.py
@@ -361,101 +352,95 @@ src/
 │   ├── module.py                     # BSQuantizer/Transformer
 │   └── kronos.py                     # KronosTokenizer/Kronos/KronosPredictor
 │
-└── main.py                           # ★ 统一入口（FastAPI + Django Admin）
+└── main.py                           # ★ 统一入口（FastAPI + Vue3 SPA）
 ```
 
 
-## 第五章：Django Admin 模块详细结构
+## 第五章：Vue3 前端模块详细结构
 
 ```
-src/admin/                            # ★ Django 管理后台
+src/web/                               # ★ Vue3 管理后台前端
+│
+├── package.json                       # 前端依赖（Vue3/ElementPlus/ECharts/Pinia）
+├── vite.config.js                     # Vite 构建配置（开发代理+生产构建）
+├── index.html                         # SPA 入口 HTML
+│
+├── dist/                              # 构建产物（FastAPI 静态文件服务）
+│   ├── index.html
+│   └── assets/                        # JS/CSS 资源文件
+│
+└── src/
+    ├── main.js                        # Vue3 应用入口（注册 ElementPlus/Pinia/Router）
+    ├── App.vue                        # 根组件
+    │
+    ├── api/                           # API 封装层
+    │   ├── request.js                 # Axios 实例 + JWT 拦截器 + 错误处理
+    │   ├── auth.js                    # 认证 API（登录/刷新/获取用户）
+    │   └── index.js                   # 管理后台 API 汇总（30+接口封装）
+    │
+    ├── router/                        # 路由配置
+    │   └── index.js                   # 24 个页面路由 + 登录守卫
+    │
+    ├── stores/                        # Pinia 状态管理
+    │   └── auth.js                    # 认证状态（JWT Token 持久化到 localStorage）
+    │
+    ├── layouts/                       # 布局组件
+    │   └── AdminLayout.vue            # 管理后台布局（侧边栏+顶栏+内容区）
+    │
+    ├── views/                         # 页面组件（24个）
+    │   ├── login/index.vue            # 登录页（JWT 认证）
+    │   ├── dashboard/index.vue        # 仪表盘（统计卡片+收益曲线+资产配置）
+    │   ├── market/index.vue           # 行情中心（交易所Tab+实时行情+分页+自选）
+    │   ├── kline/index.vue            # K线图表（ECharts蜡烛图+MA/MACD/RSI）
+    │   ├── strategy/
+    │   │   ├── index.vue              # 策略管理（列表+启停控制）
+    │   │   ├── studio.vue             # 策略工坊（在线编写+验证+部署）
+    │   │   └── export.vue             # 策略导出（ZIP/Python格式）
+    │   ├── backtest/index.vue         # 回测分析（参数配置+任务列表）
+    │   ├── optimizer/index.vue        # 参数优化（Optuna优化+历史记录）
+    │   ├── portfolio/
+    │   │   ├── index.vue              # 投资组合（资产概览+权益曲线）
+    │   │   └── attribution.vue        # 归因分析（Brinson归因报告）
+    │   ├── risk/
+    │   │   ├── index.vue              # 风险控制（规则管理+风险监控）
+    │   │   └── circuit-breaker.vue    # 熔断管理（规则+重置）
+    │   ├── report/index.vue           # 报告中心（报告列表）
+    │   ├── config/
+    │   │   ├── index.vue              # 配置中心（系统配置展示）
+    │   │   ├── datasource.vue         # 数据源管理（列表+健康检测）
+    │   │   ├── factors.vue            # 因子库（内置因子列表）
+    │   │   └── third-party.vue        # 第三方配置（凭证管理）
+    │   └── system/
+    │       ├── account.vue            # 资金账户管理
+    │       ├── order.vue              # 订单管理（列表+状态）
+    │       ├── position.vue           # 持仓管理（快照+浮动盈亏）
+    │       └── audit.vue              # 审计日志（操作记录查询）
+    │
+    ├── components/                    # 公共组件
+    │   └── (预留扩展)
+    │
+    └── styles/                        # 全局样式
+        └── index.css                  # 涨跌颜色定义
+```
+
+
+## 第六章：Django 认证模块（保留）
+
+```
+src/admin/                            # Django 认证模块（仅保留用户管理）
 │
 ├── __init__.py                       # 包初始化
-│   └── default_app_config = "src.admin.apps.AdminConfig"
-│
 ├── manage.py                         # Django 管理工具入口
-│   └── execute_from_command_line()
-│
 ├── apps.py                           # Django 应用配置
-│   └── class AdminConfig(AppConfig)
-│       ├── default_auto_field = "django.db.models.BigAutoField"
-│       ├── name = "src.admin"
-│       ├── label = "agiquant"
-│       └── verbose_name = "AgiQuant 管理后台"
+├── models.py                         # Django ORM 模型（16张表，与FastAPI共用）
 │
-├── admin.py                          # Admin 注册 + 品牌配置
-│   ├── admin.site.site_title = "AgiQuant 量化交易系统"
-│   ├── admin.site.site_header = "AgiQuant 量化交易管理后台"
-│   ├── admin.site.index_title = "AgiQuant 管理后台首页"
-│   ├── CustomUserAdmin               # 自定义用户管理
-│   ├── StrategyInstanceAdmin         # 策略实例管理
-│   ├── OrderAdmin                    # 订单管理
-│   ├── TradeAdmin                    # 交易记录管理
-│   ├── DailyEquityAdmin              # 每日权益管理
-│   ├── PositionAdmin                 # 持仓快照管理
-│   ├── FundingAccountAdmin           # 资金账户管理
-│   ├── BacktestTaskAdmin             # 回测任务管理
-│   ├── RiskRuleAdmin                 # 风控规则管理
-│   ├── ThirdPartyConfigAdmin         # 第三方配置管理
-│   ├── NotificationAdmin             # 通知消息管理
-│   ├── NotificationConfigAdmin       # 通知配置管理
-│   └── AuditLogAdmin                 # 审计日志（只读）
-│
-├── models.py                         # ORM 模型（16张表）
-│   ├── StrategyInstance              # 策略实例表
-│   ├── Order                         # 订单表
-│   ├── Trade                         # 交易记录表
-│   ├── DailyEquity                   # 每日权益表
-│   ├── Position                      # 持仓快照表
-│   ├── FundingAccount                # 资金账户表
-│   ├── BacktestTask                  # 回测任务表
-│   ├── RiskRule                      # 风控规则表
-│   ├── ThirdPartyConfig              # 第三方配置表
-│   ├── Notification                  # 通知消息表
-│   ├── NotificationConfig            # 通知配置表
-│   └── AuditLog                      # 审计日志表
-│
-├── views.py                          # 自定义视图（39个视图/API函数）
-│   ├── _make_user()                  # 构造用户 dict
-│   ├── _run_async()                  # 同步化异步调用
-│   ├── _json_response()              # 包装 JsonResponse
-│   ├── _safe_call()                  # 安全调用 API 函数
-│   ├── dashboard_view()              # 仪表盘页面
-│   ├── dashboard_stats_api()         # 统计数据 API
-│   ├── dashboard_returns_api()       # 收益曲线 API
-│   ├── dashboard_allocation_api()    # 资产配置 API
-│   ├── market_view()                 # 行情中心页面
-│   ├── kline_view()                  # K线图页面
-│   ├── market_data_api()             # 行情数据 API
-│   ├── kline_data_api()              # K线数据 API
-│   ├── strategy_view()               # 策略管理页面
-│   ├── studio_view()                 # 策略工坊页面
-│   ├── export_view()                 # 策略导出页面
-│   ├── strategy_list_api()           # 策略列表 API
-│   ├── strategy_action_api()         # 策略启停 API
-│   ├── studio_save_api()             # 保存策略 API
-│   ├── studio_verify_api()           # 验证策略 API
-│   ├── studio_deploy_api()           # 部署策略 API
-│   ├── export_strategy_api()         # 导出策略 API
-│   ├── backtest_view()               # 回测分析页面
-│   ├── optimizer_view()              # 参数优化页面
-│   ├── backtest_run_api()            # 执行回测 API
-│   ├── backtest_tasks_api()          # 回测任务 API
-│   ├── optimizer_run_api()           # 执行优化 API
-│   ├── optimizer_history_api()       # 优化历史 API
-│   ├── portfolio_view()              # 投资组合页面
-│   ├── attribution_view()            # 归因分析页面
-│   ├── portfolio_summary_api()       # 组合概览 API
-│   ├── portfolio_equity_api()        # 权益曲线 API
-│   ├── attribution_data_api()        # 归因数据 API
-│   ├── risk_view()                   # 风险控制页面
-│   ├── circuit_breaker_view()        # 熔断管理页面
-│   ├── risk_rules_list_api()         # 风控规则列表 API
-│   ├── risk_rule_enable_api()        # 启用规则 API
-│   ├── risk_rule_disable_api()       # 禁用规则 API
-│   ├── risk_rule_create_api()        # 创建规则 API
-│   ├── risk_rule_update_api()        # 更新规则 API
-│   ├── risk_rule_delete_api()        # 删除规则 API
+└── config/                           # Django 配置目录
+    ├── __init__.py
+    ├── settings.py                   # Django 主配置
+    └── wsgi.py                       # Django WSGI 入口
+```
+
+> **说明**：Django 模块仅保留用于用户认证（auth_user 表），管理后台 UI 已完全替换为 Vue3 SPA。
 │   ├── risk_monitor_api()            # 风控监控 API
 │   ├── circuit_breaker_rules_api()   # 熔断规则列表 API
 │   ├── circuit_breaker_create_api()  # 创建熔断 API
@@ -513,52 +498,20 @@ src/admin/                            # ★ Django 管理后台
 │   │   ├── 因子库管理路由（4个）
 │   │   └── admin.site.urls           # Django Admin 原生
 │   └── wsgi.py                       # WSGI 入口
-│
-├── templates/                        # HTML 模板（17个文件）
-│   ├── base_site.html                # 基础模板
-│   ├── dashboard.html                # 仪表盘
-│   ├── market.html                   # 行情中心
-│   ├── kline.html                    # K线图（ECharts）
-│   ├── strategy.html                 # 策略管理
-│   ├── studio.html                   # 策略工坊
-│   ├── export.html                   # 策略导出
-│   ├── backtest.html                 # 回测分析
-│   ├── optimizer.html                # 参数优化
-│   ├── attribution.html              # 归因分析
-│   ├── portfolio.html                # 投资组合
-│   ├── risk.html                     # 风险控制
-│   ├── circuit_breaker.html          # 熔断管理
-│   ├── report.html                   # 报告中心
-│   ├── config.html                   # 配置中心
-│   ├── datasource.html               # 数据源管理
-│   └── factors.html                  # 因子库管理
-│
-└── static/                           # 静态文件
-    ├── css/
-    │   └── custom.css                # 自定义样式
-    ├── js/
-    │   ├── dashboard.js              # 仪表盘脚本
-    │   └── kline.js                  # K线图脚本
-    ├── img/
-    │   ├── logo.png                  # 侧边栏 LOGO
-    │   └── login_logo.png            # 登录页 LOGO
-    └── admin/                        # Django Admin 原生静态文件
 ```
 
 
-## 第六章：脚本目录（sh/）详细结构
+## 第七章：脚本目录（sh/）详细结构
 
 ```
 sh/
-├── agiquant.sh                       # ★ 统一服务管理脚本（FastAPI + Django Admin）
-├── django.sh                         # Django Admin 管理脚本
-├── fixbugs.sh                        # 修复脚本
+├── agiquant.sh                       # ★ 统一服务管理脚本（FastAPI + Vue3 SPA）
 ├── init_db.py                        # 数据库初始化（FastAPI 表）
 └── add_license_header.py             # 许可证头添加脚本
 ```
 
 
-## 第七章：文档目录（docs/）详细结构
+## 第八章：文档目录（docs/）详细结构
 
 ```
 docs/

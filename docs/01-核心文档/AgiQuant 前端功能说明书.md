@@ -1,86 +1,84 @@
 # AgiQuant 前端功能说明书
 
-**文档版本**：V1.1
+**文档版本**：V2.0
 **制定日期**：2026年6月26日
-**最后更新**：2026年6月26日
+**最后更新**：2026年6月27日
 **项目名称**：AgiQuant（吉宽）
 **系统版本**：V5.3.0
-**技术方案**：Django Admin + django-simpleui（FastAPI 挂载）
+**技术方案**：Vue3 + Element Plus + ECharts（单页应用）
 
 
 ## 第一章：文档概述
 
 ### 1.1 文档定位
 
-本文档是 AgiQuant 量化交易系统**前端功能说明书**，详细阐述管理后台的所有功能页面、界面布局、操作流程和交互规则。本版本基于 **Django Admin + django-simpleui** 方案，覆盖全部 20+ 功能页面。
+本文档是 AgiQuant 量化交易系统**前端功能说明书**，详细阐述管理后台的所有功能页面、界面布局、操作流程和交互规则。本版本基于 **Vue3 + Element Plus** 方案，覆盖全部 24 个功能页面。
 
 ### 1.2 技术方案
 
 | 项目 | 说明 |
 |------|------|
-| **管理后台** | Django Admin |
-| **UI 主题** | django-simpleui（基于 Element UI） |
-| **用户认证** | Django 原生 Session + Cookie |
-| **部署方式** | 挂载在 FastAPI 同一进程（`/admin` 路径） |
-| **开发语言** | Python（无需 Node.js/Vue） |
+| **前端框架** | Vue 3 + Composition API |
+| **UI组件库** | Element Plus |
+| **图表库** | ECharts 5 |
+| **状态管理** | Pinia |
+| **路由** | Vue Router 4 |
+| **HTTP客户端** | Axios（JWT 拦截器） |
+| **构建工具** | Vite |
+| **用户认证** | JWT Token（ localStorage 持久化） |
+| **部署方式** | 静态文件服务（FastAPI 挂载 dist/） |
 
 ### 1.3 方案优势
 
 | 优势 | 说明 |
 |------|------|
-| **纯 Python 开发** | 无需 Node.js、npm、TypeScript |
-| **开箱即用** | Django Admin 自动生成 CRUD 管理界面 |
-| **统一用户管理** | 与 App 共用 Django 用户表 |
-| **单端口部署** | 挂载在 FastAPI `/admin` 路径 |
-| **无需构建** | 修改即生效，无需编译打包 |
-| **完善的权限体系** | Django 内置 RBAC 权限管理 |
+| **现代化框架** | Vue3 Composition API，响应式数据绑定 |
+| **丰富组件** | Element Plus 提供 60+ 高质量组件 |
+| **专业图表** | ECharts 5 支持 K 线图、技术指标等 |
+| **单页应用** | 无刷新切换，用户体验流畅 |
+| **JWT 认证** | 无状态认证，支持多端共用 |
+| **响应式设计** | 自适应桌面/平板/手机 |
 
-### 1.4 页面总览（20+功能页面）
+### 1.4 页面总览（24个功能页面）
 
-| # | 页面 | 路径 | 功能模块 | 实现方式 |
-|:-:|------|------|----------|----------|
-| 1 | 登录页 | `/admin/login` | 认证 | Django Admin 原生 |
-| 2 | 仪表盘 | `/admin` | 首页 | Django Admin 原生 + 自定义 |
-| 3 | 用户管理 | `/admin/auth/user/` | 系统管理 | Django Admin 原生 |
-| 4 | 角色管理 | `/admin/auth/group/` | 系统管理 | Django Admin 原生 |
-| 5 | 行情中心 | `/admin/market/` | 行情数据 | 自定义视图 |
-| 6 | K线图 | `/admin/kline/{symbol}` | 行情数据 | 自定义视图 |
-| 7 | 策略管理 | `/admin/strategy/` | 策略管理 | 自定义视图 |
-| 8 | 策略实例 | `/admin/agiquant/strategyinstance/` | 策略管理 | ModelAdmin |
-| 9 | 策略工坊 | `/admin/studio/` | 策略管理 | 自定义视图 |
-| 10 | 回测分析 | `/admin/backtest/` | 回测管理 | 自定义视图 |
-| 11 | 归因分析 | `/admin/attribution/` | 分析管理 | 自定义视图 |
-| 12 | 投资组合 | `/admin/portfolio/` | 交易管理 | 自定义视图 |
-| 13 | 订单管理 | `/admin/agiquant/order/` | 交易管理 | ModelAdmin |
-| 14 | 交易记录 | `/admin/agiquant/trade/` | 交易管理 | ModelAdmin |
-| 15 | 账户管理 | `/admin/agiquant/fundingaccount/` | 交易管理 | ModelAdmin |
-| 16 | 风险控制 | `/admin/agiquant/riskrule/` | 风控管理 | ModelAdmin |
-| 17 | 熔断管理 | `/admin/circuit-breaker/` | 风控管理 | 自定义视图 |
-| 18 | 报告中心 | `/admin/report/` | 报告管理 | 自定义视图 |
-| 19 | 配置中心 | `/admin/config/` | 系统配置 | 自定义视图 |
-| 20 | 数据源管理 | `/admin/datasource/` | 系统配置 | 自定义视图 |
-| 21 | 因子库管理 | `/admin/factors/` | 因子管理 | 自定义视图 |
-| 22 | 消息中心 | `/admin/agiquant/notification/` | 通知管理 | ModelAdmin |
-| 23 | 审计日志 | `/admin/agiquant/auditlog/` | 监控审计 | ModelAdmin（只读） |
-| 24 | 参数优化 | `/admin/optimizer/` | 优化管理 | 自定义视图 |
-| 25 | 策略导出 | `/admin/export/` | 策略管理 | 自定义视图 |
+| # | 页面 | 路径 | 功能模块 |
+|:-:|------|------|----------|
+| 1 | 登录页 | `/login` | 认证 |
+| 2 | 仪表盘 | `/dashboard` | 首页 |
+| 3 | 行情中心 | `/market` | 行情数据 |
+| 4 | K线图 | `/kline/:symbol` | 行情数据 |
+| 5 | 策略管理 | `/strategy` | 策略管理 |
+| 6 | 策略工坊 | `/studio` | 策略管理 |
+| 7 | 策略导出 | `/export` | 策略管理 |
+| 8 | 回测分析 | `/backtest` | 回测管理 |
+| 9 | 参数优化 | `/optimizer` | 优化管理 |
+| 10 | 投资组合 | `/portfolio` | 交易管理 |
+| 11 | 归因分析 | `/attribution` | 分析管理 |
+| 12 | 风险控制 | `/risk` | 风控管理 |
+| 13 | 熔断管理 | `/circuit-breaker` | 风控管理 |
+| 14 | 报告中心 | `/report` | 报告管理 |
+| 15 | 配置中心 | `/config` | 系统配置 |
+| 16 | 数据源管理 | `/datasource` | 系统配置 |
+| 17 | 因子库 | `/factors` | 因子管理 |
+| 18 | 第三方配置 | `/third-party` | 系统配置 |
+| 19 | 账户管理 | `/account` | 交易管理 |
+| 20 | 订单管理 | `/order` | 交易管理 |
+| 21 | 持仓管理 | `/position` | 交易管理 |
+| 22 | 审计日志 | `/audit` | 监控审计 |
 
 ### 1.5 页面分类
 
 | 分类 | 页面 | 说明 |
 |------|------|------|
-| **认证** | 登录页 | 用户认证 |
+| **认证** | 登录页 | JWT 认证 |
 | **首页** | 仪表盘 | 系统概览、快捷入口 |
-| **系统管理** | 用户管理、角色管理 | 系统级管理 |
 | **行情数据** | 行情中心、K线图 | 行情查看与分析 |
-| **策略管理** | 策略管理、策略实例、策略工坊、策略导出 | 策略全生命周期 |
-| **回测管理** | 回测分析、归因分析、参数优化 | 回测与分析 |
-| **交易管理** | 投资组合、订单管理、交易记录、账户管理 | 交易数据管理 |
+| **策略管理** | 策略管理、策略工坊、策略导出 | 策略全生命周期 |
+| **回测管理** | 回测分析、参数优化 | 回测与优化 |
+| **交易管理** | 投资组合、归因分析、账户管理、订单管理、持仓管理 | 交易数据管理 |
 | **风控管理** | 风险控制、熔断管理 | 风控配置 |
 | **报告管理** | 报告中心 | 报告生成与查看 |
-| **系统配置** | 配置中心、数据源管理 | 数据源/交易接口配置 |
-| **因子管理** | 因子库管理 | 因子库管理 |
-| **通知管理** | 消息中心 | 消息查看 |
+| **系统配置** | 配置中心、数据源管理、因子库、第三方配置 | 系统配置 |
 | **监控审计** | 审计日志 | 审计日志（只读） |
 
 
@@ -93,10 +91,12 @@
 │                         统一入口 (端口 8000)                                │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                                                                             │
-│   /admin          →  Django Admin 管理后台                                 │
+│   /                →  Vue3 SPA 管理后台                                    │
 │   /api/v1/*       →  FastAPI 业务 API（App/小程序）                       │
 │   /api/auth/*     →  JWT 认证 API                                         │
+│   /api/v1/admin/* →  管理后台 API（Vue3 前端调用）                        │
 │   /health         →  健康检查                                              │
+│   /docs           →  API 文档（Swagger）                                   │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -105,21 +105,19 @@
 
 | 地址 | 说明 |
 |------|------|
-| `http://localhost:8000/admin` | 管理后台登录页 |
-| `http://localhost:8000/admin/auth/user/` | 用户管理 |
-| `http://localhost:8000/admin/agiquant/strategyinstance/` | 策略实例管理 |
-| `http://localhost:8000/admin/agiquant/order/` | 订单管理 |
-| `http://localhost:8000/docs` | FastAPI 自动生成的 API 文档 |
+| `http://localhost:8000/` | 管理后台首页 |
+| `http://localhost:8000/login` | 登录页 |
+| `http://localhost:8000/dashboard` | 仪表盘 |
+| `http://localhost:8000/market` | 行情中心 |
+| `http://localhost:8000/docs` | API 文档 |
 
 ### 2.3 默认账号
 
 | 角色 | 用户名 | 密码 |
 |------|--------|------|
-| 超级管理员 | admin | 123456 |
-| 运营人员 | operator | 123456 |
-| 只读观察员 | viewer | 123456 |
+| 超级管理员 | admin | admin123 |
 
-> **说明**：用户由 Django Admin 统一管理，可在 `/admin/auth/user/` 中创建和修改。
+> **说明**：通过 JWT 认证，登录后获取 Token 用于所有 API 调用。
 
 
 ## 第三章：登录页

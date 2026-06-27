@@ -257,7 +257,7 @@ async def backtest_tasks(
 ):
     from src.api.backtest_engine_api import list_backtest_tasks
     return await _safe_call(list_backtest_tasks, page=page, page_size=page_size,
-                      instance_id=instance_id, current_user=current_user)
+                      instance_id=instance_id)
 
 
 # ============================================================

@@ -65,6 +65,20 @@ get_uptime() {
     fi
 }
 
+check_port_available() {
+    local port=$1
+    if command -v lsof &> /dev/null; then
+        if lsof -ti:"$port" &> /dev/null; then
+            return 1
+        fi
+    elif command -v netstat &> /dev/null; then
+        if netstat -tlnp 2>/dev/null | grep -q ":$port "; then
+            return 1
+        fi
+    fi
+    return 0
+}
+
 # ==================== 检查函数 ====================
 
 check_python() {
@@ -73,6 +87,14 @@ check_python() {
         return 1
     fi
     local py_version=$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')
+    local py_major=$(python3 -c 'import sys; print(sys.version_info.major)')
+    local py_minor=$(python3 -c 'import sys; print(sys.version_info.minor)')
+    
+    if [ "$py_major" -lt 3 ] || ([ "$py_major" -eq 3 ] && [ "$py_minor" -lt 10 ]); then
+        error "Python 版本过低: $py_version (需要 3.10+)"
+        return 1
+    fi
+    
     info "Python 版本: $py_version"
     return 0
 }
@@ -94,6 +116,8 @@ check_dependencies() {
         "loguru"
         "pydantic"
         "pydantic_settings"
+        "jwt"
+        "requests"
     )
 
     info "检查核心依赖..."
@@ -187,15 +211,71 @@ except Exception as e:
     fi
 }
 
+check_port() {
+    info "检查端口 $PORT..."
+    if ! check_port_available "$PORT"; then
+        warn "端口 $PORT 已被占用"
+        local pid=$(lsof -ti:"$PORT" 2>/dev/null || netstat -tlnp 2>/dev/null | grep ":$PORT " | awk '{print $NF}' | cut -d'/' -f1)
+        if [ -n "$pid" ]; then
+            info "占用进程 PID: $pid"
+        fi
+        return 1
+    fi
+    success "端口 $PORT 可用"
+    return 0
+}
+
 check_vue3_dist() {
     info "检查前端构建..."
     if [ -f "$PROJECT_ROOT/src/web/dist/index.html" ]; then
-        success "Vue3 前端已构建"
+        local size=$(du -sh "$PROJECT_ROOT/src/web/dist" 2>/dev/null | cut -f1)
+        success "Vue3 前端已构建 ($size)"
         return 0
     else
         warn "Vue3 前端未构建，请执行: cd src/web && npm install && npm run build"
         return 1
     fi
+}
+
+check_data_sources() {
+    info "检查数据源配置..."
+    if [ -f "$PROJECT_ROOT/data/config.json" ]; then
+        local futures_source=$(python3 -c "import json; print(json.load(open('$PROJECT_ROOT/data/config.json'))['default_data_source']['futures'])" 2>/dev/null)
+        local stock_source=$(python3 -c "import json; print(json.load(open('$PROJECT_ROOT/data/config.json'))['default_data_source']['stock'])" 2>/dev/null)
+        info "期货数据源: ${futures_source:-未配置}"
+        info "股票数据源: ${stock_source:-未配置}"
+        success "数据源配置文件存在"
+    else
+        warn "数据源配置文件不存在: data/config.json"
+        return 1
+    fi
+    return 0
+}
+
+check_disk_space() {
+    info "检查磁盘空间..."
+    local available=$(df -h "$PROJECT_ROOT" 2>/dev/null | tail -1 | awk '{print $4}')
+    if [ -n "$available" ]; then
+        info "可用磁盘空间: $available"
+    fi
+    return 0
+}
+
+check_directories() {
+    info "检查目录结构..."
+    local dirs=(
+        "$PROJECT_ROOT/data"
+        "$PROJECT_ROOT/src/web/dist"
+        "$LOG_DIR"
+        "$PID_DIR"
+    )
+    
+    for dir in "${dirs[@]}"; do
+        if [ ! -d "$dir" ]; then
+            warn "目录不存在: $dir"
+        fi
+    done
+    return 0
 }
 
 cmd_check() {
@@ -224,8 +304,16 @@ cmd_check() {
     fi
 
     if [ $all_ok -eq 0 ]; then
+        check_port || all_ok=1
+    fi
+
+    if [ $all_ok -eq 0 ]; then
         check_vue3_dist || all_ok=1
     fi
+
+    check_data_sources || true
+    check_disk_space || true
+    check_directories || true
 
     echo ""
     echo "=========================================="
@@ -254,6 +342,35 @@ cmd_init_db() {
         warn "init_db.py 不存在，跳过"
     fi
 
+    # 初始化 Django 表（用户认证）
+    info "初始化 Django 认证表..."
+    python3 -c "
+import os, sys
+os.environ['DJANGO_SETTINGS_MODULE'] = 'src.admin.config.settings'
+sys.path.insert(0, '$PROJECT_ROOT/src/admin')
+import django
+django.setup()
+from django.core.management import call_command
+call_command('migrate', '--run-syncdb', verbosity=0)
+print('Django 表初始化完成')
+" 2>/dev/null || warn "Django 表初始化跳过"
+
+    # 创建默认管理员
+    info "检查管理员用户..."
+    python3 -c "
+import os, sys
+os.environ['DJANGO_SETTINGS_MODULE'] = 'src.admin.config.settings'
+sys.path.insert(0, '$PROJECT_ROOT/src/admin')
+import django
+django.setup()
+from django.contrib.auth.models import User
+if not User.objects.filter(username='admin').exists():
+    User.objects.create_superuser('admin', 'admin@agiquant.com', 'admin123')
+    print('已创建默认管理员: admin')
+else:
+    print('管理员用户已存在')
+" 2>/dev/null || true
+
     echo ""
     success "数据库初始化完成"
 }
@@ -267,30 +384,22 @@ cmd_create_user() {
 
     python3 -c "
 import os, sys
-os.environ['AITRADING_MASTER_KEY'] = 'create_user'
-sys.path.insert(0, '$PROJECT_ROOT')
+os.environ['DJANGO_SETTINGS_MODULE'] = 'src.admin.config.settings'
+sys.path.insert(0, '$PROJECT_ROOT/src/admin')
+import django
+django.setup()
 
-from src.core.storage.database import db_manager
-from sqlalchemy import text
+from django.contrib.auth.models import User
 
 username = input('用户名: ')
 password = input('密码: ')
 email = input('邮箱 (可选): ') or ''
 
-try:
-    from src.core.security.encryption import encryption_manager
-    encrypted_pw = encryption_manager.encrypt(password)
-except:
-    encrypted_pw = password
-
-try:
-    db_manager.execute(text('''
-        INSERT INTO auth_user (username, password, email, is_staff, is_active, is_superuser)
-        VALUES (:username, :password, :email, 1, 1, 1)
-    '''), {'username': username, 'password': encrypted_pw, 'email': email})
+if User.objects.filter(username=username).exists():
+    print(f'用户 {username} 已存在')
+else:
+    User.objects.create_superuser(username, email or f'{username}@agiquant.com', password)
     print(f'用户 {username} 创建成功')
-except Exception as e:
-    print(f'创建失败: {e}')
 "
 }
 
@@ -454,6 +563,8 @@ cmd_info() {
     echo "║  监听地址:   $HOST:$PORT"
     echo "║  前端:       Vue3 + Element Plus"
     echo "║  后端:       FastAPI + SQLAlchemy"
+    echo "║  认证:       JWT Token"
+    echo "║  数据源:     TqSdk(期货) / TickFlow(股票)"
     echo "╚═══════════════════════════════════════════════════════════╝"
     echo ""
 }
@@ -471,17 +582,20 @@ cmd_help() {
     echo "  check           执行环境检查（不启动服务）"
     echo ""
     echo "数据库管理:"
-    echo "  init-db         初始化数据库"
+    echo "  init-db         初始化数据库（含Django认证表）"
     echo "  create-user     创建管理员用户"
     echo ""
     echo "检查项:"
-    echo "  - Python 版本"
+    echo "  - Python 版本 (3.10+)"
     echo "  - pip 是否安装"
-    echo "  - .env 文件是否存在"
-    echo "  - 核心依赖 (fastapi, uvicorn, sqlalchemy, loguru, pydantic)"
+    echo "  - .env 文件配置"
+    echo "  - 核心依赖包"
     echo "  - 项目模块导入"
     echo "  - 数据库连接"
+    echo "  - 端口可用性"
     echo "  - Vue3 前端构建"
+    echo "  - 数据源配置"
+    echo "  - 磁盘空间"
     echo ""
     echo "示例:"
     echo "  $0 check           # 环境检查"

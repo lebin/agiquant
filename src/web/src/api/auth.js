@@ -6,8 +6,13 @@
  * 版权与作者: Copyright (c) 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
  * 创建日期: 2026-06-27
  */
-import request from './request'
+import axios from 'axios'
 
-export const login = (data) => request.post('/auth/login', data)
-export const refreshToken = (token) => request.post('/auth/refresh', { token })
-export const getMe = () => request.get('/auth/me')
+const authApi = axios.create({
+  baseURL: '/api',
+  timeout: 30000,
+})
+
+export const login = (data) => authApi.post('/auth/login', data)
+export const refreshToken = (token) => authApi.post('/auth/refresh', { token })
+export const getMe = () => authApi.get('/auth/me')
