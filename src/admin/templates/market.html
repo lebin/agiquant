@@ -5,21 +5,17 @@
 -->
 <!--
   ============================================================
-  行情中心页面（V3 - 按交易所分Tab）
+  行情中心页面（V4 - 专业版）
   ============================================================
   功能：
-  1. 品种搜索（按代码/名称，防抖300ms）
-  2. Tab切换（自选 → SSE → SZSE → BSE → 基金 → CZCE → DCE → SHFE → INE → CFFEX → GFEX → 股指）
+  1. 品种搜索（防抖300ms）
+  2. 交易所Tab切换（12个市场）
   3. 统计卡片（品种总数/上涨/下跌/平盘）
-  4. 行情列表（代码、名称、交易所、最新价、涨跌幅、涨跌额、成交量、持仓量）
-  5. 实时行情刷新
-  6. 自选股管理（星标添加/移除）
-  7. 跳转到K线图
-  8. 每个Tab自动显示前20个标的
-
-  数据来源：
-  - GET /admin/api/market/data/ 获取品种列表（支持 exchange 参数）
-  - GET /api/v1/market/tick/{symbol} 获取实时行情（定时刷新）
+  4. 专业行情表格（列排序、涨跌着色、骨架屏）
+  5. 批量实时行情刷新（15秒间隔）
+  6. 自选股管理
+  7. CSV导出
+  8. 键盘快捷键（R=刷新, E=导出, Esc=清空搜索）
   ============================================================
 -->
 
@@ -32,565 +28,243 @@
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/custom.css' %}">
 <style>
-  .market-tabs { display:flex; gap:4px; margin:15px 0; flex-wrap:wrap; }
-  .market-tab { padding:8px 18px; border:1px solid #dcdfe6; border-radius:4px; cursor:pointer; background:#fff; font-size:14px; transition:all 0.2s; }
-  .market-tab:hover { border-color:#409EFF; color:#409EFF; }
-  .market-tab.active { background:#409EFF; color:#fff; border-color:#409EFF; }
-  .stats-cards { display:flex; gap:15px; margin:15px 0; flex-wrap:wrap; }
-  .stat-card { flex:1; min-width:140px; padding:16px 20px; border-radius:8px; background:#fff; border:1px solid #ebeef5; text-align:center; box-shadow:0 1px 4px rgba(0,0,0,0.04); }
-  .stat-card .stat-value { font-size:28px; font-weight:700; margin-bottom:4px; }
-  .stat-card .stat-label { font-size:13px; color:#909399; }
-  .stat-card.up .stat-value { color:#67c23a; }
-  .stat-card.down .stat-value { color:#f56c6c; }
-  .stat-card.flat .stat-value { color:#909399; }
-  .stat-card.total .stat-value { color:#303133; }
-  .market-table-wrap { overflow-x:auto; }
-  .market-table { width:100%; border-collapse:collapse; font-size:14px; }
-  .market-table th { background:#f5f7fa; padding:10px 12px; text-align:left; font-weight:600; color:#606266; border-bottom:2px solid #e4e7ed; white-space:nowrap; }
-  .market-table td { padding:10px 12px; border-bottom:1px solid #ebeef5; }
-  .market-table tr:hover { background:#f5f7fa; }
-  .market-table tr.clickable { cursor:pointer; }
-  .price-up { color:#f56c6c; }
-  .price-down { color:#67c23a; }
-  .star-btn { cursor:pointer; font-size:18px; color:#e6a23c; user-select:none; }
-  .star-btn.inactive { color:#c0c4cc; }
-  .search-box { position:relative; display:inline-flex; align-items:center; }
-  .search-box input { padding:8px 12px; border:1px solid #dcdfe6; border-radius:4px; width:260px; font-size:14px; outline:none; transition:border-color 0.2s; }
-  .search-box input:focus { border-color:#409EFF; }
-  .btn { padding:8px 18px; border:none; border-radius:4px; cursor:pointer; font-size:14px; transition:all 0.2s; }
-  .btn-primary { background:#409EFF; color:#fff; }
-  .btn-primary:hover { background:#337ecc; }
-  .btn-success { background:#67c23a; color:#fff; }
-  .btn-success:hover { background:#529b2e; }
-  .pagination { display:flex; gap:8px; align-items:center; margin-top:15px; justify-content:flex-end; }
-  .pagination button { padding:6px 12px; border:1px solid #dcdfe6; border-radius:4px; background:#fff; cursor:pointer; }
-  .pagination button:hover { border-color:#409EFF; color:#409EFF; }
-  .pagination button.active { background:#409EFF; color:#fff; border-color:#409EFF; }
-  .pagination button:disabled { color:#c0c4cc; cursor:not-allowed; }
-  .pagination .page-info { font-size:13px; color:#909399; }
-  .loading-overlay { text-align:center; padding:40px; color:#909399; }
-  .empty-state { text-align:center; padding:40px; color:#909399; font-size:14px; }
+    .market-toolbar {
+        display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+        padding: 12px 16px; background: #fff; border-radius: 8px;
+        margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+    }
+    .search-box {
+        position: relative; display: inline-flex; align-items: center; flex: 1; min-width: 200px; max-width: 360px;
+    }
+    .search-box input {
+        width: 100%; padding: 8px 12px 8px 34px; border: 1px solid #dcdfe6;
+        border-radius: 6px; font-size: 13px; outline: none; transition: border-color 0.2s;
+        background: #f5f7fa;
+    }
+    .search-box input:focus { border-color: #409EFF; background: #fff; }
+    .search-box::before {
+        content: '🔍'; position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+        font-size: 13px; pointer-events: none;
+    }
+    .toolbar-btn {
+        display: inline-flex; align-items: center; gap: 5px;
+        padding: 7px 14px; border: 1px solid #dcdfe6; border-radius: 6px;
+        background: #fff; cursor: pointer; font-size: 13px; color: #606266;
+        transition: all 0.15s; white-space: nowrap;
+    }
+    .toolbar-btn:hover { border-color: #409EFF; color: #409EFF; }
+    .toolbar-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .toolbar-btn.primary { background: #409EFF; color: #fff; border-color: #409EFF; }
+    .toolbar-btn.primary:hover { background: #337ecc; }
+    .btn-icon { display: inline-block; }
+    .spinning { animation: spin 0.8s linear infinite; display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .toolbar-sep { width: 1px; height: 24px; background: #e4e7ed; margin: 0 4px; }
+    .toolbar-hint { font-size: 11px; color: #c0c4cc; margin-left: auto; }
+
+    .market-tabs {
+        display: flex; gap: 4px; margin-bottom: 12px; flex-wrap: wrap;
+    }
+    .market-tab {
+        padding: 6px 14px; border: 1px solid #e4e7ed; border-radius: 6px;
+        cursor: pointer; background: #fff; font-size: 13px; color: #606266;
+        transition: all 0.15s; user-select: none; white-space: nowrap;
+    }
+    .market-tab:hover { border-color: #409EFF; color: #409EFF; background: #f0f7ff; }
+    .market-tab.active {
+        background: #409EFF; color: #fff; border-color: #409EFF;
+        font-weight: 600;
+    }
+
+    .stats-bar {
+        display: flex; gap: 24px; padding: 8px 16px; background: #fafbfc;
+        border-radius: 6px; margin-bottom: 12px; font-size: 13px; color: #606266;
+    }
+    .stats-bar .stat-item { display: flex; align-items: center; gap: 4px; }
+    .stats-bar .stat-num { font-weight: 700; font-size: 15px; }
+    .stats-bar .stat-num.c-up { color: #f56c6c; }
+    .stats-bar .stat-num.c-down { color: #67c23a; }
+    .stats-bar .stat-num.c-flat { color: #909399; }
+    .stats-bar .stat-num.c-total { color: #303133; }
+
+    .market-table-wrap {
+        background: #fff; border-radius: 8px; overflow: hidden;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+    }
+    .market-table {
+        width: 100%; border-collapse: collapse; font-size: 13px;
+    }
+    .market-table thead { position: sticky; top: 0; z-index: 10; }
+    .market-table th {
+        background: #f5f7fa; padding: 10px 12px; text-align: left;
+        font-weight: 600; color: #606266; border-bottom: 2px solid #e4e7ed;
+        white-space: nowrap; cursor: pointer; user-select: none;
+        transition: background 0.15s;
+    }
+    .market-table th:hover { background: #eef1f6; }
+    .market-table th.no-sort { cursor: default; }
+    .market-table th.no-sort:hover { background: #f5f7fa; }
+    .market-table td {
+        padding: 9px 12px; border-bottom: 1px solid #f0f2f5;
+        transition: background 0.1s;
+    }
+    .market-table tr.clickable { cursor: pointer; }
+    .market-table tr.clickable:hover td { background: #f0f7ff; }
+    .sort-indicator { font-size: 10px; color: #409EFF; margin-left: 2px; }
+    .sort-indicator.active { color: #409EFF; font-weight: 700; }
+
+    .price-up { color: #f56c6c; }
+    .price-down { color: #67c23a; }
+    .price-flat { color: #909399; }
+    .price-cell { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+    .volume-cell { font-variant-numeric: tabular-nums; }
+    .symbol-code { font-weight: 600; color: #303133; }
+    .exchange-tag {
+        display: inline-block; padding: 1px 6px; border-radius: 3px;
+        background: #f0f2f5; color: #909399; font-size: 11px;
+    }
+    .change-badge {
+        display: inline-block; padding: 2px 8px; border-radius: 4px;
+        font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+    }
+    .badge-up { background: rgba(245,108,108,0.1); color: #f56c6c; }
+    .badge-down { background: rgba(103,194,58,0.1); color: #67c23a; }
+    .badge-flat { background: rgba(144,147,153,0.1); color: #909399; }
+
+    .price-up-row td { background: rgba(245,108,108,0.02); }
+    .price-down-row td { background: rgba(103,194,58,0.02); }
+
+    .star-btn {
+        cursor: pointer; font-size: 16px; color: #e6a23c; user-select: none;
+        transition: transform 0.15s;
+    }
+    .star-btn:hover { transform: scale(1.2); }
+    .star-btn.inactive { color: #dcdfe6; }
+    .star-btn.inactive:hover { color: #e6a23c; }
+
+    .kline-link {
+        color: #409EFF; text-decoration: none; font-size: 12px;
+        padding: 2px 8px; border-radius: 4px; transition: all 0.15s;
+    }
+    .kline-link:hover { background: #ecf5ff; }
+
+    .pagination-bar {
+        display: flex; gap: 6px; align-items: center; justify-content: flex-end;
+        padding: 12px 16px;
+    }
+    .page-info { font-size: 12px; color: #909399; }
+    .page-btn {
+        padding: 5px 10px; border: 1px solid #dcdfe6; border-radius: 4px;
+        background: #fff; cursor: pointer; font-size: 12px; color: #606266;
+        transition: all 0.15s;
+    }
+    .page-btn:hover { border-color: #409EFF; color: #409EFF; }
+    .page-btn.active { background: #409EFF; color: #fff; border-color: #409EFF; }
+    .page-btn:disabled { color: #c0c4cc; cursor: not-allowed; border-color: #e4e7ed; }
+    .page-ellipsis { color: #c0c4cc; font-size: 12px; }
+    .page-size-select {
+        padding: 4px 8px; border: 1px solid #dcdfe6; border-radius: 4px;
+        font-size: 12px; color: #606266; margin-left: 8px;
+    }
+
+    .empty-state {
+        text-align: center; padding: 48px 20px; color: #909399; font-size: 14px;
+    }
+    .empty-icon { font-size: 36px; margin-bottom: 8px; opacity: 0.5; }
+
+    .skeleton-row td { padding: 12px; }
+    .skeleton-box {
+        height: 14px; border-radius: 4px; background: linear-gradient(90deg, #f0f2f5 25%, #e8eaed 50%, #f0f2f5 75%);
+        background-size: 200% 100%; animation: shimmer 1.5s infinite;
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    .market-table-scroll {
+        max-height: calc(100vh - 280px); overflow-y: auto; overflow-x: auto;
+    }
+    .market-table-scroll::-webkit-scrollbar { width: 6px; }
+    .market-table-scroll::-webkit-scrollbar-track { background: #f5f7fa; }
+    .market-table-scroll::-webkit-scrollbar-thumb { background: #dcdfe6; border-radius: 3px; }
+    .market-table-scroll::-webkit-scrollbar-thumb:hover { background: #c0c4cc; }
+
+    #refresh-status {
+        font-size: 11px; color: #909399; transition: opacity 0.3s;
+    }
 </style>
 {% endblock %}
 
 {% block content %}
 <div id="content-main">
-  <div class="module">
-    <h2>📈 行情中心</h2>
+    <div class="module">
+        <h2>📈 行情中心</h2>
 
-    <!--
-      ============================================================
-      搜索栏 & 市场Tab
-      ============================================================
-    -->
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:15px 0;">
-      <div class="search-box">
-        <input type="text" id="search-input" placeholder="搜索品种（代码/名称）..."
-               autocomplete="off">
-      </div>
-      <button id="search-btn" class="btn btn-primary">🔍 搜索</button>
-      <button id="refresh-btn" class="btn btn-success">🔄 刷新行情</button>
-      <span id="refresh-status" style="font-size:12px;color:#909399;"></span>
+        <!-- 工具栏 -->
+        <div class="market-toolbar">
+            <div class="search-box">
+                <input type="text" id="search-input" placeholder="搜索品种代码或名称..." autocomplete="off">
+            </div>
+            <button id="search-btn" class="toolbar-btn primary"><span class="btn-icon">🔍</span> 搜索</button>
+            <div class="toolbar-sep"></div>
+            <button id="refresh-btn" class="toolbar-btn"><span class="btn-icon">↻</span> 刷新</button>
+            <button id="export-btn" class="toolbar-btn"><span class="btn-icon">📥</span> 导出</button>
+            <span id="refresh-status"></span>
+            <span class="toolbar-hint">R 刷新 · E 导出</span>
+        </div>
+
+        <!-- 交易所Tab -->
+        <div class="market-tabs">
+            <span class="market-tab active" data-exchange="">⭐ 自选</span>
+            <span class="market-tab" data-exchange="SSE">沪A</span>
+            <span class="market-tab" data-exchange="SZSE">深A</span>
+            <span class="market-tab" data-exchange="BSE">北交所</span>
+            <span class="market-tab" data-exchange="FUND">基金</span>
+            <span class="market-tab" data-exchange="CZCE">郑商所</span>
+            <span class="market-tab" data-exchange="DCE">大商所</span>
+            <span class="market-tab" data-exchange="SHFE">上期所</span>
+            <span class="market-tab" data-exchange="INE">能源中心</span>
+            <span class="market-tab" data-exchange="CFFEX">中金所</span>
+            <span class="market-tab" data-exchange="GFEX">广期所</span>
+            <span class="market-tab" data-exchange="INDEX">指数</span>
+        </div>
+
+        <!-- 统计栏 -->
+        <div class="stats-bar">
+            <div class="stat-item">品种 <span class="stat-num c-total" id="stat-total">--</span></div>
+            <div class="stat-item">上涨 <span class="stat-num c-up" id="stat-up">--</span></div>
+            <div class="stat-item">下跌 <span class="stat-num c-down" id="stat-down">--</span></div>
+            <div class="stat-item">平盘 <span class="stat-num c-flat" id="stat-flat">--</span></div>
+        </div>
+
+        <!-- 行情表格 -->
+        <div class="market-table-wrap">
+            <div class="market-table-scroll">
+                <table class="market-table">
+                    <thead>
+                        <tr>
+                            <th class="no-sort" style="width:36px;"></th>
+                            <th data-sort="symbol">代码 <span class="sort-indicator"></span></th>
+                            <th data-sort="name">名称 <span class="sort-indicator"></span></th>
+                            <th>交易所</th>
+                            <th data-sort="price" style="text-align:right;">最新价 <span class="sort-indicator"></span></th>
+                            <th data-sort="change" style="text-align:right;">涨跌额 <span class="sort-indicator"></span></th>
+                            <th data-sort="change_pct">涨跌幅 <span class="sort-indicator"></span></th>
+                            <th data-sort="volume">成交量 <span class="sort-indicator"></span></th>
+                            <th data-sort="open_interest">持仓量 <span class="sort-indicator"></span></th>
+                            <th class="no-sort" style="width:60px;">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="market-tbody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pagination-bar" id="pagination"></div>
     </div>
-
-    <div class="market-tabs">
-      <span class="market-tab active" data-exchange="">⭐ 自选</span>
-      <span class="market-tab" data-exchange="SSE">SSE 上交所</span>
-      <span class="market-tab" data-exchange="SZSE">SZSE 深交所</span>
-      <span class="market-tab" data-exchange="BSE">BSE 北交所</span>
-      <span class="market-tab" data-exchange="FUND">💰 基金</span>
-      <span class="market-tab" data-exchange="CZCE">CZCE 郑商所</span>
-      <span class="market-tab" data-exchange="DCE">DCE 大商所</span>
-      <span class="market-tab" data-exchange="SHFE">SHFE 上期所</span>
-      <span class="market-tab" data-exchange="INE">INE 能源中心</span>
-      <span class="market-tab" data-exchange="CFFEX">CFFEX 中金所</span>
-      <span class="market-tab" data-exchange="GFEX">GFEX 广期所</span>
-      <span class="market-tab" data-exchange="INDEX">📊 股指</span>
-    </div>
-
-    <!--
-      ============================================================
-      统计卡片
-      ============================================================
-    -->
-    <div class="stats-cards">
-      <div class="stat-card total">
-        <div class="stat-value" id="stat-total">--</div>
-        <div class="stat-label">品种总数</div>
-      </div>
-      <div class="stat-card up">
-        <div class="stat-value" id="stat-up">--</div>
-        <div class="stat-label">上涨</div>
-      </div>
-      <div class="stat-card down">
-        <div class="stat-value" id="stat-down">--</div>
-        <div class="stat-label">下跌</div>
-      </div>
-      <div class="stat-card flat">
-        <div class="stat-value" id="stat-flat">--</div>
-        <div class="stat-label">平盘</div>
-      </div>
-    </div>
-
-    <!--
-      ============================================================
-      行情列表
-      ============================================================
-    -->
-    <div class="market-table-wrap">
-      <table class="market-table">
-        <thead>
-          <tr>
-            <th style="width:30px;"></th>
-            <th>代码</th>
-            <th>名称</th>
-            <th>交易所</th>
-            <th>最新价</th>
-            <th>涨跌额</th>
-            <th>涨跌幅</th>
-            <th>成交量</th>
-            <th>持仓量</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody id="market-tbody">
-        </tbody>
-      </table>
-    </div>
-
-    <!--
-      ============================================================
-      分页
-      ============================================================
-    -->
-    <div class="pagination" id="pagination"></div>
-  </div>
 </div>
 {% endblock %}
 
 {% block extrascript %}
-<script>
-/**
- * ============================================================
- * 全局状态
- * ============================================================
- */
-var state = {
-  currentExchange: '',      // 当前交易所筛选（空=自选）
-  currentKeyword: '',
-  currentPage: 1,
-  pageSize: 20,
-  totalPages: 0,
-  totalCount: 0,
-  symbols: [],          // 当前显示的品种列表
-  starSymbols: [],      // 自选品种（从 localStorage 加载）
-  searchTimer: null,    // 防抖定时器
-  autoRefreshTimer: null, // 自动刷新定时器
-};
-
-// 从 localStorage 加载自选
-try {
-  state.starSymbols = JSON.parse(localStorage.getItem('agiquant_stars') || '[]');
-} catch(e) {
-  state.starSymbols = [];
-}
-
-function saveStars() {
-  localStorage.setItem('agiquant_stars', JSON.stringify(state.starSymbols));
-}
-
-function isStarred(symbol) {
-  return state.starSymbols.indexOf(symbol) !== -1;
-}
-
-function toggleStar(symbol) {
-  var idx = state.starSymbols.indexOf(symbol);
-  if (idx !== -1) {
-    state.starSymbols.splice(idx, 1);
-  } else {
-    state.starSymbols.push(symbol);
-  }
-  saveStars();
-  renderTable();
-  updateStats();
-}
-
-/**
- * ============================================================
- * 加载行情数据
- * ============================================================
- */
-function loadMarketData(page, keyword, exchange) {
-  state.currentPage = page || 1;
-  state.currentKeyword = keyword || '';
-  state.currentExchange = exchange || '';
-
-  // 自选模式：同时拉取所有期货品种和指数，再过滤自选
-  if (state.currentExchange === '') {
-    loadStarData();
-    return;
-  }
-
-  var url = '/admin/api/market/data/?page=' + state.currentPage + '&page_size=' + state.pageSize;
-  if (state.currentKeyword) url += '&keyword=' + encodeURIComponent(state.currentKeyword);
-  if (state.currentExchange) url += '&exchange=' + encodeURIComponent(state.currentExchange);
-
-  showLoading();
-
-  fetch(url)
-    .then(function(r) { return r.json(); })
-    .then(function(resp) {
-      var data = resp.data || resp;
-      var items = data.items || [];
-      var total = data.total || 0;
-
-      state.symbols = items;
-      state.totalCount = total;
-      state.totalPages = Math.ceil(total / state.pageSize) || 1;
-
-      renderTable();
-      renderPagination();
-      updateStats();
-
-      fetchRealTimeQuotes(items);
-    })
-    .catch(function(err) {
-      showError('⚠️ 加载失败，请检查网络连接');
-      console.error('行情加载失败:', err);
-    });
-}
-
-/**
- * 自选模式：加载全部品种（股票+基金+期货+指数），再过滤自选
- */
-function loadStarData() {
-  // 并行拉取所有品种（page_size 设大一些）
-  var stockUrl = '/admin/api/market/data/?page=1&page_size=200&market=stock';
-  var fundUrl = '/admin/api/market/data/?page=1&page_size=200&market=fund';
-  var futuresUrl = '/admin/api/market/data/?page=1&page_size=200&market=futures';
-  var indexUrl = '/admin/api/market/data/?page=1&page_size=200&market=index';
-
-  showLoading();
-
-  Promise.all([
-    fetch(stockUrl).then(function(r) { return r.json(); }),
-    fetch(fundUrl).then(function(r) { return r.json(); }),
-    fetch(futuresUrl).then(function(r) { return r.json(); }),
-    fetch(indexUrl).then(function(r) { return r.json(); })
-  ]).then(function(results) {
-    var stockData = results[0].data || results[0];
-    var fundData = results[1].data || results[1];
-    var futuresData = results[2].data || results[2];
-    var indexData = results[3].data || results[3];
-    var allItems = (stockData.items || [])
-      .concat(fundData.items || [])
-      .concat(futuresData.items || [])
-      .concat(indexData.items || []);
-
-    // 只保留自选品种
-    var starredItems = allItems.filter(function(item) {
-      return isStarred(item.symbol || item.full_symbol || item.code);
-    });
-
-    state.symbols = starredItems;
-    state.totalCount = starredItems.length;
-    state.totalPages = 1;
-
-    renderTable();
-    renderPagination();
-    updateStats();
-
-    if (starredItems.length > 0) {
-      fetchRealTimeQuotes(starredItems);
-    }
-  }).catch(function(err) {
-    showError('⚠️ 加载自选失败，请检查网络连接');
-    console.error('自选加载失败:', err);
-  });
-}
-
-/**
- * ============================================================
- * 拉取实时行情（批量请求）
- * ============================================================
- */
-function fetchRealTimeQuotes(items) {
-  if (!items || items.length === 0) return;
-
-  var promises = items.map(function(item) {
-    return fetch('/api/v1/market/tick/' + encodeURIComponent(item.symbol))
-      .then(function(r) { return r.json(); })
-      .then(function(tick) {
-        if (!tick.error && tick.price) {
-          item._realtime = tick;
-        }
-        return tick;
-      })
-      .catch(function() { return null; });
-  });
-
-  Promise.allSettled ?
-    Promise.allSettled(promises).then(function() { renderTable(); updateStats(); }) :
-    Promise.all(promises).then(function() { renderTable(); updateStats(); });
-}
-
-/**
- * ============================================================
- * 渲染行情表格
- * ============================================================
- */
-function renderTable() {
-  var items = state.symbols;
-
-  var tbody = document.getElementById('market-tbody');
-
-  if (!items || items.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="10" class="empty-state">暂无数据</td></tr>';
-    return;
-  }
-
-  var html = '';
-  items.forEach(function(item) {
-    var realtime = item._realtime || {};
-    var symbol = item.symbol || '-';
-    var name = item.name || realtime.instrument_name || '-';
-    var exchange = item.exchange || '-';
-    var lastPrice = realtime.price || item.last_price || '--';
-    var openPrice = realtime.open || item.open || 0;
-    var prevClose = realtime.prev_close || item.prev_close || openPrice;
-    var change = realtime.change;
-    var changePct = realtime.change_pct;
-
-    // 计算涨跌
-    if (change === undefined && lastPrice !== '--' && prevClose) {
-      change = (parseFloat(lastPrice) - parseFloat(prevClose)).toFixed(2);
-    }
-    if (changePct === undefined && lastPrice !== '--' && prevClose && parseFloat(prevClose) !== 0) {
-      changePct = ((parseFloat(lastPrice) - parseFloat(prevClose)) / parseFloat(prevClose) * 100).toFixed(2);
-    }
-
-    change = change !== undefined ? parseFloat(change) : 0;
-    changePct = changePct !== undefined ? parseFloat(changePct) : 0;
-
-    var volume = realtime.volume || item.volume || '--';
-    var openInterest = realtime.open_interest || item.open_interest || '--';
-    var priceClass = change > 0 ? 'price-up' : (change < 0 ? 'price-down' : '');
-    var sign = change > 0 ? '+' : '';
-    var starred = isStarred(symbol);
-    var starClass = starred ? 'star-btn' : 'star-btn inactive';
-    var starIcon = starred ? '⭐' : '☆';
-
-    // 格式化数字
-    var priceDisplay = lastPrice !== '--' ? formatNumber(lastPrice, 2) : '--';
-    var volDisplay = volume !== '--' ? formatVolume(volume) : '--';
-    var oiDisplay = openInterest !== '--' ? formatVolume(openInterest) : '--';
-
-    html += '<tr class="clickable" onclick="goToKline(\'' + escapeHtml(symbol) + '\')">';
-    html += '<td><span class="' + starClass + '" onclick="event.stopPropagation();toggleStar(\'' + escapeHtml(symbol) + '\')">' + starIcon + '</span></td>';
-    html += '<td><strong>' + escapeHtml(symbol) + '</strong></td>';
-    html += '<td>' + escapeHtml(name) + '</td>';
-    html += '<td>' + escapeHtml(exchange) + '</td>';
-    html += '<td class="' + priceClass + '">' + priceDisplay + '</td>';
-    html += '<td class="' + priceClass + '">' + sign + change.toFixed(2) + '</td>';
-    html += '<td class="' + priceClass + '">' + sign + changePct.toFixed(2) + '%</td>';
-    html += '<td>' + volDisplay + '</td>';
-    html += '<td>' + oiDisplay + '</td>';
-    html += '<td><a href="/admin/kline/' + encodeURIComponent(symbol) + '/" onclick="event.stopPropagation()" style="color:#409EFF;">📊 K线</a></td>';
-    html += '</tr>';
-  });
-
-  tbody.innerHTML = html;
-}
-
-/**
- * ============================================================
- * 更新统计卡片
- * ============================================================
- */
-function updateStats() {
-  var items = state.symbols;
-  var total = state.totalCount;
-
-  var up = 0, down = 0, flat = 0;
-  items.forEach(function(item) {
-    var rt = item._realtime || {};
-    var change = rt.change_pct;
-    if (change === undefined && rt.price && rt.prev_close) {
-      change = ((rt.price - rt.prev_close) / rt.prev_close * 100);
-    }
-    if (change === undefined) {
-      flat++;
-    } else if (change > 0) {
-      up++;
-    } else if (change < 0) {
-      down++;
-    } else {
-      flat++;
-    }
-  });
-
-  document.getElementById('stat-total').textContent = total;
-  document.getElementById('stat-up').textContent = up;
-  document.getElementById('stat-down').textContent = down;
-  document.getElementById('stat-flat').textContent = flat;
-}
-
-/**
- * ============================================================
- * 渲染分页
- * ============================================================
- */
-function renderPagination() {
-  var container = document.getElementById('pagination');
-  var totalPages = state.totalPages;
-  var currentPage = state.currentPage;
-
-  if (totalPages <= 1) {
-    container.innerHTML = '';
-    return;
-  }
-
-  var html = '';
-  html += '<span class="page-info">共 ' + state.totalCount + ' 条</span>';
-  html += '<button ' + (currentPage <= 1 ? 'disabled' : '') + ' onclick="goToPage(' + (currentPage - 1) + ')">上一页</button>';
-
-  var startPage = Math.max(1, currentPage - 2);
-  var endPage = Math.min(totalPages, currentPage + 2);
-
-  if (startPage > 1) {
-    html += '<button onclick="goToPage(1)">1</button>';
-    if (startPage > 2) html += '<span class="page-info">...</span>';
-  }
-
-  for (var p = startPage; p <= endPage; p++) {
-    html += '<button class="' + (p === currentPage ? 'active' : '') + '" onclick="goToPage(' + p + ')">' + p + '</button>';
-  }
-
-  if (endPage < totalPages) {
-    if (endPage < totalPages - 1) html += '<span class="page-info">...</span>';
-    html += '<button onclick="goToPage(' + totalPages + ')">' + totalPages + '</button>';
-  }
-
-  html += '<button ' + (currentPage >= totalPages ? 'disabled' : '') + ' onclick="goToPage(' + (currentPage + 1) + ')">下一页</button>';
-  html += '<span class="page-info">每页 ' + state.pageSize + ' 条</span>';
-
-  container.innerHTML = html;
-}
-
-/**
- * ============================================================
- * 辅助函数
- * ============================================================
- */
-function goToPage(page) {
-  state.currentPage = page;
-  loadMarketData(page, state.currentKeyword, state.currentExchange);
-}
-
-function goToKline(symbol) {
-  window.location.href = '/admin/kline/' + encodeURIComponent(symbol) + '/';
-}
-
-function showLoading() {
-  document.getElementById('market-tbody').innerHTML = '<tr><td colspan="10" class="loading-overlay">⏳ 加载中...</td></tr>';
-}
-
-function showError(msg) {
-  document.getElementById('market-tbody').innerHTML = '<tr><td colspan="10" class="empty-state">' + msg + '</td></tr>';
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-function formatNumber(num, decimals) {
-  var n = parseFloat(num);
-  if (isNaN(n)) return '--';
-  return n.toLocaleString('zh-CN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-}
-
-function formatVolume(num) {
-  var n = parseInt(num);
-  if (isNaN(n)) return '--';
-  if (n >= 100000000) return (n / 100000000).toFixed(1) + '亿';
-  if (n >= 10000) return (n / 10000).toFixed(1) + '万';
-  return n.toLocaleString('zh-CN');
-}
-
-/**
- * ============================================================
- * 事件绑定
- * ============================================================
- */
-document.addEventListener('DOMContentLoaded', function() {
-  // 初始加载
-  loadMarketData(1);
-
-  // 搜索按钮
-  document.getElementById('search-btn').addEventListener('click', function() {
-    var keyword = document.getElementById('search-input').value;
-    state.currentKeyword = keyword;
-    loadMarketData(1, keyword, state.currentExchange);
-  });
-
-  // 输入框防抖搜索（300ms）
-  document.getElementById('search-input').addEventListener('input', function() {
-    var keyword = this.value;
-    if (state.searchTimer) clearTimeout(state.searchTimer);
-    state.searchTimer = setTimeout(function() {
-      state.currentKeyword = keyword;
-      loadMarketData(1, keyword, state.currentExchange);
-    }, 300);
-  });
-
-  // 回车搜索
-  document.getElementById('search-input').addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') {
-      if (state.searchTimer) clearTimeout(state.searchTimer);
-      state.currentKeyword = this.value;
-      loadMarketData(1, this.value, state.currentExchange);
-    }
-  });
-
-  // 刷新按钮
-  document.getElementById('refresh-btn').addEventListener('click', function() {
-    var btn = this;
-    btn.textContent = '⏳ 刷新中...';
-    btn.disabled = true;
-    loadMarketData(state.currentPage, state.currentKeyword, state.currentExchange);
-    setTimeout(function() {
-      btn.textContent = '🔄 刷新行情';
-      btn.disabled = false;
-    }, 2000);
-  });
-
-  // Tab切换（按交易所）
-  document.querySelectorAll('.market-tab').forEach(function(tab) {
-    tab.addEventListener('click', function() {
-      document.querySelectorAll('.market-tab').forEach(function(t) { t.classList.remove('active'); });
-      this.classList.add('active');
-      var exchange = this.getAttribute('data-exchange');
-      state.currentExchange = exchange;
-      state.currentPage = 1;
-      state.currentKeyword = '';
-      document.getElementById('search-input').value = '';
-      loadMarketData(1, '', exchange);
-    });
-  });
-
-  // 自动刷新行情（每30秒）
-  state.autoRefreshTimer = setInterval(function() {
-    if (state.symbols.length > 0) {
-      fetchRealTimeQuotes(state.symbols);
-      var statusEl = document.getElementById('refresh-status');
-      if (statusEl) {
-        var now = new Date();
-        statusEl.textContent = '上次刷新: ' + now.toLocaleTimeString('zh-CN');
-        setTimeout(function() { statusEl.textContent = ''; }, 3000);
-      }
-    }
-  }, 30000);
-});
-</script>
+<script src="{% static 'js/market.js' %}"></script>
 {% endblock %}

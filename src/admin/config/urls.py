@@ -45,13 +45,16 @@ urlpatterns = [
     path("market/", views.market_view, name="market"),
     # 行情数据 API
     path("api/market/data/", views.market_data_api, name="market_data"),
+    path("api/market/indices/", views.market_indices_api, name="market_indices"),
+    path("api/market/batch-tick/", views.market_batch_tick_api, name="market_batch_tick"),
+    path("api/market/export/", views.market_export_api, name="market_export"),
 
     # ============================================================
     # 3. K线图 (Kline)
     # ============================================================
 
     # K线图页面
-    path("kline/", views.kline_view, name="kline_default"),
+    path("kline/", lambda request: views.kline_view(request, symbol="zs_000001"), name="kline_default"),
     path("kline/<str:symbol>/", views.kline_view, name="kline"),
     # K线数据 API
     path("api/kline/data/", views.kline_data_api, name="kline_data"),

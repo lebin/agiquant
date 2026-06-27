@@ -176,9 +176,25 @@ def market_view(request):
 
 
 @staff_member_required
-def kline_view(request, symbol="BTC_USDT"):
+def kline_view(request, symbol="zs_000001"):
     """K线图页面"""
-    return render(request, "kline.html", {"title": f"K线图 - {symbol}", "symbol": symbol})
+    symbol_name = ""
+    try:
+        from src.core.utils.symbol_registry import symbol_registry
+        info = symbol_registry.resolve_symbol(symbol)
+        if info:
+            symbol_name = info.get('name', '')
+        else:
+            info = symbol_registry.get_symbol(symbol)
+            if info:
+                symbol_name = info.name
+    except Exception:
+        pass
+    return render(request, "kline.html", {
+        "title": f"K线图 - {symbol}",
+        "symbol": symbol,
+        "symbol_name": symbol_name,
+    })
 
 
 @staff_member_required
@@ -205,6 +221,48 @@ def market_data_api(request):
 
 
 @staff_member_required
+def market_indices_api(request):
+    """获取重要股指默认行情（首页初始化用）"""
+    from src.core.data.data_source_factory import data_source_factory
+    DEFAULT_INDICES = [
+        ("zs_000001", "上证指数"),
+        ("zs_399001", "深证成指"),
+        ("zs_399006", "创业板指"),
+        ("zs_000300", "沪深300"),
+        ("zs_000016", "上证50"),
+        ("zs_000905", "中证500"),
+        ("zs_000852", "中证1000"),
+    ]
+    items = []
+    for code, name in DEFAULT_INDICES:
+        item = {"symbol": code, "name": name, "exchange": "INDEX", "market": "index"}
+        try:
+            ds = data_source_factory.get_data_source(code)
+            tick = ds.get_full_tick([code])
+            if tick and code in tick and tick[code] is not None:
+                q = tick[code]
+                prev_close = q.get('prev_close', q.get('close', 1))
+                last_price = q.get('last_price', 0)
+                change = last_price - prev_close
+                change_pct = (change / prev_close * 100) if prev_close != 0 else 0
+                item["_realtime"] = {
+                    "price": round(last_price, 2),
+                    "open": round(q.get('open', 0), 2),
+                    "high": round(q.get('high', 0), 2),
+                    "low": round(q.get('low', 0), 2),
+                    "prev_close": round(prev_close, 2),
+                    "change": round(change, 2),
+                    "change_pct": round(change_pct, 2),
+                    "volume": q.get('volume', 0),
+                    "amount": q.get('amount', 0),
+                }
+        except Exception:
+            pass
+        items.append(item)
+    return JsonResponse({"code": 0, "data": {"items": items, "total": len(items)}})
+
+
+@staff_member_required
 def kline_data_api(request):
     """K线数据 API"""
     from src.api.market_api import get_kline_data
@@ -213,6 +271,93 @@ def kline_data_api(request):
     limit = int(request.GET.get("limit", 100))
     result = _safe_call(get_kline_data, symbol=symbol, period=period, limit=limit)
     return _json_response(result)
+
+
+@csrf_exempt
+@staff_member_required
+def market_batch_tick_api(request):
+    """批量获取实时行情 API"""
+    from src.core.data.data_source_factory import data_source_factory
+    try:
+        data = json.loads(request.body) if request.body else {}
+        symbols = data.get("symbols", [])
+        if not symbols:
+            return JsonResponse({"code": -1, "message": "缺少 symbols 参数"})
+
+        quotes = {}
+        for symbol in symbols:
+            try:
+                ds = data_source_factory.get_data_source(symbol)
+                tick = ds.get_full_tick([symbol])
+                if tick and symbol in tick and tick[symbol] is not None:
+                    q = tick[symbol]
+                    prev_close = q.get('prev_close', q.get('close', 1))
+                    last_price = q.get('last_price', 0)
+                    change = last_price - prev_close
+                    change_pct = (change / prev_close * 100) if prev_close != 0 else 0
+                    quotes[symbol] = {
+                        "symbol": symbol,
+                        "price": round(last_price, 2),
+                        "open": round(q.get('open', 0), 2),
+                        "high": round(q.get('high', 0), 2),
+                        "low": round(q.get('low', 0), 2),
+                        "prev_close": round(prev_close, 2),
+                        "change": round(change, 2),
+                        "change_pct": round(change_pct, 2),
+                        "volume": q.get('volume', 0),
+                        "amount": q.get('amount', 0),
+                        "bid_price": round(q.get('bid_price', 0), 2),
+                        "ask_price": round(q.get('ask_price', 0), 2),
+                    }
+            except Exception:
+                pass
+
+        return JsonResponse({"code": 0, "data": quotes})
+    except Exception as e:
+        return JsonResponse({"code": -1, "message": str(e)})
+
+
+@staff_member_required
+def market_export_api(request):
+    """行情数据导出 API（CSV）"""
+    from django.http import HttpResponse
+    symbols_str = request.GET.get("symbols", "")
+    symbols = [s.strip() for s in symbols_str.split(",") if s.strip()]
+    if not symbols:
+        return JsonResponse({"code": -1, "message": "缺少 symbols 参数"})
+
+    from src.core.data.data_source_factory import data_source_factory
+    rows = [["代码", "名称", "最新价", "涨跌额", "涨跌幅(%)", "成交量", "开盘价", "最高价", "最低价"]]
+    for symbol in symbols:
+        try:
+            ds = data_source_factory.get_data_source(symbol)
+            tick = ds.get_full_tick([symbol])
+            if tick and symbol in tick and tick[symbol] is not None:
+                q = tick[symbol]
+                prev_close = q.get('prev_close', q.get('close', 1))
+                last_price = q.get('last_price', 0)
+                change = last_price - prev_close
+                change_pct = (change / prev_close * 100) if prev_close != 0 else 0
+                rows.append([
+                    symbol, "",
+                    f"{last_price:.2f}",
+                    f"{change:.2f}",
+                    f"{change_pct:.2f}",
+                    str(q.get('volume', 0)),
+                    f"{q.get('open', 0):.2f}",
+                    f"{q.get('high', 0):.2f}",
+                    f"{q.get('low', 0):.2f}",
+                ])
+        except Exception:
+            pass
+
+    import csv
+    response = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+    response["Content-Disposition"] = "attachment; filename=market_export.csv"
+    writer = csv.writer(response)
+    for row in rows:
+        writer.writerow(row)
+    return response
 
 
 # ============================================================

@@ -5,16 +5,18 @@
 -->
 <!--
   ============================================================
-  K线图页面
+  K线图页面（V2 - 专业版）
   ============================================================
   功能：
-  1. 品种切换
-  2. K线周期切换（日线/周线/月线/小时）
-  3. K线图展示（含成交量副图）
-  4. 品种信息显示
-
-  数据来源：
-  - GET /admin/api/kline/data/ 获取K线数据
+  1. K线图表（MA5/MA10/MA20 均线）
+  2. 成交量（颜色跟随K线方向）
+  3. 技术指标副图（MACD/RSI 可切换）
+  4. 十字光标 + OHLCV详情浮窗
+  5. dataZoom 滚动缩放
+  6. 品种搜索自动补全
+  7. 周期切换（1m/5m/15m/30m/1h/4h/1d/1w/1M）
+  8. 全屏模式
+  9. 键盘快捷键（R=刷新, F=全屏, Esc=关闭搜索）
   ============================================================
 -->
 
@@ -27,21 +29,110 @@
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/custom.css' %}">
 <style>
-    .kline-controls { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:15px 0; }
-    .kline-controls select, .kline-controls input {
-        padding:6px 12px; border:1px solid #dcdfe6; border-radius:4px;
+    .kline-toolbar {
+        display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+        padding: 12px 16px; background: #fff; border-radius: 8px;
+        margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.05);
     }
+    .kline-toolbar .symbol-input-wrap {
+        position: relative; display: inline-block; flex: 1; min-width: 200px; max-width: 320px;
+    }
+    .kline-toolbar input[type="text"] {
+        width: 100%; padding: 8px 12px; border: 1px solid #dcdfe6; border-radius: 6px;
+        font-size: 13px; outline: none; transition: border-color 0.2s;
+    }
+    .kline-toolbar input[type="text"]:focus { border-color: #409EFF; }
+    #symbol-suggestions {
+        display: none; position: absolute; top: 100%; left: 0; right: 0;
+        max-height: 320px; overflow-y: auto; background: #fff;
+        border: 1px solid #e4e7ed; border-radius: 6px;
+        box-shadow: 0 6px 20px rgba(0,0,0,0.12); z-index: 9999;
+    }
+    .suggestion-item {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 8px 12px; cursor: pointer; border-bottom: 1px solid #f5f5f5;
+        transition: background 0.1s;
+    }
+    .suggestion-item:last-child { border-bottom: none; }
+    .suggestion-item:hover { background: #f0f7ff; }
+    .suggestion-main strong { font-size: 13px; color: #303133; }
+    .suggestion-name { font-size: 12px; color: #909399; margin-left: 6px; }
+    .suggestion-tag {
+        font-size: 11px; color: #c0c4cc; padding: 1px 6px;
+        border-radius: 3px; background: #f5f7fa;
+    }
+
+    .period-group { display: inline-flex; gap: 2px; }
     .period-btn {
-        padding:6px 14px; border:1px solid #dcdfe6; border-radius:4px;
-        background:#fff; cursor:pointer; transition:all 0.2s;
+        padding: 5px 10px; border: 1px solid #e4e7ed; border-radius: 4px;
+        background: #fff; cursor: pointer; font-size: 12px; color: #606266;
+        transition: all 0.15s;
     }
-    .period-btn:hover { border-color:#409EFF; color:#409EFF; }
-    .period-btn.active { background:#409EFF; color:#fff; border-color:#409EFF; }
-    .kline-info { background:#f5f7fa; padding:10px 16px; border-radius:4px; margin-bottom:15px; }
-    .kline-info span { margin-right:20px; }
-    .kline-info .price { font-weight:600; color:#409EFF; }
-    .kline-info .change-up { color:#67c23a; }
-    .kline-info .change-down { color:#f56c6c; }
+    .period-btn:hover { border-color: #409EFF; color: #409EFF; }
+    .period-btn.active {
+        background: #409EFF; color: #fff; border-color: #409EFF; font-weight: 600;
+    }
+
+    .indicator-group { display: inline-flex; gap: 2px; }
+    .indicator-btn {
+        padding: 5px 10px; border: 1px solid #e4e7ed; border-radius: 4px;
+        background: #fff; cursor: pointer; font-size: 12px; color: #606266;
+        transition: all 0.15s;
+    }
+    .indicator-btn:hover { border-color: #e6a23c; color: #e6a23c; }
+    .indicator-btn.active {
+        background: #e6a23c; color: #fff; border-color: #e6a23c; font-weight: 600;
+    }
+
+    .toolbar-action {
+        display: inline-flex; align-items: center; gap: 4px;
+        padding: 5px 12px; border: 1px solid #dcdfe6; border-radius: 6px;
+        background: #fff; cursor: pointer; font-size: 12px; color: #606266;
+        transition: all 0.15s;
+    }
+    .toolbar-action:hover { border-color: #409EFF; color: #409EFF; }
+    .toolbar-sep { width: 1px; height: 24px; background: #e4e7ed; margin: 0 2px; }
+
+    .kline-info-bar {
+        display: flex; gap: 20px; padding: 10px 16px;
+        background: #fff; border-radius: 8px; margin-bottom: 12px;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.05); flex-wrap: wrap; align-items: baseline;
+    }
+    .kline-info-bar .info-title {
+        font-size: 16px; font-weight: 700; color: #303133;
+    }
+    .kline-info-bar .info-price {
+        font-size: 20px; font-weight: 700;
+    }
+    .kline-info-bar .info-change {
+        font-size: 14px; font-weight: 600;
+    }
+    .kline-info-bar .info-item {
+        display: inline-flex; flex-direction: column; gap: 1px;
+    }
+    .kline-info-bar .info-label {
+        font-size: 11px; color: #909399;
+    }
+    .kline-info-bar .info-value {
+        font-size: 13px; color: #303133; font-variant-numeric: tabular-nums;
+    }
+
+    .kline-chart-wrap {
+        background: #fff; border-radius: 8px; overflow: hidden;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+    }
+    #kline-chart {
+        width: 100%; height: 600px;
+    }
+
+    .empty-state {
+        text-align: center; padding: 48px 20px; color: #909399; font-size: 14px;
+    }
+    .empty-icon { font-size: 36px; margin-bottom: 8px; opacity: 0.5; }
+
+    .kline-hint {
+        padding: 6px 16px; font-size: 11px; color: #c0c4cc; text-align: center;
+    }
 </style>
 {% endblock %}
 
@@ -53,330 +144,96 @@
 {% block content %}
 <div id="content-main">
     <div class="module">
-        <h2>📈 K线图 - {{ symbol }}</h2>
+        <h2 id="kline-title">📈 K线图 - {{ symbol }}</h2>
 
-        <!--
-          ============================================================
-          品种信息
-          ============================================================
-        -->
-        <div class="kline-info" id="kline-info">
-            <span>📌 <span id="current-symbol-label">{{ symbol }}</span></span>
-            <span>最新价: <span class="price" id="last-price">--</span></span>
-            <span>涨跌幅: <span id="change-pct">--</span></span>
-        </div>
-
-        <!--
-          ============================================================
-          控制栏
-          ============================================================
-        -->
-        <div class="kline-controls">
-            <span style="font-weight:600;">品种:</span>
-            <div style="position:relative;display:inline-block;">
+        <!-- 工具栏 -->
+        <div class="kline-toolbar">
+            <div class="symbol-input-wrap">
                 <input type="text" id="symbol-input"
                        value="{{ symbol }}"
-                       placeholder="输入期货合约或股票代码搜索..."
-                       autocomplete="off"
-                       style="padding:6px 12px;border:1px solid #dcdfe6;border-radius:4px;width:280px;font-size:14px;">
-                <div id="symbol-suggestions" style="display:none;position:absolute;top:100%;left:0;right:0;max-height:300px;overflow-y:auto;background:#fff;border:1px solid #e4e7ed;border-radius:4px;box-shadow:0 4px 12px rgba(0,0,0,0.1);z-index:9999;"></div>
+                       placeholder="输入品种代码搜索..."
+                       autocomplete="off">
+                <div id="symbol-suggestions"></div>
             </div>
 
-            <span style="font-weight:600;margin-left:20px;">周期:</span>
-            <button class="period-btn" data-period="1m">1分钟</button>
-            <button class="period-btn active" data-period="1d">日线</button>
-            <button class="period-btn" data-period="1w">周线</button>
-            <button class="period-btn" data-period="1M">月线</button>
+            <div class="toolbar-sep"></div>
 
-            <button id="refresh-btn" style="padding:6px 16px;background:#409EFF;color:#fff;border:none;border-radius:4px;cursor:pointer;">🔄 加载</button>
+            <div class="period-group">
+                <button class="period-btn" data-period="1m">1分</button>
+                <button class="period-btn" data-period="5m">5分</button>
+                <button class="period-btn" data-period="15m">15分</button>
+                <button class="period-btn" data-period="30m">30分</button>
+                <button class="period-btn" data-period="1h">1时</button>
+                <button class="period-btn" data-period="4h">4时</button>
+                <button class="period-btn active" data-period="1d">日线</button>
+                <button class="period-btn" data-period="1w">周线</button>
+                <button class="period-btn" data-period="1M">月线</button>
+            </div>
+
+            <div class="toolbar-sep"></div>
+
+            <div class="indicator-group">
+                <button class="indicator-btn active" data-indicator="volume">VOL</button>
+                <button class="indicator-btn" data-indicator="macd">MACD</button>
+                <button class="indicator-btn" data-indicator="rsi">RSI</button>
+            </div>
+
+            <div class="toolbar-sep"></div>
+
+            <button id="refresh-btn" class="toolbar-action"><span>↻</span> 刷新</button>
+            <button id="fullscreen-btn" class="toolbar-action"><span>⛶</span> 全屏</button>
         </div>
 
-        <!--
-          ============================================================
-          K线图
-          ============================================================
-        -->
-        <div id="kline-chart" style="height:550px;width:100%;"></div>
+        <!-- 品种信息栏 -->
+        <div class="kline-info-bar">
+            <span class="info-title" id="info-symbol">{{ symbol }}</span>
+            <span class="info-item">
+                <span class="info-label">最新价</span>
+                <span class="info-price" id="last-price" style="color:#ef5350;">--</span>
+            </span>
+            <span class="info-item">
+                <span class="info-label">涨跌额</span>
+                <span class="info-change" id="price-change">--</span>
+            </span>
+            <span class="info-item">
+                <span class="info-label">涨跌幅</span>
+                <span class="info-change" id="price-change-pct">--</span>
+            </span>
+            <span class="info-item">
+                <span class="info-label">开盘</span>
+                <span class="info-value" id="price-open">--</span>
+            </span>
+            <span class="info-item">
+                <span class="info-label">最高</span>
+                <span class="info-value" id="price-high" style="color:#ef5350;">--</span>
+            </span>
+            <span class="info-item">
+                <span class="info-label">最低</span>
+                <span class="info-value" id="price-low" style="color:#26a69a;">--</span>
+            </span>
+            <span class="info-item">
+                <span class="info-label">昨收</span>
+                <span class="info-value" id="price-prev-close">--</span>
+            </span>
+            <span class="info-item">
+                <span class="info-label">成交量</span>
+                <span class="info-value" id="price-volume">--</span>
+            </span>
+        </div>
+
+        <!-- K线图 -->
+        <div class="kline-chart-wrap">
+            <div id="kline-chart"></div>
+        </div>
+
+        <div class="kline-hint">R 刷新 · F 全屏 · 滚轮缩放 · 左右拖拽平移</div>
     </div>
 </div>
-
-<!--
-  ============================================================
-  JavaScript 逻辑
-  ============================================================
--->
 <script>
-var chart = null;
-var currentSymbol = '{{ symbol }}';
-var currentPeriod = '1d';
-var searchTimer = null;
-var currentSearchResults = [];
-
-/**
- * 搜索品种（自动补全）
- */
-function searchSymbols(keyword) {
-    if (!keyword || keyword.trim().length === 0) {
-        hideSuggestions();
-        return;
-    }
-
-    var url = '/api/v1/symbol/search?q=' + encodeURIComponent(keyword.trim()) + '&limit=15';
-
-    fetch(url)
-        .then(function(r) { return r.json(); })
-        .then(function(resp) {
-            var items = resp.items || [];
-            currentSearchResults = items;
-            showSuggestions(items);
-        })
-        .catch(function(err) {
-            console.error('搜索品种失败:', err);
-            hideSuggestions();
-        });
-}
-
-/**
- * 显示下拉建议列表
- */
-function showSuggestions(items) {
-    var container = document.getElementById('symbol-suggestions');
-    if (!items || items.length === 0) {
-        container.style.display = 'none';
-        return;
-    }
-
-    var html = '';
-    items.forEach(function(item) {
-        var symbol = item.full_symbol || item.code || '';
-        var name = item.name || '';
-        var exchange = item.exchange || '';
-        var market = item.market || '';
-        var marketLabel = market === 'futures' ? '期货' : market === 'stock' ? '股票' : market === 'fund' ? '基金' : market === 'index' ? '指数' : '';
-        var code = item.code || '';
-
-        html += '<div class="suggestion-item" data-symbol="' + escapeHtml(symbol) + '" style="padding:8px 12px;cursor:pointer;border-bottom:1px solid #f0f0f0;display:flex;justify-content:space-between;align-items:center;">';
-        html += '<span><strong>' + escapeHtml(symbol) + '</strong> <span style="color:#909399;">' + escapeHtml(name) + '</span></span>';
-        html += '<span style="font-size:12px;color:#c0c4cc;">' + escapeHtml(marketLabel) + ' ' + escapeHtml(exchange) + '</span>';
-        html += '</div>';
-    });
-
-    container.innerHTML = html;
-    container.style.display = 'block';
-
-    // 绑定点击事件
-    container.querySelectorAll('.suggestion-item').forEach(function(el) {
-        el.addEventListener('mousedown', function(e) {
-            e.preventDefault(); // 防止 blur 先触发
-            var symbol = this.getAttribute('data-symbol');
-            selectSymbol(symbol);
-        });
-    });
-}
-
-/**
- * 隐藏下拉建议
- */
-function hideSuggestions() {
-    var container = document.getElementById('symbol-suggestions');
-    container.style.display = 'none';
-}
-
-/**
- * 选中品种
- */
-function selectSymbol(symbol) {
-    document.getElementById('symbol-input').value = symbol;
-    currentSymbol = symbol;
-    hideSuggestions();
-    loadKlineData();
-    // 更新URL（不刷新页面）
-    if (history.pushState) {
-        history.pushState(null, '', '/admin/kline/' + encodeURIComponent(symbol) + '/');
-    }
-}
-
-/**
- * 加载K线数据并渲染图表
- */
-function loadKlineData() {
-    var symbol = document.getElementById('symbol-input').value;
-    if (!symbol) return;
-
-    var period = document.querySelector('.period-btn.active').dataset.period;
-    currentSymbol = symbol;
-    currentPeriod = period;
-
-    var url = '/admin/api/kline/data/?symbol=' + encodeURIComponent(symbol) +
-              '&period=' + period + '&limit=100';
-
-    fetch(url)
-        .then(function(r) { return r.json(); })
-        .then(function(resp) {
-            // 兼容两种格式: {code, data} 或 {symbol, data}
-            var klineData = resp.data || resp;
-            if (klineData && klineData.data && klineData.data.length > 0) {
-                renderKline(klineData.data, symbol);
-                updateInfo(klineData.data);
-                document.getElementById('current-symbol-label').textContent = symbol;
-            } else {
-                var msg = '加载K线数据失败: 暂无数据';
-                if (resp.code && resp.code !== 0) {
-                    msg = '加载K线数据失败: ' + (resp.message || '未知错误');
-                }
-                console.log(msg, resp);
-                document.getElementById('current-symbol-label').textContent = symbol + ' (无数据)';
-            }
-        })
-        .catch(function(err) {
-            console.error('加载K线数据失败:', err);
-            alert('⚠️ 加载K线数据失败，请检查网络连接');
-        });
-}
-
-/**
- * 渲染K线图
- */
-function renderKline(data, symbol) {
-    if (!chart) {
-        var dom = document.getElementById('kline-chart');
-        chart = echarts.init(dom);
-    }
-
-    var dates = [];
-    var ohlc = [];
-    var volumes = [];
-
-    for (var i = 0; i < data.length; i++) {
-        var item = data[i];
-        dates.push(item.timestamp);
-        ohlc.push([item.open, item.close, item.low, item.high]);
-        volumes.push(item.volume);
-    }
-
-    var option = {
-        tooltip: {
-            trigger: 'axis',
-            axisPointer: { type: 'cross' }
-        },
-        grid: [
-            { left: '3%', right: '4%', top: '5%', height: '65%', containLabel: true },
-            { left: '3%', right: '4%', top: '75%', height: '15%', containLabel: true }
-        ],
-        xAxis: [
-            { type: 'category', data: dates, boundaryGap: false, gridIndex: 0 },
-            { type: 'category', data: dates, boundaryGap: false, gridIndex: 1 }
-        ],
-        yAxis: [
-            { type: 'value', gridIndex: 0, scale: true },
-            { type: 'value', gridIndex: 1, splitLine: { show: false } }
-        ],
-        series: [
-            {
-                name: 'K线',
-                type: 'candlestick',
-                data: ohlc,
-                xAxisIndex: 0,
-                yAxisIndex: 0,
-                itemStyle: {
-                    color: '#ef5350',
-                    color0: '#26a69a',
-                    borderColor: '#ef5350',
-                    borderColor0: '#26a69a'
-                }
-            },
-            {
-                name: '成交量',
-                type: 'bar',
-                data: volumes,
-                xAxisIndex: 1,
-                yAxisIndex: 1,
-                itemStyle: { color: '#409EFF' }
-            }
-        ]
-    };
-
-    chart.setOption(option);
-    chart.resize();
-
-    // 窗口自适应
-    window.addEventListener('resize', function() {
-        if (chart) chart.resize();
-    });
-}
-
-/**
- * 更新品种信息
- */
-function updateInfo(data) {
-    if (!data || data.length === 0) return;
-
-    // 更新品种标签
-    document.getElementById('current-symbol-label').textContent = currentSymbol;
-
-    var last = data[data.length - 1];
-    document.getElementById('last-price').textContent = last.close || '--';
-
-    var change = ((last.close - last.open) / last.open * 100) || 0;
-    var el = document.getElementById('change-pct');
-    var sign = change >= 0 ? '+' : '';
-    el.textContent = sign + change.toFixed(2) + '%';
-    el.className = change >= 0 ? 'change-up' : 'change-down';
-}
-
-// 页面加载完成后初始化
-document.addEventListener('DOMContentLoaded', function() {
-    loadKlineData();
-
-    // 品种搜索输入框
-    var symbolInput = document.getElementById('symbol-input');
-    symbolInput.addEventListener('input', function() {
-        if (searchTimer) clearTimeout(searchTimer);
-        var keyword = this.value;
-        searchTimer = setTimeout(function() {
-            searchSymbols(keyword);
-        }, 200);
-    });
-
-    symbolInput.addEventListener('focus', function() {
-        if (this.value.trim().length > 0) {
-            searchSymbols(this.value);
-        }
-    });
-
-    symbolInput.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter') {
-            if (searchTimer) clearTimeout(searchTimer);
-            hideSuggestions();
-            loadKlineData();
-            if (history.pushState) {
-                history.pushState(null, '', '/admin/kline/' + encodeURIComponent(this.value) + '/');
-            }
-        }
-    });
-
-    // 点击其他地方关闭建议
-    document.addEventListener('click', function(e) {
-        var input = document.getElementById('symbol-input');
-        var suggestions = document.getElementById('symbol-suggestions');
-        if (e.target !== input && !suggestions.contains(e.target)) {
-            hideSuggestions();
-        }
-    });
-
-    // 周期按钮切换
-    document.querySelectorAll('.period-btn').forEach(function(btn) {
-        btn.addEventListener('click', function() {
-            document.querySelectorAll('.period-btn').forEach(function(b) {
-                b.classList.remove('active');
-            });
-            this.classList.add('active');
-            loadKlineData();
-        });
-    });
-
-    // 刷新按钮
-    document.getElementById('refresh-btn').addEventListener('click', loadKlineData);
-});
+    window._klineSymbolName = "{{ symbol_name|default:"" }}";
 </script>
+{% endblock %}
+
+{% block extrascript %}
+<script src="{% static 'js/kline.js' %}"></script>
 {% endblock %}
