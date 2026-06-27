@@ -157,7 +157,8 @@ async def kline_data(
     current_user: dict = Depends(get_current_user)
 ):
     from src.api.market_api import get_kline_data
-    return await _safe_call(get_kline_data, symbol=symbol, period=period, limit=limit)
+    return await _safe_call(get_kline_data, symbol=symbol, period=period, limit=limit,
+                           start_date=None, end_date=None)
 
 
 @router.get("/kline/tick/{symbol}")
@@ -257,7 +258,7 @@ async def backtest_tasks(
 ):
     from src.api.backtest_engine_api import list_backtest_tasks
     return await _safe_call(list_backtest_tasks, page=page, page_size=page_size,
-                      instance_id=instance_id)
+                      instance_id=instance_id, current_user=current_user)
 
 
 # ============================================================

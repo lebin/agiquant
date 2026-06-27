@@ -57,6 +57,7 @@ from .factor_api import router as factor_router
 from .audit_api import router as audit_router
 from .health_api import router as health_router
 from .admin_api import router as admin_router
+from .symbol_search_api import router as symbol_search_router
 
 # ==================== 创建 v1 路由 ====================
 router = APIRouter(prefix="/v1")
@@ -93,6 +94,9 @@ router.include_router(backtest_engine_router, prefix="/backtest", tags=["回测�
 
 # 代码规范
 router.include_router(symbol_router, prefix="/symbol", tags=["代码规范"])
+
+# 智能品种搜索
+router.include_router(symbol_search_router, prefix="/symbol-search", tags=["品种搜索"])
 
 # 费用计算
 router.include_router(fee_router, prefix="/fee", tags=["费用计算"])

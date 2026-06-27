@@ -188,12 +188,28 @@ class ConfigCenter:
         Returns:
             'futures' 或 'stock'
         """
-        if '.' not in symbol:
+        # 1. 带交易所后缀的格式: jm.DCE, rb2501.SHFE
+        if '.' in symbol:
+            exchange = symbol.split('.')[1].upper()
+            futures_exchanges = ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']
+            if exchange in futures_exchanges:
+                return "futures"
             return "stock"
 
-        exchange = symbol.split('.')[1].upper()
-        futures_exchanges = ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']
+        # 2. 纯代码格式: jm, jm09, jm2609, rb2501
+        # 期货合约代码特征: 纯字母(品种) 或 字母+数字(合约)
+        import re
+        # 匹配: 纯字母(jm) 或 字母+2-4位数字(jm09, jm2609, rb2501)
+        if re.match(r'^[a-zA-Z]+(\d{2,4})?$', symbol):
+            # 检查是否在期货品种列表中（大小写不敏感）
+            try:
+                from src.config.futures_config_manager import FuturesConfigManager
+                manager = FuturesConfigManager()
+                prod_code = re.match(r'^([a-zA-Z]+)', symbol).group(1).upper()
+                # 尝试大写和原始大小写
+                if manager.get_config(prod_code) or manager.get_config(symbol.upper()):
+                    return "futures"
+            except Exception:
+                pass
 
-        if exchange in futures_exchanges:
-            return "futures"
         return "stock"

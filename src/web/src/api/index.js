@@ -57,3 +57,9 @@ export const saveCustomStrategy = (data) => request.post('/admin/custom-strategy
 export const verifyStrategy = (id) => request.post(`/admin/custom-strategy/${id}/verify`)
 export const deployStrategy = (id, data) => request.post(`/admin/custom-strategy/${id}/deploy`, data)
 export const exportStrategy = (data) => request.post('/admin/export', data)
+
+// 智能品种搜索
+export const searchSymbols = (params) => request.get('/symbol-search/search', { params })
+export const resolveSymbol = (symbol) => request.get('/symbol-search/resolve', { params: { symbol } })
+export const getMainContract = (prodCode) => request.get('/symbol-search/main-contract', { params: { prod_code: prodCode } })
+export const getSymbolDataSources = (symbol) => request.get('/symbol-search/data-sources', { params: { symbol } })

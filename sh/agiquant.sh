@@ -342,34 +342,15 @@ cmd_init_db() {
         warn "init_db.py 不存在，跳过"
     fi
 
-    # 初始化 Django 表（用户认证）
-    info "初始化 Django 认证表..."
+    # 初始化用户表
+    info "初始化用户认证表..."
     python3 -c "
 import os, sys
-os.environ['DJANGO_SETTINGS_MODULE'] = 'src.admin.config.settings'
-sys.path.insert(0, '$PROJECT_ROOT/src/admin')
-import django
-django.setup()
-from django.core.management import call_command
-call_command('migrate', '--run-syncdb', verbosity=0)
-print('Django 表初始化完成')
-" 2>/dev/null || warn "Django 表初始化跳过"
-
-    # 创建默认管理员
-    info "检查管理员用户..."
-    python3 -c "
-import os, sys
-os.environ['DJANGO_SETTINGS_MODULE'] = 'src.admin.config.settings'
-sys.path.insert(0, '$PROJECT_ROOT/src/admin')
-import django
-django.setup()
-from django.contrib.auth.models import User
-if not User.objects.filter(username='admin').exists():
-    User.objects.create_superuser('admin', 'admin@agiquant.com', 'admin123')
-    print('已创建默认管理员: admin')
-else:
-    print('管理员用户已存在')
-" 2>/dev/null || true
+os.environ['AITRADING_MASTER_KEY'] = 'init'
+sys.path.insert(0, '$PROJECT_ROOT')
+from src.auth.service import auth_service
+print('用户表初始化完成')
+" 2>/dev/null || warn "用户表初始化跳过"
 
     echo ""
     success "数据库初始化完成"
@@ -384,21 +365,19 @@ cmd_create_user() {
 
     python3 -c "
 import os, sys
-os.environ['DJANGO_SETTINGS_MODULE'] = 'src.admin.config.settings'
-sys.path.insert(0, '$PROJECT_ROOT/src/admin')
-import django
-django.setup()
-
-from django.contrib.auth.models import User
+os.environ['AITRADING_MASTER_KEY'] = 'create_user'
+sys.path.insert(0, '$PROJECT_ROOT')
+from src.auth.service import auth_service
 
 username = input('用户名: ')
 password = input('密码: ')
 email = input('邮箱 (可选): ') or ''
 
-if User.objects.filter(username=username).exists():
+existing = auth_service.get_user_by_username(username)
+if existing:
     print(f'用户 {username} 已存在')
 else:
-    User.objects.create_superuser(username, email or f'{username}@agiquant.com', password)
+    user = auth_service.create_user(username, password, email, is_superuser=True)
     print(f'用户 {username} 创建成功')
 "
 }
@@ -582,7 +561,7 @@ cmd_help() {
     echo "  check           执行环境检查（不启动服务）"
     echo ""
     echo "数据库管理:"
-    echo "  init-db         初始化数据库（含Django认证表）"
+    echo "  init-db         初始化数据库（含用户认证表）"
     echo "  create-user     创建管理员用户"
     echo ""
     echo "检查项:"

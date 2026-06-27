@@ -233,12 +233,38 @@ class SymbolManager:
     # ==================== 代码格式转换 ====================
 
     def to_tqsdk(self, symbol: str) -> str:
-        """转换为 TqSdk 格式"""
-        info = self.parse_symbol(symbol)
-        if info['type'] != 'futures':
-            raise ValueError(f"TqSdk 只支持期货: {symbol}")
-        tqsdk_exchange = self.exchange_mapping.get(info['exchange'], info['exchange'])
-        return f"{tqsdk_exchange}.{info['code']}"
+        """
+        转换为 TqSdk 格式
+
+        支持多种输入格式:
+        - jm2609.DCE → DCE.jm2609
+        - jm2609 → 自动查找交易所后转换
+        - jm → 品种代码，自动查找
+        """
+        # 如果已有交易所后缀，直接解析
+        if '.' in symbol:
+            info = self.parse_symbol(symbol)
+            if info['type'] != 'futures':
+                raise ValueError(f"TqSdk 只支持期货: {symbol}")
+            tqsdk_exchange = self.exchange_mapping.get(info['exchange'], info['exchange'])
+            return f"{tqsdk_exchange}.{info['code']}"
+
+        # 没有交易所后缀，从期货配置中查找
+        import re
+        prod_code = re.sub(r'\d+', '', symbol).upper()
+
+        try:
+            from src.config.futures_config_manager import FuturesConfigManager
+            manager = FuturesConfigManager()
+            config = manager.get_config(prod_code)
+            if config:
+                exchange = config.get('exchange', '').upper()
+                tqsdk_exchange = self.exchange_mapping.get(exchange, exchange)
+                return f"{tqsdk_exchange}.{symbol}"
+        except Exception:
+            pass
+
+        raise ValueError(f"无法转换为TqSdk格式: {symbol}")
 
     def to_xtquant(self, symbol: str) -> str:
         """转换为 miniQMT 格式"""

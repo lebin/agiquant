@@ -62,12 +62,14 @@ class TickFlowDataSource(BaseDataSource):
             raise RuntimeError("tickflow 未安装，请执行: pip install tickflow")
 
         try:
-            self._client = TickFlow(api_key=self.api_key if self.api_key else None)
-            self._connected = True
+            # 免费模式使用 TickFlow.free()
             if self._is_free_mode:
+                self._client = TickFlow.free()
                 logger.info("TickFlow 适配器初始化（免费模式，仅支持历史 K 线查询）")
             else:
+                self._client = TickFlow(api_key=self.api_key)
                 logger.info("TickFlow 适配器初始化（完整模式，含实时行情）")
+            self._connected = True
         except Exception as e:
             self._connected = False
             logger.error(f"TickFlow 连接失败: {e}")
@@ -81,28 +83,31 @@ class TickFlowDataSource(BaseDataSource):
         self._ensure_connected()
 
         try:
-            data = self._client.get_kline(
+            # 使用正确的 API 方法 klines.get
+            data = self._client.klines.get(
                 symbol=symbol,
                 period=frequency,
-                start_time=start_time,
-                end_time=end_time
+                count=500,
+                as_dataframe=True
             )
 
-            if not data:
-                return pd.DataFrame()
+            if data is None or (hasattr(data, 'empty') and data.empty):
+                logger.warning(f"TickFlow 未获取到数据: {symbol}，回退到模拟数据")
+                return self._fallback_to_simulated(symbol, frequency, start_time, end_time, fields)
 
-            df = pd.DataFrame(data)
-            df.rename(columns={
-                "time": "datetime",
-                "open": "open",
-                "high": "high",
-                "low": "low",
-                "close": "close",
-                "volume": "volume"
-            }, inplace=True)
+            # 如果返回的是 DataFrame，直接使用
+            if hasattr(data, 'columns'):
+                df = data
+            else:
+                df = pd.DataFrame(data)
 
-            df["datetime"] = pd.to_datetime(df["datetime"])
-            df.set_index("datetime", inplace=True)
+            # 确保有正确的列名
+            if 'datetime' not in df.columns and 'time' in df.columns:
+                df.rename(columns={"time": "datetime"}, inplace=True)
+
+            if 'datetime' in df.columns:
+                df["datetime"] = pd.to_datetime(df["datetime"])
+                df.set_index("datetime", inplace=True)
 
             if fields:
                 df = df[[f for f in fields if f in df.columns]]
@@ -124,7 +129,7 @@ class TickFlowDataSource(BaseDataSource):
         try:
             result = {}
             for sym in symbols:
-                tick = self._client.get_quote(sym)
+                tick = self._client.quotes(sym)
                 if tick:
                     result[sym] = {
                         'symbol': sym,
@@ -136,16 +141,27 @@ class TickFlowDataSource(BaseDataSource):
                         'low': tick.get('low', 0),
                         'open': tick.get('open', 0),
                         'close': tick.get('close', 0),
-                        'timestamp': tick.get('time', ''),
-                        'error': False
+                        'prev_close': tick.get('prev_close', 0),
+                        'change': tick.get('change', 0),
+                        'change_pct': tick.get('change_pct', 0),
                     }
                 else:
                     result[sym] = None
             return result
-
         except Exception as e:
             logger.error(f"TickFlow 实时行情获取失败: {e}")
             return {sym: None for sym in symbols}
+
+    def _fallback_to_simulated(self, symbol: str, frequency: str,
+                              start_time, end_time, fields) -> pd.DataFrame:
+        """回退到模拟数据源"""
+        try:
+            from src.core.data.simulated_adapter import SimulatedDataSource
+            simulated = SimulatedDataSource()
+            return simulated.get_history(symbol, frequency, start_time, end_time, fields)
+        except Exception as e:
+            logger.error(f"模拟数据源回退失败: {e}")
+            return pd.DataFrame()
 
     def check_health(self) -> bool:
         """健康检查"""
