@@ -39,18 +39,21 @@ class ConfigCenter:
         self.config_file = Path("data/config.json")
         self.default_config = {
             "default_data_source": {
-                "futures": "tqsdk",      # ★ 默认数据源：天勤量化（期货）
-                "stock": "tickflow"      # ★ 默认数据源：TickFlow（股票）
+                "futures": "sina",        # ★ 默认数据源：新浪实盘（期货）
+                "stock": "tencent"        # ★ 默认数据源：腾讯实盘（股票）
             },
             "default_trading_source": {
-                "futures": "simulated",
-                "stock": "simulated"
+                "futures": "builtin",
+                "stock": "builtin"
             },
             "current_data_source": {},
             "current_trading_source": {},
             # 所有支持的数据源/交易接口信息
             "source_support": {
-                "simulated": {"data": True, "trade": False, "markets": ["futures", "stock"]},
+                "builtin": {"data": True, "trade": False, "markets": ["futures", "stock"]},
+                "sina": {"data": True, "trade": False, "markets": ["futures"]},
+                "sohu": {"data": True, "trade": False, "markets": ["index"]},
+                "tencent": {"data": True, "trade": False, "markets": ["stock", "fund"]},
                 "tqsdk": {"data": True, "trade": True, "markets": ["futures"]},
                 "ctp": {"data": True, "trade": True, "markets": ["futures"]},
                 "xtquant": {"data": True, "trade": True, "markets": ["stock", "fund", "index", "option"]},
@@ -100,7 +103,7 @@ class ConfigCenter:
             return self.default_config["current_data_source"][symbol]
 
         market_type = self._get_market_type(symbol)
-        return self.default_config["default_data_source"].get(market_type, "simulated")
+        return self.default_config["default_data_source"].get(market_type, "builtin")
 
     def set_data_source(self, symbol: str, source_name: str):
         """
@@ -136,7 +139,7 @@ class ConfigCenter:
             return self.default_config["current_trading_source"][symbol]
 
         market_type = self._get_market_type(symbol)
-        return self.default_config["default_trading_source"].get(market_type, "simulated")
+        return self.default_config["default_trading_source"].get(market_type, "builtin")
 
     def set_trading_source(self, symbol: str, source_name: str):
         """

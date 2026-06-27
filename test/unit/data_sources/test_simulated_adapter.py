@@ -20,7 +20,7 @@
 import pytest
 import pandas as pd
 from unittest.mock import patch, MagicMock
-from src.core.data.simulated_adapter import SimulatedDataSource
+from src.core.data.builtin_adapter import BuiltinDataSource as SimulatedDataSource
 from src.config.settings import settings
 from test.fixtures.test_data import TEST_SYMBOLS, TEST_DATE_RANGE, TEST_PERIODS
 

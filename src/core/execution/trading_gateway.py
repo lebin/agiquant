@@ -19,9 +19,9 @@
 - 支持同一品种配置多个备用接口
 
 交易接口优先级规则（同市场多接口时自动选择）：
-    期货: ctp > tqsdk > myquant > ib > simulated
-    股票: xtquant > myquant > tiger > futu > ib > oes > simulated
-    基金: xtquant > futu > simulated
+    期货: ctp > tqsdk > myquant > ib > builtin
+    股票: xtquant > myquant > tiger > futu > ib > oes > builtin
+    基金: xtquant > futu > builtin
 """
 
 import time
@@ -39,12 +39,12 @@ from src.core.utils.logger import logger
 # ==================== 交易接口优先级配置 ====================
 
 TRADING_PRIORITY: Dict[str, List[str]] = {
-    "futures": ["ctp", "tqsdk", "myquant", "ib", "simulated"],
-    "stock":   ["xtquant", "myquant", "tiger", "futu", "ib", "oes", "simulated"],
-    "fund":    ["xtquant", "futu", "simulated"],
+    "futures": ["ctp", "tqsdk", "myquant", "ib", "builtin"],
+    "stock":   ["xtquant", "myquant", "tiger", "futu", "ib", "oes", "builtin"],
+    "fund":    ["xtquant", "futu", "builtin"],
     "index":   [],   # 指数不交易
-    "option":  ["xtquant", "simulated"],
-    "forex":   ["ib", "simulated"],
+    "option":  ["xtquant", "builtin"],
+    "forex":   ["ib", "builtin"],
 }
 
 
@@ -138,8 +138,8 @@ class TradingGateway:
         if name in self._executors:
             return self._executors[name]
 
-        if name == "simulated":
-            return None  # simulated 没有交易执行器
+        if name == "builtin":
+            return None  # builtin 没有交易执行器
 
         try:
             from src.core.execution.executor_factory import executor_factory
@@ -195,8 +195,8 @@ class TradingGateway:
             if name in exclude or name in self._disabled:
                 continue
 
-            # simulated 作为兜底
-            if name == "simulated":
+            # builtin 作为兜底
+            if name == "builtin":
                 return name
 
             with self._status_lock:
@@ -216,8 +216,8 @@ class TradingGateway:
             if status == ConnStatus.CONNECTED:
                 return name
 
-        # 全部不可用 → 返回 simulated（不执行交易，但需要明确告知）
-        return "simulated"
+        # 全部不可用 → 返回 builtin（不执行交易，但需要明确告知）
+        return "builtin"
 
     def _select_with_fallback(self, market_type: str) -> str:
         """选择接口，带排除列表的重试"""
@@ -226,7 +226,7 @@ class TradingGateway:
             name = self._select_executor(market_type, exclude)
             if name:
                 return name
-        return "simulated"
+        return "builtin"
 
     def _try_connect(self, name: str) -> bool:
         """
@@ -274,7 +274,7 @@ class TradingGateway:
         """执行一轮健康检查"""
         for priorities in TRADING_PRIORITY.values():
             for name in priorities:
-                if name == "simulated" or name in self._disabled:
+                if name == "builtin" or name in self._disabled:
                     continue
                 executor = self._get_executor(name)
                 if executor is None:
@@ -340,7 +340,7 @@ class TradingGateway:
 
         executor_name = self._select_with_fallback(mkt)
 
-        if executor_name == "simulated":
+        if executor_name == "builtin":
             return self._make_order_result(
                 status=OrderStatus.REJECTED,
                 error="无可用交易接口，所有接口均不可用",
@@ -379,7 +379,7 @@ class TradingGateway:
 
             # 尝试降级
             fallback = self._select_executor(mkt, exclude=[executor_name])
-            if fallback and fallback != executor_name and fallback != "simulated":
+            if fallback and fallback != executor_name and fallback != "builtin":
                 logger.info(f"下单降级: {executor_name} → {fallback}")
                 fallback_exec = self._get_executor(fallback)
                 if fallback_exec:
@@ -438,7 +438,7 @@ class TradingGateway:
             return {"success": False, "order_id": order_id, "error": "订单不存在"}
 
         executor_name = order.get("executor", "")
-        if not executor_name or executor_name == "simulated":
+        if not executor_name or executor_name == "builtin":
             with self._order_lock:
                 if order_id in self._orders:
                     self._orders[order_id]["status"] = OrderStatus.CANCELLED

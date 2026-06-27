@@ -4,6 +4,7 @@ dist/
 static/
 node_modules/*
 **/node_modules/
+temp/*
 
 #docs
 # docs/*

@@ -92,8 +92,8 @@ class TickFlowDataSource(BaseDataSource):
             )
 
             if data is None or (isinstance(data, pd.DataFrame) and data.empty) or (isinstance(data, list) and len(data) == 0):
-                logger.warning(f"TickFlow 未获取到数据: {symbol}，回退到模拟数据")
-                return self._fallback_to_simulated(symbol, frequency, start_time, end_time, fields)
+                logger.warning(f"TickFlow 未获取到数据: {symbol}，回退到内置数据源")
+                return self._fallback_to_builtin(symbol, frequency, start_time, end_time, fields)
 
             # 如果返回的是 DataFrame，直接使用
             if hasattr(data, 'columns'):
@@ -152,15 +152,15 @@ class TickFlowDataSource(BaseDataSource):
             logger.error(f"TickFlow 实时行情获取失败: {e}")
             return {sym: None for sym in symbols}
 
-    def _fallback_to_simulated(self, symbol: str, frequency: str,
+    def _fallback_to_builtin(self, symbol: str, frequency: str,
                               start_time, end_time, fields) -> pd.DataFrame:
-        """回退到模拟数据源"""
+        """回退到内置数据源"""
         try:
-            from src.core.data.simulated_adapter import SimulatedDataSource
-            simulated = SimulatedDataSource()
-            return simulated.get_history(symbol, frequency, start_time, end_time, fields)
+            from src.core.data.builtin_adapter import BuiltinDataSource
+            builtin = BuiltinDataSource()
+            return builtin.get_history(symbol, frequency, start_time, end_time, fields)
         except Exception as e:
-            logger.error(f"模拟数据源回退失败: {e}")
+            logger.error(f"内置数据源回退失败: {e}")
             return pd.DataFrame()
 
     def check_health(self) -> bool:

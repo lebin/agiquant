@@ -1,21 +1,43 @@
 {
   "default_data_source": {
-    "futures": "tqsdk",
-    "stock": "tickflow"
+    "futures": "sina",
+    "stock": "tencent"
   },
   "default_trading_source": {
-    "futures": "simulated",
-    "stock": "simulated"
+    "futures": "builtin",
+    "stock": "builtin"
   },
   "current_data_source": {},
   "current_trading_source": {},
   "source_support": {
-    "simulated": {
+    "builtin": {
       "data": true,
       "trade": false,
       "markets": [
         "futures",
         "stock"
+      ]
+    },
+    "sina": {
+      "data": true,
+      "trade": false,
+      "markets": [
+        "futures"
+      ]
+    },
+    "sohu": {
+      "data": true,
+      "trade": false,
+      "markets": [
+        "index"
+      ]
+    },
+    "tencent": {
+      "data": true,
+      "trade": false,
+      "markets": [
+        "stock",
+        "fund"
       ]
     },
     "tqsdk": {

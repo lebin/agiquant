@@ -7,9 +7,9 @@
 数据源工厂 - 自动懒加载
 
 设计原则（核心）：
-1. 启动时只注册模拟数据源（无第三方依赖）
+1. 启动时只注册内置数据源（无第三方依赖）
 2. 第三方数据源适配器在首次调用时动态加载
-3. 加载失败时自动回退到模拟数据源
+3. 加载失败时自动回退到内置数据源
 4. 不调用任何第三方认证功能（login/connect）
 
 懒加载机制：
@@ -48,19 +48,19 @@ class DataSourceFactory:
         # 适配器配置（模块路径, 类名）
         self._adapter_imports: List[Tuple[str, str, str]] = []
 
-        # 注册模拟数据源（无需第三方依赖）
-        self._register_simulated()
+        # 注册内置数据源（无需第三方依赖）
+        self._register_builtin()
 
         # 配置所有可用的适配器（仅记录配置，不实际导入）
         self._configure_adapters()
 
         logger.debug("数据源工厂初始化完成（懒加载模式）")
 
-    def _register_simulated(self):
-        """注册模拟数据源（无第三方依赖）"""
-        from src.core.data.simulated_adapter import SimulatedDataSource
-        self._source_classes['simulated'] = SimulatedDataSource
-        logger.debug("模拟数据源已注册")
+    def _register_builtin(self):
+        """注册内置数据源（无第三方依赖）"""
+        from src.core.data.builtin_adapter import BuiltinDataSource
+        self._source_classes['builtin'] = BuiltinDataSource
+        logger.debug("内置数据源已注册")
 
     def _configure_adapters(self):
         """
@@ -140,7 +140,7 @@ class DataSourceFactory:
         获取数据源实例（自动选择可用的）
 
         首次调用时会触发适配器的动态加载。
-        如果指定的数据源不可用，自动回退到模拟数据源。
+        如果指定的数据源不可用，自动回退到内置数据源。
 
         Args:
             symbol: 品种代码
@@ -155,10 +155,10 @@ class DataSourceFactory:
         # 确保适配器已加载
         self._ensure_adapter_loaded(source_name)
 
-        # 如果指定的数据源不可用，回退到模拟数据源
+        # 如果指定的数据源不可用，回退到内置数据源
         if source_name not in self._source_classes:
-            logger.warning(f"数据源 {source_name} 不可用，回退到模拟数据源")
-            source_name = 'simulated'
+            logger.warning(f"数据源 {source_name} 不可用，回退到内置数据源")
+            source_name = 'builtin'
 
         return self._get_source(source_name, symbol)
 
@@ -191,9 +191,9 @@ class DataSourceFactory:
                 logger.info(f"数据源实例已创建: {source_name}")
             except Exception as e:
                 logger.error(f"创建数据源 {source_name} 失败: {e}")
-                if source_name != 'simulated':
-                    logger.warning(f"回退到模拟数据源")
-                    return self._get_source('simulated', symbol)
+                if source_name != 'builtin':
+                    logger.warning(f"回退到内置数据源")
+                    return self._get_source('builtin', symbol)
                 raise
 
         return self._sources[source_name]

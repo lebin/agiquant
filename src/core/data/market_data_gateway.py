@@ -19,12 +19,12 @@
 - 轻量级，无额外持久化依赖
 
 数据源优先级规则（同市场多源时自动选择）：
-    期货(实时): ctp > tqsdk > 新浪实盘 > tickflow > akshare > tushare > simulated
-    期货(历史): tqsdk > ctp > myquant > joinquant > ricequant > akshare > tushare > simulated
-    股票(实时): xtquant > 腾讯实盘 > tickflow > akshare > tushare > myquant > simulated
-    股票(历史): xtquant > myquant > joinquant > ricequant > akshare > tushare > simulated
-    指数(实时): xtquant > 搜狐实盘 > akshare > simulated
-    指数(历史): xtquant > akshare > simulated
+    期货(实时): 新浪实盘 > ctp > tqsdk > tickflow > akshare > tushare > builtin
+    期货(历史): tqsdk > ctp > myquant > joinquant > ricequant > akshare > tushare > builtin
+    股票(实时): 腾讯实盘 > xtquant > tickflow > akshare > tushare > myquant > builtin
+    股票(历史): xtquant > myquant > joinquant > ricequant > akshare > tushare > builtin
+    指数(实时): 搜狐实盘 > xtquant > akshare > builtin
+    指数(历史): xtquant > akshare > builtin
 """
 
 import time
@@ -43,21 +43,22 @@ from src.core.utils.logger import logger
 # ==================== 数据源优先级配置 ====================
 
 # 实时行情优先级（越靠前越优先）
+# 期货默认用新浪，股票默认用腾讯，指数默认用搜狐
 REALTIME_PRIORITY: Dict[str, List[str]] = {
-    "futures": ["ctp", "tqsdk", "sina", "tickflow", "akshare", "tushare", "simulated"],
-    "stock":   ["xtquant", "tencent", "tickflow", "akshare", "tushare", "myquant", "simulated"],
-    "fund":    ["xtquant", "tencent", "tickflow", "akshare", "tushare", "futu", "simulated"],
-    "index":   ["xtquant", "sohu", "akshare", "simulated"],
-    "option":  ["xtquant", "tickflow", "akshare", "simulated"],
+    "futures": ["sina", "ctp", "tqsdk", "tickflow", "akshare", "tushare", "builtin"],
+    "stock":   ["tencent", "xtquant", "tickflow", "akshare", "tushare", "myquant", "builtin"],
+    "fund":    ["tencent", "xtquant", "tickflow", "akshare", "tushare", "futu", "builtin"],
+    "index":   ["sohu", "xtquant", "akshare", "builtin"],
+    "option":  ["xtquant", "tickflow", "akshare", "builtin"],
 }
 
 # 历史数据优先级
 HISTORY_PRIORITY: Dict[str, List[str]] = {
-    "futures": ["tqsdk", "ctp", "myquant", "joinquant", "ricequant", "akshare", "tushare", "simulated"],
-    "stock":   ["xtquant", "myquant", "joinquant", "ricequant", "akshare", "tushare", "simulated"],
-    "fund":    ["xtquant", "myquant", "joinquant", "ricequant", "akshare", "tushare", "futu", "simulated"],
-    "index":   ["xtquant", "akshare", "simulated"],
-    "option":  ["xtquant", "simulated"],
+    "futures": ["tqsdk", "ctp", "myquant", "joinquant", "ricequant", "akshare", "tushare", "builtin"],
+    "stock":   ["xtquant", "myquant", "joinquant", "ricequant", "akshare", "tushare", "builtin"],
+    "fund":    ["xtquant", "myquant", "joinquant", "ricequant", "akshare", "tushare", "futu", "builtin"],
+    "index":   ["xtquant", "akshare", "builtin"],
+    "option":  ["xtquant", "builtin"],
 }
 
 
@@ -304,7 +305,7 @@ class MarketDataGateway:
             数据源名称，无可用返回 None
         """
         priorities = REALTIME_PRIORITY if is_realtime else HISTORY_PRIORITY
-        candidates = priorities.get(market_type, ["simulated"])
+        candidates = priorities.get(market_type, ["builtin"])
         exclude = exclude or []
 
         for name in candidates:
@@ -340,9 +341,9 @@ class MarketDataGateway:
             src = self._select_source(market_type, is_realtime, exclude)
             if src:
                 return src
-            # 所有源都不可用，默认 simulated
+            # 所有源都不可用，默认 builtin
             break
-        return "simulated"
+        return "builtin"
 
     # ==================== 公共接口 ====================
 
@@ -390,9 +391,9 @@ class MarketDataGateway:
                 results.update(tick)
             except Exception as e:
                 logger.error(f"获取实时行情失败 [{src_name}]: {e}")
-                # 降级到 simulated
+                # 降级到 builtin
                 try:
-                    tick = self._get_tick_via_adapter("simulated", syms)
+                    tick = self._get_tick_via_adapter("builtin", syms)
                     results.update(tick)
                 except Exception:
                     pass
@@ -457,7 +458,7 @@ class MarketDataGateway:
             合并去重后的 DataFrame
         """
         mkt, _ = self._classify_symbol(symbol)
-        priorities = HISTORY_PRIORITY.get(mkt, ["simulated"])
+        priorities = HISTORY_PRIORITY.get(mkt, ["builtin"])
         used_sources = []
         dfs = []
 
@@ -576,7 +577,7 @@ class MarketDataGateway:
         """
         mkt, _ = self._classify_symbol(symbol)
         priorities = REALTIME_PRIORITY if is_realtime else HISTORY_PRIORITY
-        return priorities.get(mkt, ["simulated"])
+        return priorities.get(mkt, ["builtin"])
 
     def disable_source(self, name: str):
         """禁用指定数据源"""

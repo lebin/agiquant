@@ -18,7 +18,7 @@
 import pytest
 from unittest.mock import patch, MagicMock
 from src.core.data.data_source_factory import DataSourceFactory
-from src.core.data.simulated_adapter import SimulatedDataSource
+from src.core.data.builtin_adapter import BuiltinDataSource
 from test.fixtures.test_data import TEST_SYMBOLS
 
 
@@ -32,19 +32,19 @@ class TestDataSourceFactory:
         assert factory1 is factory2, "应为同一实例"
         print("✅ 单例模式正常")
 
-    def test_simulated_registered(self):
-        """测试: 模拟数据源已注册"""
+    def test_builtin_registered(self):
+        """测试: 内置数据源已注册"""
         factory = DataSourceFactory()
-        assert 'simulated' in factory._source_classes, "模拟数据源应已注册"
-        assert factory._source_classes['simulated'] == SimulatedDataSource, "应为SimulatedDataSource"
-        print("✅ 模拟数据源已注册")
+        assert 'builtin' in factory._source_classes, "内置数据源应已注册"
+        assert factory._source_classes['builtin'] == BuiltinDataSource, "应为BuiltinDataSource"
+        print("✅ 内置数据源已注册")
 
-    def test_get_simulated_source(self):
-        """测试: 获取模拟数据源"""
+    def test_get_builtin_source(self):
+        """测试: 获取内置数据源"""
         factory = DataSourceFactory()
         source = factory.get_data_source(TEST_SYMBOLS['futures'])
-        assert isinstance(source, SimulatedDataSource), "应返回模拟数据源"
-        print("✅ 获取模拟数据源成功")
+        assert isinstance(source, BuiltinDataSource), "应返回内置数据源"
+        print("✅ 获取内置数据源成功")
 
     def test_get_all_available_sources(self):
         """测试: 获取所有可用数据源（第三方适配器可用性检测）"""
@@ -61,7 +61,7 @@ class TestDataSourceFactory:
         factory = DataSourceFactory()
 
         # 模拟适配器未加载
-        with patch.object(factory, '_source_classes', {'simulated': SimulatedDataSource}):
+        with patch.object(factory, '_source_classes', {'builtin': BuiltinDataSource}):
             with patch('builtins.__import__') as mock_import:
                 mock_module = MagicMock()
                 mock_adapter_class = MagicMock()
@@ -73,8 +73,8 @@ class TestDataSourceFactory:
                 assert 'myquant' in factory._source_classes, "适配器应已加载"
                 print("✅ 懒加载适配器成功")
 
-    def test_fallback_to_simulated(self):
-        """测试: 回退到模拟数据源"""
+    def test_fallback_to_builtin(self):
+        """测试: 回退到内置数据源"""
         factory = DataSourceFactory()
 
         # 模拟配置中心返回不可用的数据源
@@ -82,7 +82,7 @@ class TestDataSourceFactory:
             mock_get.return_value = 'unavailable_source'
 
             # 确保不可用源不在_source_classes中
-            with patch.object(factory, '_source_classes', {'simulated': SimulatedDataSource}):
+            with patch.object(factory, '_source_classes', {'builtin': BuiltinDataSource}):
                 source = factory.get_data_source(TEST_SYMBOLS['futures'])
-                assert isinstance(source, SimulatedDataSource), "应回退到模拟数据源"
-                print("✅ 自动回退到模拟数据源成功")
+                assert isinstance(source, BuiltinDataSource), "应回退到内置数据源"
+                print("✅ 自动回退到内置数据源成功")

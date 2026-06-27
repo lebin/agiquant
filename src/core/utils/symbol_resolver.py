@@ -238,7 +238,7 @@ class SymbolResolver:
             'name': '',
             'market': 'unknown',
             'exchange': '',
-            'data_source': 'simulated',
+            'data_source': 'builtin',
             'confidence': 'none',
         }
 
@@ -282,15 +282,19 @@ class SymbolResolver:
         market = symbol_info.get('market', '')
         exchange = symbol_info.get('exchange', '')
 
-        # 期货品种
+        # 期货品种 → 新浪
         if market == 'futures' or exchange in ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']:
-            return 'tqsdk'
+            return 'sina'
 
-        # 股票/基金/指数
-        if market in ['stock', 'fund', 'index'] or exchange in ['SSE', 'SZSE', 'BSE']:
-            return 'tickflow'
+        # 指数 → 搜狐
+        if market == 'index':
+            return 'sohu'
 
-        return 'simulated'
+        # 股票/基金 → 腾讯
+        if market in ['stock', 'fund'] or exchange in ['SSE', 'SZSE', 'BSE']:
+            return 'tencent'
+
+        return 'builtin'
 
     def get_main_contract(self, prod_code: str) -> str:
         """
@@ -321,7 +325,7 @@ class SymbolResolver:
         # 检查各数据源可用性
         from src.core.data.data_source_factory import data_source_factory
 
-        all_sources = ['simulated', 'akshare', 'tqsdk', 'tickflow', 'tushare']
+        all_sources = ['builtin', 'sina', 'sohu', 'tencent', 'akshare', 'tqsdk', 'tickflow', 'tushare']
 
         for source_name in all_sources:
             try:

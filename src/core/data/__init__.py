@@ -17,9 +17,9 @@
 - joinquant_adapter.py（JoinQuant）由工厂懒加载
 - ricequant_adapter.py（RiceQuant）由工厂懒加载
 
-模拟数据源（simulated）：
+内置数据源（builtin）：
 - 完全自包含，无任何外部依赖
-- 历史数据支持仿真加工（合规模式）
+- 历史数据支持仿真加工（合规模式，默认关闭）
 - 实时行情基于最后交易日仿真生成
 """
 
@@ -28,8 +28,8 @@ from .base_data_source import BaseDataSource
 from .data_source_factory import DataSourceFactory, data_source_factory
 from .data_source_health import DataSourceHealth
 
-# ==================== 模拟数据源（无第三方依赖） ====================
-from .simulated_adapter import SimulatedDataSource
+# ==================== 内置数据源（无第三方依赖） ====================
+from .builtin_adapter import BuiltinDataSource
 
 # ==================== 模拟数据模块（无第三方依赖） ====================
 from .simulated_data.data_loader import BuiltinDataLoader
@@ -45,8 +45,8 @@ __all__ = [
     'DataSourceFactory',
     'data_source_factory',
     'DataSourceHealth',
-    # 模拟数据源
-    'SimulatedDataSource',
+    # 内置数据源
+    'BuiltinDataSource',
     'BuiltinDataLoader',
     'KLineSimulator',
     'DataGenerator',

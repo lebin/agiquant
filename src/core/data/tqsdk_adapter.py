@@ -137,8 +137,8 @@ class TqSdkDataSource(BaseDataSource):
                 df = pd.DataFrame(ticks) if ticks is not None else pd.DataFrame()
 
             if df.empty:
-                logger.warning(f"TqSdk 未获取到数据: {symbol}，回退到模拟数据")
-                return self._fallback_to_simulated(symbol, frequency, start_time, end_time, fields)
+                logger.warning(f"TqSdk 未获取到数据: {symbol}，回退到内置数据源")
+                return self._fallback_to_builtin(symbol, frequency, start_time, end_time, fields)
 
             # TQSdk 返回的列名映射
             col_mapping = {
@@ -160,19 +160,19 @@ class TqSdkDataSource(BaseDataSource):
             return df
 
         except Exception as e:
-            logger.warning(f"TqSdk 获取历史数据失败: {e}，回退到模拟数据")
-            return self._fallback_to_simulated(symbol, frequency, start_time, end_time, fields)
+            logger.warning(f"TqSdk 获取历史数据失败: {e}，回退到内置数据源")
+            return self._fallback_to_builtin(symbol, frequency, start_time, end_time, fields)
 
-    def _fallback_to_simulated(self, symbol: str, frequency: str,
+    def _fallback_to_builtin(self, symbol: str, frequency: str,
                               start_time: Optional[str], end_time: Optional[str],
                               fields: Optional[List[str]]) -> pd.DataFrame:
-        """回退到模拟数据源"""
+        """回退到内置数据源"""
         try:
-            from src.core.data.simulated_adapter import SimulatedDataSource
-            simulated = SimulatedDataSource()
-            return simulated.get_history(symbol, frequency, start_time, end_time, fields)
+            from src.core.data.builtin_adapter import BuiltinDataSource
+            builtin = BuiltinDataSource()
+            return builtin.get_history(symbol, frequency, start_time, end_time, fields)
         except Exception as e:
-            logger.error(f"模拟数据源也失败: {e}")
+            logger.error(f"内置数据源也失败: {e}")
             return pd.DataFrame()
 
     def get_full_tick(self, symbols: List[str]) -> Dict:

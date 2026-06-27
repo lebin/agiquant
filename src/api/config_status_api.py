@@ -12,7 +12,7 @@
 3. 启用/禁用配置
 
 设计原则：
-- 数据源列表包含13个数据源（含模拟数据源）
+- 数据源列表包含16个数据源（含内置数据源和原生数据源）
 - 交易接口列表包含8个交易接口
 - 状态信息从数据库和实际连接状态获取
 """
@@ -30,19 +30,55 @@ router = APIRouter()
 
 
 # ============================================================
-# 数据源配置定义（13个）
+# 数据源配置定义（16个）
 # ============================================================
 
 DATA_SOURCES = [
     {
-        "name": "Simulated",
-        "description": "模拟数据源（完全自包含，无外部依赖）",
+        "name": "Sina",
+        "description": "新浪财经实时行情（期货）",
+        "markets": ["国内期货"],
+        "supports_history": False,
+        "supports_realtime": True,
+        "package": "无",
+        "installed": True,
+        "priority": 100,
+        "enabled": True,
+        "status": "connected"
+    },
+    {
+        "name": "Tencent",
+        "description": "腾讯财经实时行情（A股/基金）",
+        "markets": ["A股", "基金"],
+        "supports_history": False,
+        "supports_realtime": True,
+        "package": "无",
+        "installed": True,
+        "priority": 100,
+        "enabled": True,
+        "status": "connected"
+    },
+    {
+        "name": "Sohu",
+        "description": "搜狐财经实时行情（股指）",
+        "markets": ["股指"],
+        "supports_history": False,
+        "supports_realtime": True,
+        "package": "无",
+        "installed": True,
+        "priority": 100,
+        "enabled": True,
+        "status": "connected"
+    },
+    {
+        "name": "Builtin",
+        "description": "内置数据源（完全自包含，无外部依赖）",
         "markets": ["国内期货", "A股"],
         "supports_history": True,
         "supports_realtime": True,
         "package": "无",
         "installed": True,
-        "priority": 100,
+        "priority": 0,
         "enabled": True,
         "status": "connected"
     },
@@ -300,7 +336,7 @@ async def list_data_sources(
     try:
         # 更新实际状态（从数据源工厂获取）
         for ds in DATA_SOURCES:
-            if ds["name"].lower() == "simulated":
+            if ds["name"].lower() in ("builtin", "sina", "sohu", "tencent"):
                 ds["installed"] = True
                 ds["status"] = "connected"
             else:
@@ -338,12 +374,12 @@ async def check_data_source(
         if not ds:
             raise HTTPException(404, f"数据源 '{name}' 不存在")
 
-        # 特殊处理模拟数据源
-        if name.lower() == "simulated":
+        # 特殊处理内置/原生数据源
+        if name.lower() in ("builtin", "sina", "sohu", "tencent"):
             result = {
                 "name": name,
                 "status": "connected",
-                "message": "模拟数据源始终可用",
+                "message": "内置/原生数据源始终可用",
                 "checked_at": datetime.now().isoformat(),
                 "latency_ms": 1
             }
