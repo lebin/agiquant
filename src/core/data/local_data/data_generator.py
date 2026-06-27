@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/data/simulated_data/data_generator.py
+# File: src/core/data/local_data/data_generator.py
 
 """
 数据生成器 - 生成模拟K线数据（备用模板）

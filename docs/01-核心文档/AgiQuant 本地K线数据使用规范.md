@@ -95,6 +95,12 @@
 
 ### 4.2 最后交易日数据路径
 
+主力合约文件的路径
+{DATA_ROOT}/main/main_future_{exchange}.json
+
+{DATA_ROOT}/last/last_date_klines.json
+{DATA_ROOT}/last/last_download_klines.json
+
 **路径模板：**
 ```
 {DATA_ROOT}/last/lk_{exchange}_d.csv

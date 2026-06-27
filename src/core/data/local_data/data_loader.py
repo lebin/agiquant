@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/data/simulated_data/data_loader.py
+# File: src/core/data/local_data/data_loader.py
 
 """
 数据加载器 - 优先从本地CSV加载，若不存在则生成模拟数据
@@ -61,7 +61,7 @@ class BuiltinDataLoader:
 
     def generate_data(self, symbol: str, frequency: str = "1d", n_bars: int = 300) -> pd.DataFrame:
         """生成模拟数据（备用）"""
-        from src.core.data.simulated_data.data_generator import DataGenerator
+        from src.core.data.local_data.data_generator import DataGenerator
         generator = DataGenerator()
         return generator.generate(symbol, frequency, n_bars)
 

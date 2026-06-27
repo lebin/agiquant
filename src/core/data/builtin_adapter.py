@@ -23,9 +23,9 @@ import pandas as pd
 from typing import Dict, List, Optional
 from src.config.settings import settings
 from src.core.data.base_data_source import BaseDataSource
-from src.core.data.simulated_data.data_loader import BuiltinDataLoader
-from src.core.data.simulated_data.data_simulator import KLineSimulator
-from src.core.data.simulated_data.realtime_simulator import RealtimeSimulator
+from src.core.data.local_data.data_loader import BuiltinDataLoader
+from src.core.data.local_data.data_simulator import KLineSimulator
+from src.core.data.local_data.realtime_simulator import RealtimeSimulator
 from src.core.utils.logger import logger
 
 

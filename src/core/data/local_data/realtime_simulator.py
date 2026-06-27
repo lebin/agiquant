@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/data/simulated_data/realtime_simulator.py
+# File: src/core/data/local_data/realtime_simulator.py
 
 """
 实时行情仿真器 - 完全自包含，无外部依赖
@@ -92,7 +92,7 @@ class RealtimeSimulator:
             return self._last_day_cache[symbol]
 
         try:
-            from src.core.data.simulated_data.data_loader import BuiltinDataLoader
+            from src.core.data.local_data.data_loader import BuiltinDataLoader
             loader = BuiltinDataLoader()
             df = loader.load_data(symbol, '1d')
             if not df.empty:

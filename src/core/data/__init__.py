@@ -31,12 +31,12 @@ from .data_source_health import DataSourceHealth
 # ==================== 内置数据源（无第三方依赖） ====================
 from .builtin_adapter import BuiltinDataSource
 
-# ==================== 模拟数据模块（无第三方依赖） ====================
-from .simulated_data.data_loader import BuiltinDataLoader
-from .simulated_data.data_simulator import KLineSimulator
-from .simulated_data.data_generator import DataGenerator
-from .simulated_data.data_writer import DataWriter
-from .simulated_data.realtime_simulator import RealtimeSimulator
+# ==================== 本地数据模块（无第三方依赖） ====================
+from .local_data.data_loader import BuiltinDataLoader
+from .local_data.data_simulator import KLineSimulator
+from .local_data.data_generator import DataGenerator
+from .local_data.data_writer import DataWriter
+from .local_data.realtime_simulator import RealtimeSimulator
 
 # ==================== 导出列表 ====================
 __all__ = [
