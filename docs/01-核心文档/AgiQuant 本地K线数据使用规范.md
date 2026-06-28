@@ -1,9 +1,10 @@
 # AgiQuant 本地K线数据使用规范
 
-**版本：V1.1**
+**版本：V2.0**
 **制定日期：2026年6月26日**
-**最后更新：2026年6月26日**
+**最后更新：2026年6月28日**
 **项目名称：AgiQuant（吉宽）**
+**系统版本：V5.3.0**
 
 
 ## 一、适用范围
@@ -37,7 +38,11 @@
 │       │   └── ...
 │       └── ...
 ├── last/                          # 最后交易日数据
-│   └── lk_{exchange}_d.csv        # 各交易所最后交易日数据
+│   ├── lk_{exchange}_d.csv        # 各交易所最后交易日数据
+│   ├── last_date_klines.json      # 最后日期K线数据
+│   └── last_download_klines.json  # 最后下载K线数据
+├── main/                          # 主力合约数据
+│   └── main_future_{exchange}.json # 各交易所主力合约映射
 ├── base/                          # 映射文件目录
 │   ├── stock_codes.csv            # 股票映射
 │   ├── fund_codes.csv             # 基金映射
@@ -95,16 +100,15 @@
 
 ### 4.2 最后交易日数据路径
 
-主力合约文件的路径
-{DATA_ROOT}/main/main_future_{exchange}.json
-
-{DATA_ROOT}/last/last_date_klines.json
-{DATA_ROOT}/last/last_download_klines.json
-
 **路径模板：**
 ```
 {DATA_ROOT}/last/lk_{exchange}_d.csv
 ```
+
+**其他最后数据文件：**
+- 主力合约映射：`{DATA_ROOT}/main/main_future_{exchange}.json`
+- 最后日期K线：`{DATA_ROOT}/last/last_date_klines.json`
+- 最后下载K线：`{DATA_ROOT}/last/last_download_klines.json`
 
 **完整示例：**
 
@@ -262,18 +266,38 @@
 
 ## 十、配置路径汇总
 
-| 配置项 | 路径 |
-|--------|------|
-| `DATA_ROOT` | `data/`（默认） |
-| `KLINE_DATA_ROOT` | `{DATA_ROOT}/code/` |
-| `LAST_DATA_ROOT` | `{DATA_ROOT}/last/` |
-| `BASE_DATA_ROOT` | `{DATA_ROOT}/base/` |
-| `EQUITY_ROOT` | `{DATA_ROOT}/equity/` |
-| `HOLIDAY_JSON_FILE` | `{DATA_ROOT}/holidays.json` |
-| `STOCK_CODES_FILE` | `{DATA_ROOT}/base/stock_codes.csv` |
-| `FUND_CODES_FILE` | `{DATA_ROOT}/base/fund_codes.csv` |
-| `FUTURE_CONFIG_FILE` | `{DATA_ROOT}/base/future_config.csv` |
-| `INDEX_CODES_FILE` | `{DATA_ROOT}/base/zscodes.csv` |
+| 配置项 | 路径 | 说明 |
+|--------|------|------|
+| `DATA_ROOT` | `data/`（默认） | 数据存储根目录 |
+| `KLINE_DATA_ROOT` | `{DATA_ROOT}/code/` | K线数据根目录 |
+| `LAST_DATA_ROOT` | `{DATA_ROOT}/last/` | 最后交易日数据 |
+| `MAIN_DATA_ROOT` | `{DATA_ROOT}/main/` | 主力合约数据 |
+| `BASE_DATA_ROOT` | `{DATA_ROOT}/base/` | 映射文件目录 |
+| `EQUITY_ROOT` | `{DATA_ROOT}/equity/` | 分红送股数据 |
+| `HOLIDAY_JSON_FILE` | `{DATA_ROOT}/holidays.json` | 节假日数据 |
+| `STOCK_CODES_FILE` | `{DATA_ROOT}/base/stock_codes.csv` | 股票映射 |
+| `FUND_CODES_FILE` | `{DATA_ROOT}/base/fund_codes.csv` | 基金映射 |
+| `FUTURE_CONFIG_FILE` | `{DATA_ROOT}/base/future_config.csv` | 期货品种配置 |
+| `INDEX_CODES_FILE` | `{DATA_ROOT}/base/zscodes.csv` | 指数映射 |
+
+## 十一、代码引用
+
+本地K线数据由 `src/core/data/local_data/` 模块统一管理：
+
+| 模块 | 文件 | 功能 |
+|------|------|------|
+| 数据加载 | `data_loader.py` | 从CSV文件加载K线数据到 DataFrame |
+| 数据生成 | `data_generator.py` | 生成模拟K线数据 |
+| 数据仿真 | `data_simulator.py` | 仿真历史行情回放 |
+| 数据写入 | `data_writer.py` | 将数据写入CSV文件 |
+| 数据更新 | `data_updater.py` | 增量更新本地K线数据 |
+| 周期转换 | `kline_convert.py` | K线周期转换（1m→1d等17种周期） |
+| K线下载 | `kline_download.py` | 从外部数据源下载K线 |
+| 主力合约 | `main_future.py` | 主力合约切换管理 |
+| 分红更新 | `equity_update.py` | 股票分红送股数据更新 |
+| 实时仿真 | `realtime_simulator.py` | 基于历史数据的实时行情仿真 |
+
+> **注意**：`simulated_adapter.py` 已重命名为 `builtin_adapter.py`，旧文件保留为 `.bak` 备份。
 
 ---
 

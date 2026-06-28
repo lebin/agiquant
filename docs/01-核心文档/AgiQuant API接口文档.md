@@ -1,39 +1,38 @@
 # AgiQuant API 接口文档
 
-**版本：V1.0**
+**版本：V2.0**
 **制定日期：2026年6月27日**
-**最后更新：2026年6月27日**
+**最后更新：2026年6月28日**
 **项目名称：AgiQuant（吉宽）**
 **系统版本：V5.3.0**
 
 > 本文档为 AgiQuant 量化交易系统的完整 API 接口文档，包含所有端点的详细参数说明。
-> 详细架构设计请参阅《AgiQuant 后端功能与接口说明书》。
+> 详细架构设计请参阅《AgiQuant 系统设计与需求规格说明书》和《AgiQuant 后端架构与核心模块说明书》。
 
 ---
 
-## 第六章：API 接口详细文档
+## 一、接口总览
 
-### 6.1 接口分类总览
-
-#### 6.1.1 接口分类说明
+### 1.1 接口分类说明
 
 | 分类 | 说明 | 认证方式 | 使用方 |
 |------|------|----------|--------|
 | **通用接口** | 所有端共享的业务接口 | JWT Token | Admin、App、小程序 |
 | **App专用接口** | 移动端专用接口 | JWT Token / 无认证 | App、小程序 |
-| **Admin专用接口** | 管理后台专用接口 | Django Session | Web管理后台 |
+| **Admin专用接口** | 管理后台专用接口 | JWT Token | Vue3 Web管理后台 |
 | **认证接口** | 登录/认证相关 | 无认证 / JWT Token | 所有端 |
 | **WebSocket** | 实时通信 | 无认证 | 所有端 |
+| **公开接口** | 无需认证的公开接口 | 无 | 监控/健康检查 |
 
-#### 6.1.2 通用请求头
+### 1.2 通用请求头
 
 | 请求头 | 说明 | 必填 |
 |--------|------|:----:|
-| `Authorization` | `Bearer {token}` | 是（除认证接口外） |
+| `Authorization` | `Bearer {token}` | 是（除认证/公开接口外） |
 | `Content-Type` | `application/json` | 是（POST/PUT请求） |
 | `Accept` | `application/json` | 否 |
 
-#### 6.1.3 通用响应格式
+### 1.3 通用响应格式
 
 **成功响应**：
 ```json
@@ -53,7 +52,7 @@
 }
 ```
 
-#### 6.1.4 错误码对照表
+### 1.4 错误码对照表
 
 | 错误码 | 说明 | HTTP状态码 |
 |:------:|------|:----------:|
@@ -66,10 +65,49 @@
 | 10006 | 验证失败 | 422 |
 | 10007 | 请求过于频繁 | 429 |
 | 10008 | 服务器内部错误 | 500 |
+| 10009 | 服务不可用 | 503 |
+| 10010 | 数据源不可用 | 503 |
+| 10011 | 交易接口错误 | 502 |
+| 10012 | 回测任务失败 | 500 |
 
-### 6.2 认证接口
+### 1.5 API 端点总览（31个文件）
 
-#### 6.2.1 App/小程序登录
+| API 文件 | 主要端点 | 说明 |
+|----------|---------|------|
+| `auth_api.py` | `/api/auth/*` | JWT 认证（登录/刷新/登出/验证码） |
+| `admin_api.py` | `/admin/*` | ★ 管理后台（30+端点） |
+| `v1_api.py` | `/api/v1/*` | API v1 路由聚合 |
+| `dependencies.py` | - | FastAPI 依赖注入 |
+| `portfolio_api.py` | `/api/v1/portfolio/*` | 投资组合 |
+| `strategy_api.py` | `/api/v1/strategy/*` | 策略管理 |
+| `strategy_instance_api.py` | `/api/v1/strategy/instances/*` | 策略实例 |
+| `custom_strategy_api.py` | `/api/v1/strategy/custom/*` | 自定义策略 |
+| `backtest_api.py` | `/api/v1/backtest/*` | 回测管理 |
+| `backtest_engine_api.py` | `/api/v1/backtest/engine/*` | 回测引擎 |
+| `optimizer_api.py` | `/api/v1/optimizer/*` | 参数优化 |
+| `attribution_api.py` | `/api/v1/attribution/*` | 归因分析 |
+| `report_api.py` | `/api/v1/report/*` | 报告生成 |
+| `market_api.py` | `/api/v1/market/*` | 行情数据（17种K线周期） |
+| `ws_market_api.py` | `ws://.../ws/market/*` | WebSocket 行情 |
+| `symbol_api.py` | `/api/v1/symbol/*` | 品种管理 |
+| `symbol_search_api.py` | `/api/v1/symbol/search/*` | 品种搜索 |
+| `order_api.py` | `/api/v1/orders/*` | 订单管理 |
+| `position_api.py` | `/api/v1/positions/*` | 持仓管理 |
+| `account_api.py` | `/api/v1/accounts/*` | 账户管理 |
+| `risk_api.py` | `/api/v1/risk/*` | 风控管理 |
+| `factor_api.py` | `/api/v1/factor/*` | 因子库 |
+| `fee_api.py` | `/api/v1/fee/*` | 费用计算 |
+| `config_api.py` | `/api/v1/config/*` | 配置管理 |
+| `config_status_api.py` | `/api/v1/config/status/*` | 配置状态 |
+| `third_party_config_api.py` | `/api/v1/third-party/*` | 第三方配置 |
+| `notification_api.py` | `/api/v1/notification/*` | 消息通知 |
+| `export_api.py` | `/api/v1/export/*` | 策略导出 |
+| `audit_api.py` | `/api/v1/audit/*` | 审计日志 |
+| `health_api.py` | `/health` | 健康检查 |
+
+### 二、认证接口
+
+#### 2.1 登录
 
 **接口说明**：App/小程序用户登录，返回JWT Token。用户验证由Django统一管理。
 
@@ -130,7 +168,7 @@
 }
 ```
 
-#### 6.2.2 刷新Token
+#### 2.2 刷新Token
 
 **接口说明**：使用当前有效Token刷新，延长有效期。
 
@@ -162,7 +200,7 @@
 }
 ```
 
-#### 6.2.3 登出
+#### 2.3 登出
 
 **接口说明**：用户登出，使当前Token失效。
 
@@ -183,9 +221,9 @@
 }
 ```
 
-### 6.3 通用业务接口
+### 三、通用业务接口
 
-#### 6.3.1 投资组合概览
+#### 3.1 投资组合概览
 
 **接口说明**：获取当前投资组合的总资产、现金、持仓市值等概览信息。
 
@@ -229,7 +267,7 @@
 }
 ```
 
-#### 6.3.2 权益曲线
+#### 3.2 权益曲线
 
 **接口说明**：获取投资组合历史权益曲线数据。
 
@@ -265,7 +303,7 @@
 }
 ```
 
-#### 6.3.3 持仓明细
+#### 3.3 持仓明细
 
 **接口说明**：获取当前所有持仓明细。
 
@@ -316,7 +354,7 @@
 }
 ```
 
-#### 6.3.4 策略列表
+#### 3.4 策略列表
 
 **接口说明**：获取所有内置策略列表（20个江恩策略）。
 
@@ -388,7 +426,7 @@
 }
 ```
 
-#### 6.3.5 启动策略
+#### 3.5 启动策略
 
 **接口说明**：启动指定的策略。
 
@@ -419,7 +457,7 @@
 }
 ```
 
-#### 6.3.6 停止策略
+#### 3.6 停止策略
 
 **接口说明**：停止指定的策略。
 
@@ -450,7 +488,7 @@
 }
 ```
 
-#### 6.3.7 策略实例列表
+#### 3.7 策略实例列表
 
 **接口说明**：获取当前用户的所有策略实例。
 
@@ -512,7 +550,7 @@
 }
 ```
 
-#### 6.3.8 创建策略实例
+#### 3.8 创建策略实例
 
 **接口说明**：创建新的策略实例。
 
@@ -566,7 +604,7 @@
 }
 ```
 
-#### 6.3.9 K线数据
+#### 3.9 K线数据
 
 **接口说明**：获取品种的K线数据，支持17种周期。
 
@@ -637,7 +675,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 6.3.10 Tick数据
+#### 3.10 Tick数据
 
 **接口说明**：获取品种的最新实时行情快照。
 
@@ -697,7 +735,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 6.3.11 品种列表
+#### 3.11 品种列表
 
 **接口说明**：获取所有可交易品种列表，支持分页和搜索。
 
@@ -761,7 +799,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 6.3.12 创建订单
+#### 3.12 创建订单
 
 **接口说明**：创建新订单（限价单或市价单），支持幂等性。
 
@@ -824,7 +862,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 6.3.13 订单列表
+#### 3.13 订单列表
 
 **接口说明**：获取当前用户的订单列表，支持分页和筛选。
 
@@ -900,7 +938,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 6.3.14 撤销订单
+#### 3.14 撤销订单
 
 **接口说明**：撤销指定的待成交订单。
 
@@ -927,7 +965,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 6.3.15 风控规则列表
+#### 3.15 风控规则列表
 
 **接口说明**：获取当前用户的所有风控规则。
 
@@ -996,7 +1034,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 6.3.16 创建风控规则
+#### 3.16 创建风控规则
 
 **接口说明**：创建新的风控规则。
 
@@ -1039,7 +1077,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 6.3.17 因子列表
+#### 3.17 因子列表
 
 **接口说明**：获取所有因子列表（33个内置因子 + 自定义因子）。
 
@@ -1103,7 +1141,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 6.3.18 因子评估
+#### 3.18 因子评估
 
 **接口说明**：评估因子的有效性（IC/IR/分组收益）。
 
@@ -1158,7 +1196,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 6.3.19 执行回测
+#### 3.19 执行回测
 
 **接口说明**：执行策略回测（VectorBT引擎）。
 
@@ -1216,9 +1254,223 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-### 6.4 App专用接口
+#### 3.20 回测任务列表
 
-#### 6.4.1 用户注册（App）
+**接口说明**：获取回测任务列表及状态。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/backtest/tasks` |
+| **方法** | GET |
+| **认证** | JWT Token |
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `page` | integer | ❌ | 页码 |
+| `page_size` | integer | ❌ | 每页数量 |
+| `status` | string | ❌ | 状态筛选（pending/running/completed/failed） |
+
+#### 3.21 回测任务详情
+
+**接口说明**：获取回测任务详细结果（含18项绩效指标和交易明细）。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/backtest/tasks/{task_id}` |
+| **方法** | GET |
+| **认证** | JWT Token |
+
+**响应参数**：
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `task_id` | string | 任务ID |
+| `status` | string | 任务状态 |
+| `total_return` | float | 总收益率 |
+| `annualized_return` | float | 年化收益率 |
+| `sharpe_ratio` | float | 夏普比率 |
+| `sortino_ratio` | float | 索提诺比率 |
+| `calmar_ratio` | float | 卡尔玛比率 |
+| `max_drawdown` | float | 最大回撤 |
+| `win_rate` | float | 胜率 |
+| `profit_factor` | float | 盈亏比 |
+| `total_trades` | integer | 总交易次数 |
+| `trades` | array | 交易明细列表 |
+| `equity_curve` | object | 权益曲线 |
+
+#### 3.22 参数优化
+
+**接口说明**：执行策略参数优化（Optuna引擎）。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/optimizer/run` |
+| **方法** | POST |
+| **认证** | JWT Token |
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `strategy_id` | string | ✅ | 策略ID |
+| `symbol` | string | ✅ | 品种代码 |
+| `param_ranges` | object | ✅ | 参数搜索范围 |
+| `trials` | integer | ❌ | 试验次数（默认100） |
+| `objective` | string | ❌ | 优化目标（sharpe_ratio/max_return/min_drawdown） |
+
+**响应参数**：
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `task_id` | string | 优化任务ID |
+| `best_params` | object | 最优参数 |
+| `best_score` | float | 最优得分 |
+| `trials_history` | array | 试验历史 |
+
+#### 3.23 归因分析
+
+**接口说明**：执行 Brinson 绩效归因分析。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/attribution/analyze` |
+| **方法** | POST |
+| **认证** | JWT Token |
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `start_date` | string | ✅ | 开始日期 |
+| `end_date` | string | ✅ | 结束日期 |
+| `benchmark` | string | ❌ | 基准（默认沪深300） |
+
+**响应参数**：
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `allocation_effect` | float | 配置效应 |
+| `selection_effect` | float | 选择效应 |
+| `interaction_effect` | float | 交互效应 |
+| `total_excess_return` | float | 总超额收益 |
+
+#### 3.24 报告生成
+
+**接口说明**：生成交易/回测报告。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/report/generate` |
+| **方法** | POST |
+| **认证** | JWT Token |
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `report_type` | string | ✅ | 报告类型（daily/weekly/monthly/backtest） |
+| `start_date` | string | ❌ | 开始日期 |
+| `end_date` | string | ❌ | 结束日期 |
+| `task_id` | string | ❌ | 回测任务ID（回测报告时使用） |
+
+#### 3.25 通知列表
+
+**接口说明**：获取系统通知消息。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/notification/list` |
+| **方法** | GET |
+| **认证** | JWT Token |
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `type` | string | ❌ | 类型筛选（system/strategy/risk/audit） |
+| `is_read` | boolean | ❌ | 已读/未读筛选 |
+| `page` | integer | ❌ | 页码 |
+
+#### 3.26 审计日志
+
+**接口说明**：查询操作审计日志。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/audit/logs` |
+| **方法** | GET |
+| **认证** | JWT Token |
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `user_id` | string | ❌ | 用户筛选 |
+| `module` | string | ❌ | 模块筛选 |
+| `action` | string | ❌ | 操作类型 |
+| `start_date` | string | ❌ | 开始日期 |
+| `end_date` | string | ❌ | 结束日期 |
+| `page` | integer | ❌ | 页码 |
+
+#### 3.27 策略导出
+
+**接口说明**：导出策略代码（ZIP/Python格式）。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/export/strategy/{strategy_id}` |
+| **方法** | GET |
+| **认证** | JWT Token |
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `format` | string | ❌ | 导出格式（zip/python，默认zip） |
+
+#### 3.28 品种搜索
+
+**接口说明**：智能品种搜索（模糊匹配/自动补全）。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/symbol/search` |
+| **方法** | GET |
+| **认证** | JWT Token |
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `keyword` | string | ✅ | 搜索关键词 |
+| `market` | string | ❌ | 市场类型 |
+| `limit` | integer | ❌ | 返回数量（默认10） |
+
+#### 3.29 费用计算
+
+**接口说明**：计算交易费用（手续费/滑点/印花税）。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/fee/calculate` |
+| **方法** | POST |
+| **认证** | JWT Token |
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `symbol` | string | ✅ | 品种代码 |
+| `price` | float | ✅ | 交易价格 |
+| `quantity` | float | ✅ | 交易数量 |
+| `side` | string | ✅ | 买卖方向 |
+| `account_mode` | string | ❌ | 账户模式（sim/real） |
+
+### 四、App专用接口
+
+#### 4.1 用户注册（App）
 
 **接口说明**：App用户自助注册。
 
@@ -1250,7 +1502,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 6.4.2 获取用户资料（App）
+#### 4.2 获取用户资料（App）
 
 **接口说明**：获取当前App用户的资料信息。
 
@@ -1290,7 +1542,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 6.4.3 更新用户资料（App）
+#### 4.3 更新用户资料（App）
 
 **接口说明**：更新App用户资料。
 
@@ -1316,60 +1568,96 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-### 6.5 Admin专用接口
+### 五、Admin 管理后台接口
 
-Admin专用接口由 Django Admin 自动生成，通过 `/admin/` 路径访问。
+管理后台 API 由 `src/api/admin_api.py` 提供，Vue3 SPA 通过 `/admin/*` 路径访问，使用 JWT Token 认证。
 
-#### 6.5.1 用户管理
+#### 5.1 仪表盘统计
 
-| 方法 | 路径 | 功能 | 请求参数 |
-|:----:|------|------|----------|
-| GET | `/admin/auth/user/` | 用户列表 | `?q=搜索词` |
-| POST | `/admin/auth/user/add/` | 创建用户 | `username`, `password`, `email`, `is_staff`, `is_superuser` |
-| GET | `/admin/auth/user/{id}/change/` | 用户详情 | - |
-| POST | `/admin/auth/user/{id}/change/` | 更新用户 | `username`, `email`, `is_staff`, `is_active` |
-| POST | `/admin/auth/user/{id}/delete/` | 删除用户 | - |
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/admin/dashboard/summary` |
+| **方法** | GET |
+| **认证** | JWT Token |
+| **说明** | 获取仪表盘概览数据（账户总览、今日收益、持仓统计等） |
 
-#### 6.5.2 角色管理
+#### 5.2 用户管理
 
 | 方法 | 路径 | 功能 |
 |:----:|------|------|
-| GET | `/admin/auth/group/` | 角色列表 |
-| POST | `/admin/auth/group/add/` | 创建角色 |
-| GET | `/admin/auth/group/{id}/change/` | 角色详情 |
-| POST | `/admin/auth/group/{id}/change/` | 更新角色 |
-| POST | `/admin/auth/group/{id}/delete/` | 删除角色 |
+| GET | `/admin/users` | 用户列表 |
+| POST | `/admin/users` | 创建用户 |
+| PUT | `/admin/users/{id}` | 更新用户 |
+| DELETE | `/admin/users/{id}` | 删除用户 |
 
-#### 6.5.3 业务数据管理
+#### 5.3 角色权限管理
 
-所有业务数据管理通过 Django Admin 自动生成，支持：
+| 方法 | 路径 | 功能 |
+|:----:|------|------|
+| GET | `/admin/roles` | 角色列表 |
+| POST | `/admin/roles` | 创建角色 |
+| PUT | `/admin/roles/{id}` | 更新角色 |
+| DELETE | `/admin/roles/{id}` | 删除角色 |
 
-| 功能 | 说明 |
-|------|------|
-| 列表展示 | 分页、排序、筛选 |
-| 详情查看 | 完整字段展示 |
-| 搜索 | 按指定字段搜索 |
-| 创建 | 表单创建 |
-| 编辑 | 表单编辑 |
-| 删除 | 确认删除 |
+#### 5.4 数据源管理
 
-**数据模型对应路径**：
-- 策略实例：`/admin/agiquant/strategyinstance/`
-- 订单：`/admin/agiquant/order/`
-- 交易记录：`/admin/agiquant/trade/`
-- 每日权益：`/admin/agiquant/dailyequity/`
-- 持仓快照：`/admin/agiquant/position/`
-- 资金账户：`/admin/agiquant/fundingaccount/`
-- 回测任务：`/admin/agiquant/backtesttask/`
-- 风控规则：`/admin/agiquant/riskrule/`
-- 第三方配置：`/admin/agiquant/thirdpartyconfig/`
-- 通知消息：`/admin/agiquant/notification/`
-- 审计日志：`/admin/agiquant/auditlog/`
+| 方法 | 路径 | 功能 |
+|:----:|------|------|
+| GET | `/admin/datasources` | 数据源列表（含健康状态） |
+| POST | `/admin/datasources/{name}/check` | 健康检查 |
+| POST | `/admin/datasources/{name}/reconnect` | 强制重连 |
+| PUT | `/admin/datasources/{name}` | 启用/禁用数据源 |
+
+#### 5.5 交易接口管理
+
+| 方法 | 路径 | 功能 |
+|:----:|------|------|
+| GET | `/admin/trading-interfaces` | 交易接口列表 |
+| POST | `/admin/trading-interfaces` | 创建接口配置 |
+| PUT | `/admin/trading-interfaces/{id}` | 更新接口配置 |
+| DELETE | `/admin/trading-interfaces/{id}` | 删除接口配置 |
+| POST | `/admin/trading-interfaces/{id}/test` | 测试连接 |
+
+#### 5.6 策略实例管理
+
+| 方法 | 路径 | 功能 |
+|:----:|------|------|
+| GET | `/admin/strategy/instances` | 策略实例列表 |
+| POST | `/admin/strategy/instances` | 创建策略实例 |
+| PUT | `/admin/strategy/instances/{id}` | 更新策略实例 |
+| DELETE | `/admin/strategy/instances/{id}` | 删除策略实例 |
+
+#### 5.7 回测任务管理
+
+| 方法 | 路径 | 功能 |
+|:----:|------|------|
+| GET | `/admin/backtest/tasks` | 回测任务列表 |
+| GET | `/admin/backtest/tasks/{id}` | 回测任务详情 |
+| DELETE | `/admin/backtest/tasks/{id}` | 删除回测任务 |
+
+#### 5.8 AI 模型管理
+
+| 方法 | 路径 | 功能 |
+|:----:|------|------|
+| GET | `/admin/ai/models/external` | 外部AI模型列表 |
+| POST | `/admin/ai/models/external` | 添加外部模型 |
+| DELETE | `/admin/ai/models/external/{id}` | 删除外部模型 |
+
+> **注意**：Kronos 是内嵌预测模型，属于内部功能模块，**不需要心跳检查**。此处仅管理外部 AI 模型（DeepSeek、OpenAI 等）。
+
+#### 5.9 其他管理接口
+
+| 方法 | 路径 | 功能 |
+|:----:|------|------|
+| GET | `/admin/audit-logs` | 审计日志列表 |
+| GET | `/admin/config/status` | 系统配置状态 |
+| GET | `/admin/notifications` | 通知消息列表 |
+| PUT | `/admin/notifications/{id}/read` | 标记已读 |
 
 
-### 6.6 WebSocket 接口
+### 六、WebSocket 接口
 
-#### 6.6.1 实时行情 WebSocket
+#### 6.1 实时行情 WebSocket
 
 **接口说明**：实时行情推送（10Hz），按需订阅。
 
@@ -1433,9 +1721,9 @@ Admin专用接口由 Django Admin 自动生成，通过 `/admin/` 路径访问�
 {"action": "unsubscribe", "symbol": "cu2502.SHFE"}
 ```
 
-### 6.7 公开接口
+### 七、公开接口
 
-#### 6.7.1 健康检查
+#### 7.1 健康检查
 
 **接口说明**：系统健康检查，不依赖任何认证。
 
@@ -1463,38 +1751,45 @@ Admin专用接口由 Django Admin 自动生成，通过 `/admin/` 路径访问�
 }
 ```
 
-### 6.8 接口分类汇总表
+### 八、接口分类汇总表
 
 | 模块 | 通用接口 | Admin专用 | App专用 | WebSocket | 公开 |
 |------|:-------:|:---------:|:-------:|:---------:|:----:|
 | 认证登录 | | | ✅ | | |
 | Token刷新 | | | ✅ | | |
+| 登出 | | | ✅ | | |
+| 仪表盘 | | ✅ | | | |
 | 投资组合 | ✅ | | | | |
-| 策略管理 | ✅ | | | | |
-| 策略实例 | ✅ | | | | |
+| 策略管理 | ✅ | ✅ | | | |
+| 策略实例 | ✅ | ✅ | | | |
 | 自定义策略 | ✅ | | | | |
+| 策略导出 | ✅ | | | | |
 | 行情数据 | ✅ | | | | |
 | 品种管理 | ✅ | | | | |
-| 回测分析 | ✅ | | | | |
+| 品种搜索 | ✅ | | | | |
+| 回测执行 | ✅ | | | | |
+| 回测任务 | ✅ | ✅ | | | |
+| 参数优化 | ✅ | | | | |
+| 归因分析 | ✅ | | | | |
+| 报告生成 | ✅ | | | | |
 | 订单管理 | ✅ | | | | |
 | 持仓管理 | ✅ | | | | |
 | 风控管理 | ✅ | | | | |
 | 账户管理 | ✅ | | | | |
-| 配置管理 | ✅ | | | | |
-| 第三方配置 | ✅ | | | | |
-| 因子管理 | ✅ | | | | |
-| 策略导出 | ✅ | | | | |
-| 参数优化 | ✅ | | | | |
-| 归因分析 | ✅ | | | | |
-| 报告生成 | ✅ | | | | |
-| 通知管理 | ✅ | | | | |
 | 费用计算 | ✅ | | | | |
+| 因子管理 | ✅ | | | | |
+| 配置管理 | ✅ | ✅ | | | |
+| 第三方配置 | ✅ | | | | |
+| 通知管理 | ✅ | | | | |
+| 审计日志 | ✅ | ✅ | | | |
+| 数据源管理 | | ✅ | | | |
+| 交易接口管理 | | ✅ | | | |
+| AI模型管理 | | ✅ | | | |
 | 用户管理 | | ✅ | | | |
 | 角色管理 | | ✅ | | | |
 | App注册 | | | ✅ | | |
 | App资料管理 | | | ✅ | | |
 | 实时行情 | | | | ✅ | |
 | 健康检查 | | | | | ✅ |
-| 审计日志 | ✅ | ✅ | | | |
 
 
