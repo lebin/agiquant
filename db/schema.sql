@@ -164,26 +164,30 @@ CREATE INDEX idx_daily_equity_date ON daily_equity(date);
 -- 5. funding_accounts - 资金账户表
 -- ============================================================
 -- 字段说明:
---   id                      : 账户唯一标识
---   name                    : 账户名称（用户自定义）
---   account_type            : stock(股票) / futures(期货) / option(期权) / crypto(数字货币)
---   broker                  : 券商/交易所名称
---   account_number          : 资金账号（明文存储）
---   encrypted_password      : 加密后的登录密码（AES-256-GCM）
---   encrypted_trade_password: 加密后的交易密码（AES-256-GCM）
---   user_id                 : 所属用户ID（多租户隔离）
---   status                  : active(活跃) / inactive(禁用) / error(错误)
---   created_at              : 创建时间
---   updated_at              : 更新时间
+--   id                         : 账户唯一标识
+--   name                       : 账户名称（用户自定义）
+--   account_type               : stock(股票) / futures(期货) / option(期权) / crypto(数字货币)
+--   account_mode               : builtin_sim(内置仿真) / external_sim(外部仿真) / real(实盘)
+--   broker                     : 券商/交易所名称
+--   account_number             : 资金账号（明文存储）
+--   encrypted_password         : 加密后的登录密码（AES-256-GCM）
+--   encrypted_trade_password   : 加密后的交易密码（AES-256-GCM）
+--   trading_interface_config_id: 关联交易接口配置ID（external_sim/real时必填）
+--   user_id                    : 所属用户ID（多租户隔离）
+--   status                     : active(活跃) / inactive(禁用) / error(错误)
+--   created_at                 : 创建时间
+--   updated_at                 : 更新时间
 -- ============================================================
 CREATE TABLE IF NOT EXISTS funding_accounts (
     id VARCHAR(64) PRIMARY KEY,
     name VARCHAR(64) NOT NULL,
     account_type VARCHAR(16) NOT NULL,
+    account_mode VARCHAR(16) DEFAULT 'builtin_sim',
     broker VARCHAR(32) NOT NULL,
     account_number VARCHAR(32),
     encrypted_password TEXT,
     encrypted_trade_password TEXT,
+    trading_interface_config_id INTEGER,
     user_id VARCHAR(64),
     status VARCHAR(16) DEFAULT 'active',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -221,6 +225,73 @@ CREATE TABLE IF NOT EXISTS third_party_config (
 );
 
 CREATE INDEX idx_third_party_config_source ON third_party_config(source_type);
+
+
+-- ============================================================
+-- 6.5 gateway_priority_config - 网关优先级配置表
+-- ============================================================
+-- 字段说明:
+--   id              : 自增主键
+--   gateway_type    : 网关类型 (market_data=行情网关, trading=交易网关)
+--   market_type     : 市场类型 (futures/stock/fund/index/option/forex)
+--   source_name     : 数据源/交易接口名称 (sina/ctp/tqsdk/xtquant等)
+--   priority_order  : 优先级顺序 (0=最高, 数字越大优先级越低)
+--   is_enabled      : 是否启用 (1=启用, 0=禁用)
+--   usage_type      : 用途类型 (realtime=实时行情, history=历史数据, trade=交易)
+--   updated_at      : 更新时间
+-- ============================================================
+CREATE TABLE IF NOT EXISTS gateway_priority_config (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    gateway_type VARCHAR(32) NOT NULL DEFAULT 'market_data',
+    market_type VARCHAR(32) NOT NULL,
+    source_name VARCHAR(64) NOT NULL,
+    priority_order INTEGER NOT NULL DEFAULT 0,
+    is_enabled INTEGER DEFAULT 1,
+    usage_type VARCHAR(32) NOT NULL DEFAULT 'realtime',
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(gateway_type, market_type, source_name, usage_type)
+);
+
+CREATE INDEX idx_gateway_priority_gw ON gateway_priority_config(gateway_type, market_type, usage_type);
+
+
+-- ============================================================
+-- 6.6 trading_interface_configs - 交易接口配置表
+-- ============================================================
+-- 字段说明:
+--   id                   : 自增主键
+--   config_name          : 配置名称（用户自定义，如"SimNow仿真CTP"、"中信期货实盘CTP"）
+--   executor_type        : 执行器类型 (ctp/tqsdk/xtquant/myquant/tiger/futu/ib/oes)
+--   account_mode         : 账户模式 (external_sim=外部仿真 / real=实盘)
+--   market_types         : 适用市场 (逗号分隔: futures,stock,fund,option,forex)
+--   third_party_config_id: 关联第三方凭证配置ID
+--   extra_config         : 额外配置JSON（如ctp的broker_id/td_address/front_address等）
+--   is_default           : 是否为该executor_type+account_mode组合的默认配置
+--   is_enabled           : 是否启用
+--   priority_order       : 同类型优先顺序
+--   user_id              : 所属用户ID
+--   description          : 描述
+-- ============================================================
+CREATE TABLE IF NOT EXISTS trading_interface_configs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    config_name VARCHAR(64) NOT NULL,
+    executor_type VARCHAR(32) NOT NULL,
+    account_mode VARCHAR(16) NOT NULL,
+    market_types VARCHAR(128) NOT NULL DEFAULT 'futures',
+    third_party_config_id INTEGER,
+    extra_config TEXT,
+    is_default INTEGER DEFAULT 0,
+    is_enabled INTEGER DEFAULT 1,
+    priority_order INTEGER DEFAULT 0,
+    user_id VARCHAR(64),
+    description TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(config_name, user_id)
+);
+
+CREATE INDEX idx_tic_executor ON trading_interface_configs(executor_type, account_mode);
+CREATE INDEX idx_tic_user_id ON trading_interface_configs(user_id);
 
 
 -- ============================================================
@@ -347,6 +418,48 @@ CREATE TABLE IF NOT EXISTS backtest_tasks (
 );
 
 CREATE INDEX idx_backtest_tasks_user_id ON backtest_tasks(user_id);
+
+
+-- ============================================================
+-- 10.1 backtest_trades - 回测交易明细表
+-- ============================================================
+-- 字段说明:
+--   trade_id     : 交易唯一标识（来自 VectorBT trades.records_readable）
+--   task_id      : 关联回测任务ID
+--   symbol       : 品种代码
+--   user_id      : 用户ID（多租户隔离）
+--   entry_date   : 开仓日期
+--   exit_date    : 平仓日期
+--   entry_price  : 开仓价格
+--   exit_price   : 平仓价格
+--   size         : 交易数量
+--   pnl          : 盈亏金额
+--   return_pct   : 收益率(%)
+--   direction    : 方向 (long/short)
+--   status       : 状态 (closed)
+--   duration     : 持仓时长
+-- ============================================================
+CREATE TABLE IF NOT EXISTS backtest_trades (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    trade_id VARCHAR(64) NOT NULL,
+    task_id VARCHAR(64) NOT NULL,
+    symbol VARCHAR(32) NOT NULL,
+    user_id VARCHAR(64),
+    entry_date VARCHAR(32),
+    exit_date VARCHAR(32),
+    entry_price REAL DEFAULT 0,
+    exit_price REAL DEFAULT 0,
+    size REAL DEFAULT 0,
+    pnl REAL DEFAULT 0,
+    return_pct REAL DEFAULT 0,
+    direction VARCHAR(16) DEFAULT 'long',
+    status VARCHAR(16) DEFAULT 'closed',
+    duration VARCHAR(32),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_backtest_trades_task_id ON backtest_trades(task_id);
+CREATE INDEX idx_backtest_trades_user_id ON backtest_trades(user_id);
 
 
 -- ============================================================

@@ -33,7 +33,9 @@ const routes = [
       { path: 'strategy-instance', name: 'StrategyInstance', component: () => import('../views/strategy/instance.vue'), meta: { title: '策略实例' } },
       { path: 'backtest', name: 'Backtest', component: () => import('../views/backtest/index.vue'), meta: { title: '回测分析' } },
       { path: 'optimizer', name: 'Optimizer', component: () => import('../views/optimizer/index.vue'), meta: { title: '参数优化' } },
+      { path: 'strategy-combo', name: 'StrategyCombo', component: () => import('../views/strategy/combo.vue'), meta: { title: '策略组合' } },
       // 交易管理
+      { path: 'trade-template', name: 'TradeTemplate', component: () => import('../views/trade/template.vue'), meta: { title: '交易模板' } },
       { path: 'account', name: 'Account', component: () => import('../views/system/account.vue'), meta: { title: '账户管理' } },
       { path: 'trade-plan', name: 'TradePlan', component: () => import('../views/trade/plan.vue'), meta: { title: '交易计划' } },
       { path: 'trade-signal', name: 'TradeSignal', component: () => import('../views/trade/signal.vue'), meta: { title: '交易信号' } },
@@ -46,8 +48,11 @@ const routes = [
       { path: 'report-plan-detail', name: 'ReportPlanDetail', component: () => import('../views/report/plan-detail.vue'), meta: { title: '计划报告' } },
       // 配置管理
       { path: 'datasource', name: 'Datasource', component: () => import('../views/config/datasource.vue'), meta: { title: '数据源管理' } },
-      { path: 'third-party', name: 'ThirdParty', component: () => import('../views/config/third-party.vue'), meta: { title: '交易接口管理' } },
+      { path: 'trading-interface', name: 'TradingInterface', component: () => import('../views/config/trading-interface.vue'), meta: { title: '交易接口管理' } },
+      { path: 'trading-interface-configs', name: 'TradingInterfaceConfigs', component: () => import('../views/config/trading-interface-configs.vue'), meta: { title: '交易接口配置' } },
+      { path: 'third-party', name: 'ThirdParty', component: () => import('../views/config/third-party.vue'), meta: { title: '第三方凭证' } },
       { path: 'factors', name: 'Factors', component: () => import('../views/config/factors.vue'), meta: { title: '因子库管理' } },
+      { path: 'ai-models', name: 'AiModels', component: () => import('../views/config/ai-models.vue'), meta: { title: 'AI模型管理' } },
       // 监控中心
       { path: 'notification', name: 'Notification', component: () => import('../views/monitor/notification.vue'), meta: { title: '消息中心' } },
       { path: 'strategy-monitor', name: 'StrategyMonitor', component: () => import('../views/monitor/strategy.vue'), meta: { title: '策略监控' } },

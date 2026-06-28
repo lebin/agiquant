@@ -247,6 +247,28 @@ class DatabaseManager:
                 )
             """)
 
+            # 回测交易明细表
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS backtest_trades (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    trade_id VARCHAR(64) NOT NULL,
+                    task_id VARCHAR(64) NOT NULL,
+                    symbol VARCHAR(32) NOT NULL,
+                    user_id VARCHAR(64),
+                    entry_date VARCHAR(32),
+                    exit_date VARCHAR(32),
+                    entry_price REAL DEFAULT 0,
+                    exit_price REAL DEFAULT 0,
+                    size REAL DEFAULT 0,
+                    pnl REAL DEFAULT 0,
+                    return_pct REAL DEFAULT 0,
+                    direction VARCHAR(16) DEFAULT 'long',
+                    status VARCHAR(16) DEFAULT 'closed',
+                    duration VARCHAR(32),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
             # 用户自定义策略表
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS user_strategies (
@@ -602,10 +624,12 @@ class DatabaseManager:
                 'id': r.id,
                 'name': r.name,
                 'account_type': r.account_type,
+                'account_mode': getattr(r, 'account_mode', 'builtin_sim'),
                 'broker': r.broker,
                 'account_number': r.account_number,
                 'encrypted_password': r.encrypted_password,
                 'encrypted_trade_password': r.encrypted_trade_password,
+                'trading_interface_config_id': getattr(r, 'trading_interface_config_id', None),
                 'user_id': r.user_id,
                 'status': r.status,
                 'balance': r.balance,
@@ -702,6 +726,250 @@ class DatabaseManager:
                 'created_at': r.created_at,
                 'updated_at': r.updated_at,
             } for r in results]
+
+    # ==================== 网关优先级配置操作 ====================
+
+    def get_gateway_priorities(self, gateway_type: str, market_type: str = None,
+                                usage_type: str = None) -> List[Dict[str, Any]]:
+        """获取网关优先级配置"""
+        from src.core.storage.orm.models import GatewayPriorityConfigModel
+        with self.get_session() as session:
+            query = session.query(GatewayPriorityConfigModel).filter(
+                GatewayPriorityConfigModel.gateway_type == gateway_type
+            )
+            if market_type:
+                query = query.filter(GatewayPriorityConfigModel.market_type == market_type)
+            if usage_type:
+                query = query.filter(GatewayPriorityConfigModel.usage_type == usage_type)
+            results = query.order_by(GatewayPriorityConfigModel.priority_order.asc()).all()
+            return [{
+                'id': r.id,
+                'gateway_type': r.gateway_type,
+                'market_type': r.market_type,
+                'source_name': r.source_name,
+                'priority_order': r.priority_order,
+                'is_enabled': r.is_enabled,
+                'usage_type': r.usage_type,
+                'updated_at': r.updated_at,
+            } for r in results]
+
+    def save_gateway_priorities(self, gateway_type: str, market_type: str,
+                                 usage_type: str, items: List[Dict[str, Any]]) -> bool:
+        """批量保存网关优先级配置（全量替换该组配置）"""
+        from src.core.storage.orm.models import GatewayPriorityConfigModel
+        from datetime import datetime
+        with self.get_session() as session:
+            # 删除旧配置
+            session.query(GatewayPriorityConfigModel).filter(
+                GatewayPriorityConfigModel.gateway_type == gateway_type,
+                GatewayPriorityConfigModel.market_type == market_type,
+                GatewayPriorityConfigModel.usage_type == usage_type,
+            ).delete()
+            # 插入新配置
+            now = datetime.now()
+            for item in items:
+                config = GatewayPriorityConfigModel(
+                    gateway_type=gateway_type,
+                    market_type=market_type,
+                    source_name=item.get("source_name", ""),
+                    priority_order=item.get("priority_order", 0),
+                    is_enabled=item.get("is_enabled", 1),
+                    usage_type=usage_type,
+                    updated_at=now,
+                )
+                session.add(config)
+            session.commit()
+            return True
+
+    def get_gateway_priority_lists(self, gateway_type: str, market_type: str,
+                                    usage_type: str) -> List[str]:
+        """获取按优先级排序的启用数据源名称列表（供网关使用）"""
+        from src.core.storage.orm.models import GatewayPriorityConfigModel
+        with self.get_session() as session:
+            results = session.query(GatewayPriorityConfigModel).filter(
+                GatewayPriorityConfigModel.gateway_type == gateway_type,
+                GatewayPriorityConfigModel.market_type == market_type,
+                GatewayPriorityConfigModel.usage_type == usage_type,
+                GatewayPriorityConfigModel.is_enabled == 1,
+            ).order_by(GatewayPriorityConfigModel.priority_order.asc()).all()
+            return [r.source_name for r in results]
+
+    # ==================== 交易接口配置操作 ====================
+
+    def create_trading_interface_config(self, config_data: Dict[str, Any]) -> int:
+        """创建交易接口配置"""
+        from src.core.storage.orm.models import TradingInterfaceConfigModel
+        from datetime import datetime
+        with self.get_session() as session:
+            cfg = TradingInterfaceConfigModel(
+                config_name=config_data.get("config_name", ""),
+                executor_type=config_data.get("executor_type", ""),
+                account_mode=config_data.get("account_mode", ""),
+                market_types=config_data.get("market_types", "futures"),
+                third_party_config_id=config_data.get("third_party_config_id"),
+                extra_config=config_data.get("extra_config"),
+                is_default=config_data.get("is_default", 0),
+                is_enabled=config_data.get("is_enabled", 1),
+                priority_order=config_data.get("priority_order", 0),
+                user_id=config_data.get("user_id", ""),
+                description=config_data.get("description", ""),
+                created_at=datetime.now(),
+                updated_at=datetime.now(),
+            )
+            session.add(cfg)
+            session.commit()
+            return cfg.id
+
+    def update_trading_interface_config(self, config_id: int, config_data: Dict[str, Any]) -> bool:
+        """更新交易接口配置"""
+        from src.core.storage.orm.models import TradingInterfaceConfigModel
+        from datetime import datetime
+        with self.get_session() as session:
+            cfg = session.query(TradingInterfaceConfigModel).filter(
+                TradingInterfaceConfigModel.id == config_id
+            ).first()
+            if not cfg:
+                return False
+            for key, value in config_data.items():
+                if hasattr(cfg, key) and key != 'id':
+                    setattr(cfg, key, value)
+            cfg.updated_at = datetime.now()
+            session.commit()
+            return True
+
+    def delete_trading_interface_config(self, config_id: int) -> bool:
+        """删除交易接口配置"""
+        from src.core.storage.orm.models import TradingInterfaceConfigModel
+        with self.get_session() as session:
+            result = session.query(TradingInterfaceConfigModel).filter(
+                TradingInterfaceConfigModel.id == config_id
+            ).delete()
+            session.commit()
+            return result > 0
+
+    def get_trading_interface_config(self, config_id: int) -> Optional[Dict[str, Any]]:
+        """获取单个交易接口配置"""
+        from src.core.storage.orm.models import TradingInterfaceConfigModel
+        with self.get_session() as session:
+            cfg = session.query(TradingInterfaceConfigModel).filter(
+                TradingInterfaceConfigModel.id == config_id
+            ).first()
+            if not cfg:
+                return None
+            return self._tic_to_dict(cfg)
+
+    def list_trading_interface_configs(self, user_id: str = None, executor_type: str = None,
+                                        account_mode: str = None, is_enabled: bool = None
+                                        ) -> List[Dict[str, Any]]:
+        """列出交易接口配置"""
+        from src.core.storage.orm.models import TradingInterfaceConfigModel
+        with self.get_session() as session:
+            query = session.query(TradingInterfaceConfigModel)
+            if user_id:
+                query = query.filter(TradingInterfaceConfigModel.user_id == user_id)
+            if executor_type:
+                query = query.filter(TradingInterfaceConfigModel.executor_type == executor_type)
+            if account_mode:
+                query = query.filter(TradingInterfaceConfigModel.account_mode == account_mode)
+            if is_enabled is not None:
+                query = query.filter(TradingInterfaceConfigModel.is_enabled == (1 if is_enabled else 0))
+            results = query.order_by(TradingInterfaceConfigModel.executor_type, TradingInterfaceConfigModel.priority_order).all()
+            return [self._tic_to_dict(r) for r in results]
+
+    def find_best_trading_interface_config(self, executor_type: str, account_mode: str,
+                                            user_id: str = None) -> Optional[Dict[str, Any]]:
+        """
+        查找最匹配的交易接口配置
+        优先返回 is_default=1 的配置，否则按 priority_order 排序取第一个启用项
+        """
+        from src.core.storage.orm.models import TradingInterfaceConfigModel
+        with self.get_session() as session:
+            query = session.query(TradingInterfaceConfigModel).filter(
+                TradingInterfaceConfigModel.executor_type == executor_type,
+                TradingInterfaceConfigModel.account_mode == account_mode,
+                TradingInterfaceConfigModel.is_enabled == 1,
+            )
+            if user_id:
+                query = query.filter(TradingInterfaceConfigModel.user_id == user_id)
+            # 先尝试默认配置
+            cfg = query.filter(TradingInterfaceConfigModel.is_default == 1).first()
+            if cfg:
+                return self._tic_to_dict(cfg)
+            # 否则按优先级取第一个
+            cfg = query.order_by(TradingInterfaceConfigModel.priority_order.asc()).first()
+            if cfg:
+                return self._tic_to_dict(cfg)
+            return None
+
+    def _tic_to_dict(self, cfg) -> Dict[str, Any]:
+        """TradingInterfaceConfigModel → dict"""
+        import json
+        extra = {}
+        if cfg.extra_config:
+            try:
+                extra = json.loads(cfg.extra_config)
+            except (json.JSONDecodeError, TypeError):
+                extra = {}
+        return {
+            'id': cfg.id,
+            'config_name': cfg.config_name,
+            'executor_type': cfg.executor_type,
+            'account_mode': cfg.account_mode,
+            'market_types': cfg.market_types,
+            'third_party_config_id': cfg.third_party_config_id,
+            'extra_config': extra,
+            'is_default': cfg.is_default,
+            'is_enabled': cfg.is_enabled,
+            'priority_order': cfg.priority_order,
+            'user_id': cfg.user_id,
+            'description': cfg.description,
+            'created_at': cfg.created_at,
+            'updated_at': cfg.updated_at,
+        }
+
+    # ==================== 回测交易明细操作 ====================
+
+    def get_backtest_trades(self, task_id: str) -> List[Dict]:
+        """获取回测任务的逐笔交易明细"""
+        try:
+            from src.core.storage.orm.models import BacktestTradeModel
+            with self.get_session() as session:
+                trades = session.query(BacktestTradeModel).filter(
+                    BacktestTradeModel.task_id == task_id
+                ).order_by(BacktestTradeModel.entry_date).all()
+                return [
+                    {
+                        'trade_id': t.trade_id,
+                        'entry_date': t.entry_date,
+                        'exit_date': t.exit_date,
+                        'entry_price': t.entry_price,
+                        'exit_price': t.exit_price,
+                        'size': t.size,
+                        'pnl': t.pnl,
+                        'return_pct': t.return_pct,
+                        'direction': t.direction,
+                        'status': t.status,
+                        'duration': t.duration,
+                    }
+                    for t in trades
+                ]
+        except Exception as e:
+            logger.debug(f"获取回测交易明细失败: {e}")
+            return []
+
+    def delete_backtest_trades(self, task_id: str) -> bool:
+        """删除回测任务的交易明细"""
+        try:
+            from src.core.storage.orm.models import BacktestTradeModel
+            with self.get_session() as session:
+                session.query(BacktestTradeModel).filter(
+                    BacktestTradeModel.task_id == task_id
+                ).delete()
+                session.commit()
+                return True
+        except Exception as e:
+            logger.warning(f"删除回测交易明细失败: {e}")
+            return False
 
     # ==================== 策略参数操作 ====================
 

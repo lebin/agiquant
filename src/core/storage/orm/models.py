@@ -145,10 +145,12 @@ class FundingAccountModel(Base):
     id = Column(String(64), primary_key=True)                   # 账户ID
     name = Column(String(64), nullable=False)                   # 账户名称
     account_type = Column(String(16), nullable=False)           # stock/futures/option/crypto
+    account_mode = Column(String(16), default="builtin_sim")    # builtin_sim/external_sim/real
     broker = Column(String(32), nullable=False)                 # 券商/交易所
     account_number = Column(String(32))                          # 资金账号
     encrypted_password = Column(Text)                            # 加密密码
     encrypted_trade_password = Column(Text)                     # 加密交易密码
+    trading_interface_config_id = Column(Integer)                # 关联交易接口配置ID
     user_id = Column(String(64))                                 # 用户ID（多租户隔离）
     status = Column(String(16), default="active")               # active/inactive/deleted
     balance = Column(Float, default=0)                          # 总资产
@@ -183,6 +185,52 @@ class ThirdPartyConfigModel(Base):
         UniqueConstraint("source_type", "config_name", name="uq_source_config"),
         Index("idx_third_party_config_source", "source_type"),
         Index("idx_third_party_config_user_id", "user_id"),
+    )
+
+
+class GatewayPriorityConfigModel(Base):
+    """网关优先级配置表"""
+    __tablename__ = "gateway_priority_config"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    gateway_type = Column(String(32), nullable=False, default="market_data")  # market_data / trading
+    market_type = Column(String(32), nullable=False)                           # futures/stock/fund/index/option/forex
+    source_name = Column(String(64), nullable=False)                           # sina/ctp/tqsdk/xtquant等
+    priority_order = Column(Integer, nullable=False, default=0)                # 0=最高优先级
+    is_enabled = Column(Integer, default=1)                                    # 是否启用
+    usage_type = Column(String(32), nullable=False, default="realtime")        # realtime/history/trade
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+    __table_args__ = (
+        UniqueConstraint("gateway_type", "market_type", "source_name", "usage_type",
+                         name="uq_gateway_priority"),
+        Index("idx_gateway_priority_gw", "gateway_type", "market_type", "usage_type"),
+    )
+
+
+class TradingInterfaceConfigModel(Base):
+    """交易接口配置表"""
+    __tablename__ = "trading_interface_configs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    config_name = Column(String(64), nullable=False)                # "SimNow仿真CTP", "中信期货实盘CTP"等
+    executor_type = Column(String(32), nullable=False)              # ctp/tqsdk/xtquant/myquant/tiger/futu/ib/oes
+    account_mode = Column(String(16), nullable=False)               # external_sim / real
+    market_types = Column(String(128), nullable=False, default="futures")  # 逗号分隔
+    third_party_config_id = Column(Integer)                          # FK → third_party_config.id
+    extra_config = Column(Text)                                      # JSON: broker_id, td_address, front_address等
+    is_default = Column(Integer, default=0)                         # 是否默认
+    is_enabled = Column(Integer, default=1)                         # 是否启用
+    priority_order = Column(Integer, default=0)                     # 同类型优先级
+    user_id = Column(String(64))                                     # 用户ID
+    description = Column(Text)                                       # 描述
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+    __table_args__ = (
+        UniqueConstraint("config_name", "user_id", name="uq_tic_config_name"),
+        Index("idx_tic_executor", "executor_type", "account_mode"),
+        Index("idx_tic_user_id", "user_id"),
     )
 
 
@@ -280,6 +328,33 @@ class BacktestTaskModel(Base):
     __table_args__ = (
         Index("idx_backtest_tasks_user_id", "user_id"),
         Index("idx_backtest_tasks_status", "status"),
+    )
+
+
+class BacktestTradeModel(Base):
+    """回测交易明细表"""
+    __tablename__ = "backtest_trades"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    trade_id = Column(String(64), nullable=False)                # 交易唯一标识
+    task_id = Column(String(64), nullable=False)                  # 关联回测任务ID
+    symbol = Column(String(32), nullable=False)                   # 品种代码
+    user_id = Column(String(64))                                  # 用户ID
+    entry_date = Column(String(32))                               # 开仓日期
+    exit_date = Column(String(32))                                # 平仓日期
+    entry_price = Column(Float, default=0)                        # 开仓价格
+    exit_price = Column(Float, default=0)                         # 平仓价格
+    size = Column(Float, default=0)                               # 交易数量
+    pnl = Column(Float, default=0)                                # 盈亏金额
+    return_pct = Column(Float, default=0)                         # 收益率(%)
+    direction = Column(String(16), default="long")                # long/short
+    status = Column(String(16), default="closed")                 # closed
+    duration = Column(String(32))                                 # 持仓时长
+    created_at = Column(DateTime, default=datetime.now)
+
+    __table_args__ = (
+        Index("idx_backtest_trades_task_id", "task_id"),
+        Index("idx_backtest_trades_user_id", "user_id"),
     )
 
 

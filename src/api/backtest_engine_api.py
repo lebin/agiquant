@@ -41,6 +41,45 @@ router = APIRouter()
 
 
 # ============================================================
+# 辅助函数
+# ============================================================
+
+def _save_backtest_trades(task_id: str, symbol: str, trades: list, user_id: str):
+    """持久化回测逐笔交易明细到 backtest_trades 表"""
+    if not trades:
+        return
+    try:
+        for trade in trades:
+            db_manager.execute(text("""
+                INSERT OR REPLACE INTO backtest_trades
+                (trade_id, task_id, symbol, user_id, entry_date, exit_date,
+                 entry_price, exit_price, size, pnl, return_pct, direction, status, duration, created_at)
+                VALUES
+                (:trade_id, :task_id, :symbol, :user_id, :entry_date, :exit_date,
+                 :entry_price, :exit_price, :size, :pnl, :return_pct, :direction, :status, :duration, :created_at)
+            """), {
+                "trade_id": trade.get('trade_id', f"BT_{int(datetime.now().timestamp())}"),
+                "task_id": task_id,
+                "symbol": symbol,
+                "user_id": user_id,
+                "entry_date": trade.get('entry_date', ''),
+                "exit_date": trade.get('exit_date', ''),
+                "entry_price": trade.get('entry_price', 0),
+                "exit_price": trade.get('exit_price', 0),
+                "size": trade.get('size', 0),
+                "pnl": trade.get('pnl', 0),
+                "return_pct": trade.get('return_pct', 0),
+                "direction": trade.get('direction', 'long'),
+                "status": trade.get('status', 'closed'),
+                "duration": str(trade.get('duration', '')),
+                "created_at": datetime.now()
+            })
+        logger.info(f"回测交易明细已持久化: task={task_id}, trades={len(trades)}")
+    except Exception as e:
+        logger.warning(f"保存回测交易明细失败: {e}")
+
+
+# ============================================================
 # 数据模型
 # ============================================================
 
@@ -144,6 +183,11 @@ async def create_backtest_task(
             days = max((pd.Timestamp(task.end_date) - pd.Timestamp(task.start_date)).days, 1)
             annualized_return = (1 + total_return) ** (365 / days) - 1 if total_return > -1 else total_return
 
+            # 提取交易明细和权益曲线（用于前端展示）
+            trades = bt_result.get('trades', [])
+            equity_curve = bt_result.get('equity_curve', {})
+            returns_curve = bt_result.get('returns', {})
+
             result = {
                 "task_id": task_id,
                 "instance_id": task.instance_id,
@@ -155,8 +199,18 @@ async def create_backtest_task(
                 "win_rate": round(bt_result.get('win_rate', 0), 2),
                 "total_trades": bt_result.get('total_trades', 0),
                 "profit_factor": round(bt_result.get('profit_factor', 0), 2),
+                "trades": trades,
+                "equity_curve": equity_curve,
+                "returns": returns_curve,
                 "created_at": datetime.now().isoformat()
             }
+
+            # 持久化逐笔交易明细到 backtest_trades 表
+            if trades:
+                try:
+                    _save_backtest_trades(task_id, symbol, trades, user_id)
+                except Exception as save_err:
+                    logger.warning(f"保存回测交易明细失败（非致命）: {save_err}")
 
         except Exception as bt_error:
             logger.warning(f"回测引擎执行失败，使用模拟结果: {bt_error}")
@@ -170,6 +224,9 @@ async def create_backtest_task(
                 "max_drawdown": 0.0,
                 "win_rate": 0.0,
                 "total_trades": 0,
+                "trades": [],
+                "equity_curve": {},
+                "returns": {},
                 "created_at": datetime.now().isoformat()
             }
 
@@ -278,6 +335,19 @@ async def get_backtest_task(
         except:
             result['result'] = {}
 
+        # 附带查询回测交易明细
+        try:
+            trades_rows = db_manager.fetch_all(text("""
+                SELECT trade_id, entry_date, exit_date, entry_price, exit_price,
+                       size, pnl, return_pct, direction, status, duration
+                FROM backtest_trades
+                WHERE task_id = :task_id
+                ORDER BY entry_date
+            """), {"task_id": task_id})
+            result['trades'] = [dict(r) for r in trades_rows] if trades_rows else []
+        except Exception:
+            result['trades'] = []
+
         return result
 
     except HTTPException:
@@ -306,6 +376,9 @@ async def delete_backtest_task(
         db_manager.execute(text("""
             DELETE FROM backtest_tasks WHERE id = :id AND user_id = :user_id
         """), {"id": task_id, "user_id": user_id})
+
+        # 同时删除关联的交易明细
+        db_manager.delete_backtest_trades(task_id)
 
         logger.info(f"回测任务删除成功: {task_id}, user={user_id}")
         return {"message": "回测任务已删除"}
@@ -343,6 +416,48 @@ async def generate_backtest_report(
             except:
                 result = {}
 
+        # 获取交易明细（优先从result.trades，其次从数据库查询）
+        trades = result.get('trades', [])
+        if not trades:
+            trades = db_manager.get_backtest_trades(task_id)
+
+        # 生成交易明细表格行
+        trades_rows = ""
+        for i, t in enumerate(trades, 1):
+            pnl_class = "positive" if t.get('pnl', 0) >= 0 else "negative"
+            pnl_str = f"{t.get('pnl', 0):.2f}"
+            ret_str = f"{t.get('return_pct', 0):.2f}%"
+            direction = "做多" if t.get('direction', 'long') == 'long' else "做空"
+            trades_rows += f"""
+            <tr>
+                <td>{i}</td>
+                <td>{direction}</td>
+                <td>{t.get('entry_date', '-')}</td>
+                <td>{t.get('entry_price', 0):.4f}</td>
+                <td>{t.get('exit_date', '-')}</td>
+                <td>{t.get('exit_price', 0):.4f}</td>
+                <td>{t.get('size', 0)}</td>
+                <td class="{pnl_class}">{pnl_str}</td>
+                <td class="{pnl_class}">{ret_str}</td>
+                <td>{t.get('duration', '-')}</td>
+            </tr>"""
+
+        trades_section = ""
+        if trades_rows:
+            trades_section = f"""
+    <h2 style="margin-top:40px;">交易明细</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>#</th><th>方向</th><th>开仓时间</th><th>开仓价</th>
+                <th>平仓时间</th><th>平仓价</th><th>数量</th>
+                <th>盈亏</th><th>收益率</th><th>持仓时长</th>
+            </tr>
+        </thead>
+        <tbody>{trades_rows}
+        </tbody>
+    </table>"""
+
         # 使用报告生成器生成HTML报告
         report_html = f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -352,15 +467,17 @@ async def generate_backtest_report(
     <style>
         body {{ font-family: 'Microsoft YaHei', sans-serif; margin: 40px; color: #333; }}
         h1 {{ color: #1a73e8; border-bottom: 2px solid #1a73e8; padding-bottom: 10px; }}
+        h2 {{ color: #333; margin-top: 40px; border-bottom: 1px solid #dee2e6; padding-bottom: 8px; }}
         .summary {{ display: flex; flex-wrap: wrap; gap: 15px; margin: 20px 0; }}
         .card {{ background: #f8f9fa; border-radius: 8px; padding: 20px; min-width: 180px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
         .card .label {{ color: #666; font-size: 14px; }}
         .card .value {{ font-size: 24px; font-weight: bold; margin-top: 5px; }}
         .positive {{ color: #28a745; }}
         .negative {{ color: #dc3545; }}
-        table {{ width: 100%; border-collapse: collapse; margin-top: 20px; }}
-        th, td {{ border: 1px solid #dee2e6; padding: 10px; text-align: left; }}
-        th {{ background: #f1f3f4; }}
+        table {{ width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 13px; }}
+        th, td {{ border: 1px solid #dee2e6; padding: 8px 10px; text-align: left; }}
+        th {{ background: #f1f3f4; font-weight: 600; white-space: nowrap; }}
+        tr:hover {{ background: #f8f9fa; }}
         .meta {{ color: #888; font-size: 14px; margin-top: 30px; }}
     </style>
 </head>
@@ -396,6 +513,7 @@ async def generate_backtest_report(
             <div class="value">{result.get('total_trades', 0)}</div>
         </div>
     </div>
+    <h2>绩效指标</h2>
     <table>
         <tr><th>指标</th><th>数值</th></tr>
         <tr><td>总收益率</td><td class="{'positive' if result.get('total_return', 0) >= 0 else 'negative'}">{result.get('total_return', 0)}%</td></tr>
@@ -406,6 +524,7 @@ async def generate_backtest_report(
         <tr><td>交易次数</td><td>{result.get('total_trades', 0)}</td></tr>
         <tr><td>盈亏比</td><td>{result.get('profit_factor', 0)}</td></tr>
     </table>
+    {trades_section}
     <p class="meta">生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 回测区间: {task_data.get('start_date', 'N/A')} ~ {task_data.get('end_date', 'N/A')}</p>
 </body>
 </html>"""

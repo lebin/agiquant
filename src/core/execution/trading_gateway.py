@@ -7,21 +7,24 @@
 统一交易网关
 
 功能：
-1. 按品种智能路由到最合适的交易接口
-2. 交易接口故障时自动切换备用接口
-3. 订单统一管理（下单/撤单/查询）
-4. 账户和持仓统一查询
+1. 按品种+账户模式智能路由到最合适的交易接口
+2. 内置仿真账号(account_mode=builtin_sim)始终用内置仿真交易
+3. 实盘/外部仿真账号自动选择对应的第三方交易接口配置
+4. 支持同一接口类型的多配置共存（如多个CTP配置）
+5. 交易接口故障时自动切换备用接口
+6. 回测上下文自动拒绝（回测不应走交易网关）
+
+路由规则：
+    账户 account_mode='builtin_sim' → builtin（内置仿真，完全本地模拟）
+    账户 account_mode='external_sim' → 匹配 external_sim 类型的三方接口配置
+    账户 account_mode='real' → 匹配 real 类型的三方接口配置
+    backtest=True → 直接拒绝，要求使用回测引擎
 
 设计原则：
 - 对外暴露统一接口（与 BaseExecutor 对齐）
 - 内部维护交易接口优先级链和健康状态
 - 故障自动切换对调用方完全透明
 - 支持同一品种配置多个备用接口
-
-交易接口优先级规则（同市场多接口时自动选择）：
-    期货: ctp > tqsdk > myquant > ib > builtin
-    股票: xtquant > myquant > tiger > futu > ib > oes > builtin
-    基金: xtquant > futu > builtin
 """
 
 import time
@@ -108,7 +111,7 @@ class TradingGateway:
             return
         TradingGateway._initialized = True
 
-        # ---- 执行器实例缓存 ----
+        # ---- 执行器实例缓存 （key: "{executor_type}_{config_id}" 或 executor_type）----
         self._executors: Dict[str, BaseExecutor] = {}
 
         # ---- 接口状态 ----
@@ -128,32 +131,53 @@ class TradingGateway:
         # ---- 接口禁用列表 ----
         self._disabled: set = set()
 
+        # ---- 内置仿真交易数据（仅内存） ----
+        self._sim_accounts: Dict[str, Dict] = {}  # account_id → {balance, positions, orders}
+        self._sim_accounts_lock = threading.Lock()
+
         self._start_health_check()
         logger.info("统一交易网关初始化完成")
 
     # ==================== 执行器实例管理 ====================
 
-    def _get_executor(self, name: str) -> Optional[BaseExecutor]:
-        """获取或创建执行器实例"""
-        if name in self._executors:
-            return self._executors[name]
+    def _get_executor(self, name: str, config: Dict = None) -> Optional[BaseExecutor]:
+        """
+        获取或创建执行器实例
+
+        Args:
+            name: 执行器类型名称 (ctp/tqsdk/xtquant 等)
+            config: 交易接口配置字典（用于创建多配置实例）
+        """
+        # 生成实例缓存键
+        config_id = config.get('id', '') if config else ''
+        cache_key = f"{name}_{config_id}" if config_id else name
+
+        if cache_key in self._executors:
+            return self._executors[cache_key]
 
         if name == "builtin":
-            return None  # builtin 没有交易执行器
+            return None  # builtin 没有交易执行器，由网关直接处理
 
         try:
             from src.core.execution.executor_factory import executor_factory
-            executor = executor_factory._get_executor(name)
+
+            # 如果提供了配置，使用配置创建实例，否则使用默认方式
+            if config:
+                executor = executor_factory.create_executor_with_config(name, config)
+            else:
+                executor = executor_factory._get_executor(name)
+
             if executor:
-                self._executors[name] = executor
+                self._executors[cache_key] = executor
+                status_key = cache_key
                 with self._status_lock:
-                    if name not in self._conn_status:
-                        self._conn_status[name] = ConnStatus.UNKNOWN
+                    if status_key not in self._conn_status:
+                        self._conn_status[status_key] = ConnStatus.UNKNOWN
             return executor
         except Exception as e:
-            logger.warning(f"创建交易执行器失败 [{name}]: {e}")
+            logger.warning(f"创建交易执行器失败 [{name}/{config_id}]: {e}")
             with self._status_lock:
-                self._conn_status[name] = ConnStatus.ERROR
+                self._conn_status[cache_key] = ConnStatus.ERROR
             return None
 
     # ==================== 品种分类 ====================
@@ -175,7 +199,246 @@ class TradingGateway:
         from src.config.config_center import ConfigCenter
         return ConfigCenter()._get_market_type(symbol)
 
+    # ==================== 账户模式路由 ====================
+
+    def _get_account_info(self, account_id: str) -> Optional[Dict]:
+        """获取资金账户信息（含account_mode）"""
+        try:
+            from src.core.storage.database import db_manager
+            accounts = db_manager.get_all_accounts()
+            for acc in accounts:
+                if acc['id'] == account_id:
+                    return acc
+        except Exception as e:
+            logger.warning(f"查找账户失败 [{account_id}]: {e}")
+        return None
+
+    def _validate_not_backtest(self, account_id: str = None) -> Optional[Dict]:
+        """
+        验证非回测上下文，返回错误订单或 None
+        """
+        if account_id and account_id.startswith('backtest_'):
+            return self._make_order_result(
+                status=OrderStatus.REJECTED,
+                error="回测不应使用交易网关，请使用回测引擎(EventDrivenEngine/VectorBTRunner)的模拟订单执行器",
+                symbol="", order_type="", order_volume=0, price=0,
+                executor="none")
+
+        # 检测调用栈中是否有回测引擎
+        import traceback
+        for frame_info in traceback.extract_stack():
+            if 'backtest' in frame_info.filename.lower() and 'trading_gateway' not in frame_info.filename.lower():
+                return self._make_order_result(
+                    status=OrderStatus.REJECTED,
+                    error="检测到回测调用栈，回测不应使用交易网关",
+                    symbol="", order_type="", order_volume=0, price=0,
+                    executor="none")
+        return None
+
+    def _resolve_executor_for_account(self, account_id: str, market_type: str
+                                       ) -> Tuple[Optional[str], Optional[Dict]]:
+        """
+        根据账户模式解析应使用的交易接口
+
+        Args:
+            account_id: 资金账户ID
+            market_type: 市场类型
+
+        Returns:
+            (executor_name, executor_config_dict) 或 (None, None)
+        """
+        account = self._get_account_info(account_id)
+        if not account:
+            return (None, None)
+
+        account_mode = account.get('account_mode', 'builtin_sim')
+
+        # builtin_sim: 始终用内置仿真交易
+        if account_mode == 'builtin_sim':
+            return ('builtin', None)
+
+        # external_sim / real: 查找对应的交易接口配置
+        config_id = account.get('trading_interface_config_id')
+        if not config_id:
+            return (None, None)
+
+        try:
+            from src.core.storage.database import db_manager
+            config = db_manager.get_trading_interface_config(config_id)
+            if not config:
+                return (None, None)
+
+            executor_type = config.get('executor_type', '')
+            if not executor_type:
+                return (None, None)
+
+            return (executor_type, config)
+        except Exception as e:
+            logger.warning(f"解析账户交易接口配置失败 [{account_id}]: {e}")
+            return (None, None)
+
+    def _ensure_sim_account(self, account_id: str) -> Dict:
+        """确保内置仿真账户存在（初始化余额）"""
+        with self._sim_accounts_lock:
+            if account_id not in self._sim_accounts:
+                # 尝试从数据库获取初始资金
+                initial_capital = 100000.0
+                try:
+                    from src.core.storage.database import db_manager
+                    acc = db_manager.get_account(account_id)
+                    if acc:
+                        initial_capital = getattr(acc, 'balance', 100000.0) or 100000.0
+                except Exception:
+                    pass
+                self._sim_accounts[account_id] = {
+                    'balance': initial_capital,
+                    'available': initial_capital,
+                    'frozen': 0.0,
+                    'positions': {},  # symbol → {qty, avg_price, current_price}
+                    'orders': [],     # order history
+                }
+                logger.info(f"内置仿真账户初始化: {account_id} (初始资金={initial_capital})")
+            return self._sim_accounts[account_id]
+
+    def _execute_builtin_sim(self, account_id: str, symbol: str, order_type: str,
+                              order_volume: int, price: float = 0.0,
+                              order_direction: str = "buy",
+                              strategy_id: str = "") -> Dict:
+        """
+        内置仿真交易执行器
+
+        完全在内存中模拟交易，不调用任何外部接口。
+        支持市价和限价单，自动撮合。
+        """
+        sim_acc = self._ensure_sim_account(account_id)
+
+        # 计算订单金额
+        if price > 0:
+            order_value = order_volume * price
+        else:
+            # 市价单，尝试获取当前行情价格
+            try:
+                price = self._get_market_price(symbol)
+                order_value = order_volume * price
+            except Exception:
+                price = 1.0
+                order_value = order_volume * price
+
+        # 检查资金
+        with self._sim_accounts_lock:
+            available = sim_acc.get('available', 0)
+            if order_value > available:
+                return self._make_order_result(
+                    status=OrderStatus.REJECTED,
+                    error=f"资金不足: 需要{order_value}, 可用{available}",
+                    symbol=symbol, order_type=order_type,
+                    order_volume=order_volume, price=price,
+                    order_direction=order_direction,
+                    executor="builtin_sim")
+
+            # 生成订单ID
+            order_id = f"SIM_{int(time.time() * 1000)}_{account_id[:8]}"
+
+            # 记录订单，状态为已成交（内置仿真立即成交）
+            order_result = {
+                "order_id": order_id,
+                "gateway_order_id": order_id,
+                "status": OrderStatus.FILLED,
+                "symbol": symbol,
+                "order_type": order_type,
+                "order_volume": order_volume,
+                "price": price,
+                "filled_quantity": order_volume,
+                "filled_price": price,
+                "order_direction": order_direction,
+                "executor": "builtin_sim",
+                "account_id": account_id,
+                "strategy_id": strategy_id,
+                "timestamp": datetime.now().isoformat(),
+                "error": "",
+            }
+
+            # 更新账户
+            sim_acc['available'] -= order_value
+            sim_acc['frozen'] += order_value
+
+            # 更新持仓
+            pure_symbol = symbol.split('_')[-1] if '_' in symbol else symbol
+            pos_key = pure_symbol
+            if pos_key not in sim_acc['positions']:
+                sim_acc['positions'][pos_key] = {'qty': 0, 'avg_price': 0, 'current_price': price}
+
+            pos = sim_acc['positions'][pos_key]
+            if order_direction == 'buy':
+                total_cost = pos['qty'] * pos['avg_price'] + order_volume * price
+                total_qty = pos['qty'] + order_volume
+                pos['avg_price'] = total_cost / total_qty if total_qty > 0 else 0
+                pos['qty'] = total_qty
+            else:  # sell
+                pos['qty'] -= order_volume
+                sim_acc['available'] += order_value  # 卖出回笼资金
+                sim_acc['frozen'] -= order_value
+
+            pos['current_price'] = price
+            sim_acc['orders'].append(order_result)
+
+            # 更新数据库余额
+            try:
+                from src.core.storage.database import db_manager
+                db_manager.update_account_status(account_id, 'active')
+            except Exception:
+                pass
+
+            logger.info(f"内置仿真成交: {symbol} {order_direction} {order_volume}@{price} "
+                       f"[account={account_id}, avail={sim_acc['available']:.2f}]")
+
+        return order_result
+
+    def _get_market_price(self, symbol: str) -> float:
+        """获取品种市场价（用于仿真交易参考）"""
+        try:
+            from src.core.data.market_data_gateway import market_data_gateway
+            pure_symbol = symbol.split('_')[-1] if '_' in symbol else symbol
+            df = market_data_gateway.get_realtime_snapshot(pure_symbol)
+            if df is not None and not df.empty:
+                price = df.iloc[0].get('last_price') or df.iloc[0].get('close') or 0
+                if price:
+                    return float(price)
+        except Exception:
+            pass
+        try:
+            from src.core.data.data_source_factory import data_source_factory
+            ds = data_source_factory.get_data_source(symbol)
+            tick = ds.get_full_tick([symbol])
+            if tick and symbol in tick and tick[symbol]:
+                return float(tick[symbol].get('last_price', 0) or 0)
+        except Exception:
+            pass
+        return 0.0
+
     # ==================== 接口选择 ====================
+
+    def _get_priority_list(self, market_type: str) -> List[str]:
+        """
+        获取交易接口优先级列表，优先从数据库读取持久化配置，回退到硬编码
+
+        Args:
+            market_type: 市场类型
+
+        Returns:
+            按优先级排序的接口名称列表
+        """
+        try:
+            from src.core.storage.database import db_manager
+            db_list = db_manager.get_gateway_priority_lists("trading", market_type, "trade")
+            if db_list:
+                if "builtin" in db_list:
+                    db_list.remove("builtin")
+                db_list.append("builtin")
+                return db_list
+        except Exception:
+            pass
+        return TRADING_PRIORITY.get(market_type, [])
 
     def _select_executor(self, market_type: str, exclude: Optional[List[str]] = None) -> Optional[str]:
         """
@@ -188,7 +451,7 @@ class TradingGateway:
         Returns:
             接口名称，无可用返回 None
         """
-        candidates = TRADING_PRIORITY.get(market_type, [])
+        candidates = self._get_priority_list(market_type)
         exclude = exclude or []
 
         for name in candidates:
@@ -306,10 +569,15 @@ class TradingGateway:
               order_direction: str = "buy",
               strategy_id: str = "") -> Dict:
         """
-        下单（自动选择最优交易接口）
+        下单（根据账户模式自动选择最优交易接口）
+
+        路由规则:
+            account_mode='builtin_sim' → 内置仿真交易（完全本地模拟）
+            account_mode='external_sim' → 外部仿真接口（如SimNow CTP）
+            account_mode='real' → 实盘交易接口
 
         Args:
-            account: 账户ID
+            account: 账户ID（资金账户ID）
             symbol: 品种代码
             order_type: 订单类型 ('limit' 限价 / 'market' 市价)
             order_volume: 交易数量（股/手）
@@ -319,17 +587,22 @@ class TradingGateway:
 
         Returns:
             {
-                "order_id": str,       # 内部订单ID
-                "gateway_order_id": str,  # 网关生成的订单ID
+                "order_id": str,
+                "gateway_order_id": str,
                 "status": str,
                 "symbol": str,
                 "order_type": str,
                 "order_volume": int,
                 "price": float,
-                "executor": str,       # 实际使用的交易接口
+                "executor": str,       # 实际使用的交易接口（或 builtin_sim）
                 "error": str,
             }
         """
+        # 回测上下文拒绝
+        reject = self._validate_not_backtest(account)
+        if reject:
+            return reject
+
         mkt = self._classify_symbol(symbol)
         if mkt == "index":
             return self._make_order_result(
@@ -338,23 +611,42 @@ class TradingGateway:
                 symbol=symbol, order_type=order_type,
                 order_volume=order_volume, price=price)
 
-        executor_name = self._select_with_fallback(mkt)
+        # 根据账户模式解析交易接口
+        executor_name, executor_config = self._resolve_executor_for_account(account, mkt)
 
-        if executor_name == "builtin":
-            return self._make_order_result(
-                status=OrderStatus.REJECTED,
-                error="无可用交易接口，所有接口均不可用",
-                symbol=symbol, order_type=order_type,
-                order_volume=order_volume, price=price,
-                executor=executor_name)
+        # builtin_sim：内置仿真交易
+        if executor_name == 'builtin' or executor_name is None:
+            if executor_config is None:
+                # 无法解析配置，检查是否是内置仿真账户
+                account_info = self._get_account_info(account)
+                if account_info and account_info.get('account_mode', '') == 'builtin_sim':
+                    return self._execute_builtin_sim(
+                        account, symbol, order_type, order_volume,
+                        price, order_direction, strategy_id)
+                elif not account_info:
+                    # 账户不存在，回退到内置仿真（创建临时账户）
+                    logger.warning(f"账户不存在 [{account}]，使用内置仿真交易")
+                    return self._execute_builtin_sim(
+                        account, symbol, order_type, order_volume,
+                        price, order_direction, strategy_id)
+                # 无接口配置且不是内置仿真
+                return self._make_order_result(
+                    status=OrderStatus.REJECTED,
+                    error=f"账户 [{account}] 未配置交易接口或交易接口无效",
+                    symbol=symbol, order_type=order_type,
+                    order_volume=order_volume, price=price,
+                    order_direction=order_direction,
+                    executor="none")
 
-        executor = self._get_executor(executor_name)
+        # external_sim / real：使用第三方交易接口
+        executor = self._get_executor(executor_name, executor_config)
         if executor is None:
             return self._make_order_result(
                 status=OrderStatus.ERROR,
-                error=f"交易接口实例创建失败: {executor_name}",
+                error=f"交易接口实例创建失败: {executor_name} (config={executor_config.get('config_name', '')})",
                 symbol=symbol, order_type=order_type,
                 order_volume=order_volume, price=price,
+                order_direction=order_direction,
                 executor=executor_name)
 
         try:
@@ -363,6 +655,8 @@ class TradingGateway:
             result = executor.order_stock(account, directed_symbol, order_type,
                                           order_volume, price)
             result["executor"] = executor_name
+            result["acc_mode"] = executor_config.get('account_mode', '') if executor_config else ''
+            result["config_name"] = executor_config.get('config_name', '') if executor_config else ''
             result["symbol"] = symbol
             result["order_direction"] = order_direction
             result["strategy_id"] = strategy_id
@@ -372,34 +666,63 @@ class TradingGateway:
                 self._orders[result.get("order_id", "")] = result
 
             logger.info(f"下单成功: {symbol} {order_direction} {order_volume}@{price} "
-                       f"via {executor_name} [order_id={result.get('order_id')}]")
+                       f"via {executor_name} [{result.get('config_name', '')}] "
+                       f"[order_id={result.get('order_id')}]")
             return result
         except Exception as e:
             logger.error(f"下单失败 [{executor_name}]: {e}")
 
-            # 尝试降级
-            fallback = self._select_executor(mkt, exclude=[executor_name])
-            if fallback and fallback != executor_name and fallback != "builtin":
-                logger.info(f"下单降级: {executor_name} → {fallback}")
-                fallback_exec = self._get_executor(fallback)
+            # 尝试降级（仅第三方接口间降级，不回退到builtin_sim）
+            fallback_name = self._select_executor(mkt, exclude=[executor_name])
+            if fallback_name and fallback_name != executor_name and fallback_name != "builtin":
+                logger.info(f"下单降级: {executor_name} → {fallback_name}")
+                # 查找同类型的备用配置
+                fallback_config = self._find_fallback_config(executor_name, executor_config)
+                if fallback_config:
+                    fallback_exec = self._get_executor(fallback_name, fallback_config)
+                else:
+                    fallback_exec = self._get_executor(fallback_name)
+
                 if fallback_exec:
                     try:
+                        directed_symbol = f"{'BUY' if order_direction == 'buy' else 'SELL'}_{symbol}"
                         result = fallback_exec.order_stock(account, directed_symbol,
                                                            order_type, order_volume, price)
-                        result["executor"] = fallback
+                        result["executor"] = fallback_name
                         result["symbol"] = symbol
                         with self._order_lock:
                             self._orders[result.get("order_id", "")] = result
                         return result
                     except Exception as e2:
-                        logger.error(f"降级下单也失败 [{fallback}]: {e2}")
+                        logger.error(f"降级下单也失败 [{fallback_name}]: {e2}")
 
             return self._make_order_result(
                 status=OrderStatus.ERROR,
                 error=str(e),
                 symbol=symbol, order_type=order_type,
                 order_volume=order_volume, price=price,
+                order_direction=order_direction,
                 executor=executor_name)
+
+    def _find_fallback_config(self, current_executor: str,
+                               current_config: Dict = None) -> Optional[Dict]:
+        """查找同类型的备用交易接口配置"""
+        if not current_config:
+            return None
+        try:
+            from src.core.storage.database import db_manager
+            configs = db_manager.list_trading_interface_configs(
+                executor_type=current_executor,
+                account_mode=current_config.get('account_mode', ''),
+                is_enabled=True,
+            )
+            current_id = current_config.get('id', -1)
+            for cfg in configs:
+                if cfg['id'] != current_id and cfg.get('is_enabled'):
+                    return cfg
+        except Exception as e:
+            logger.debug(f"查找备用配置失败: {e}")
+        return None
 
     def _make_order_result(self, status: str, error: str = "",
                            **kwargs) -> Dict:
@@ -563,7 +886,8 @@ class TradingGateway:
                 }
 
         active = {}
-        for mkt in TRADING_PRIORITY:
+        all_mkts = set(list(TRADING_PRIORITY.keys()))
+        for mkt in all_mkts:
             preferred = self._select_executor(mkt)
             active[mkt] = preferred
 

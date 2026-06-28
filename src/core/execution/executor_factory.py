@@ -181,6 +181,86 @@ class ExecutorFactory:
 
         return self._executors[source_name]
 
+    def create_executor_with_config(self, executor_type: str, config: Dict) -> Optional[BaseExecutor]:
+        """
+        使用交易接口配置创建执行器实例（支持同一类型多种配置）
+
+        与 _get_executor 不同，此方法每次都创建新实例，
+        适用于不同配置的执行器（如不同券商的CTP）。
+
+        Args:
+            executor_type: 执行器类型（ctp/tqsdk/xtquant等）
+            config: 交易接口配置字典，来自 trading_interface_configs 表
+                - executor_type: 执行器类型
+                - extra_config: 额外配置JSON (broker_id, td_address, password等)
+                - third_party_config_id: 第三方凭证配置ID
+
+        Returns:
+            执行器实例，或 None
+        """
+        self._ensure_executor_loaded(executor_type)
+
+        if executor_type not in self._executor_classes:
+            logger.warning(f"执行器类型不存在或未加载: {executor_type}")
+            return None
+
+        try:
+            executor_class = self._executor_classes[executor_type]
+
+            # 构建初始化参数
+            kwargs = {}
+            extra = config.get('extra_config', {}) if config else {}
+            if isinstance(extra, str):
+                import json
+                try:
+                    extra = json.loads(extra)
+                except (json.JSONDecodeError, TypeError):
+                    extra = {}
+
+            # 如果有关联的第三方凭证配置，加载加密凭据
+            third_party_id = config.get('third_party_config_id') if config else None
+            if third_party_id:
+                try:
+                    from src.core.storage.database import db_manager
+                    tp_configs = db_manager.list_third_party_configs()
+                    for tp in tp_configs:
+                        if tp.get('id') == third_party_id:
+                            import json
+                            config_data = tp.get('config_data', '{}')
+                            if isinstance(config_data, str):
+                                try:
+                                    creds = json.loads(config_data)
+                                except (json.JSONDecodeError, TypeError):
+                                    creds = {}
+                            else:
+                                creds = config_data
+                            # 将凭据合并到 extra
+                            extra.update(creds)
+                            break
+                except Exception as e:
+                    logger.debug(f"加载第三方凭证失败 [{third_party_id}]: {e}")
+
+            # 按执行器类型设置参数
+            if executor_type == 'ctp':
+                kwargs['config'] = extra
+            elif executor_type == 'tqsdk':
+                kwargs['username'] = extra.get('username', extra.get('user_id', ''))
+                kwargs['password'] = extra.get('password', '')
+                kwargs['account_id'] = extra.get('account_id', '')
+                kwargs['sim_mode'] = (config.get('account_mode', '') == 'external_sim' if config else True)
+            elif executor_type == 'xtquant':
+                kwargs['account_id'] = extra.get('account_id', extra.get('account_number', ''))
+                kwargs['password'] = extra.get('password', '')
+            else:
+                kwargs['config'] = extra
+
+            executor = executor_class(**kwargs)
+            logger.info(f"交易执行器实例已创建: {executor_type} (config={config.get('config_name', '') if config else ''})")
+            return executor
+        except Exception as e:
+            logger.error(f"创建交易执行器实例失败 [{executor_type}]: {e}")
+            return None
+
     def get_all_available_executors(self) -> Dict[str, bool]:
         """
         获取所有执行器的可用性状态

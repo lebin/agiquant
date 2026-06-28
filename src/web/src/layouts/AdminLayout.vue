@@ -47,11 +47,13 @@
             <el-menu-item index="/strategy-instance">策略实例</el-menu-item>
             <el-menu-item index="/backtest">回测分析</el-menu-item>
             <el-menu-item index="/optimizer">参数优化</el-menu-item>
+            <el-menu-item index="/strategy-combo">策略组合</el-menu-item>
           </el-sub-menu>
 
           <!-- 交易管理 -->
           <el-sub-menu index="trade-group">
             <template #title><el-icon><ShoppingCart /></el-icon><span>交易管理</span></template>
+            <el-menu-item index="/trade-template">交易模板</el-menu-item>
             <el-menu-item index="/account">账户管理</el-menu-item>
             <el-menu-item index="/trade-plan">交易计划</el-menu-item>
             <el-menu-item index="/trade-signal">交易信号</el-menu-item>
@@ -72,8 +74,11 @@
           <el-sub-menu index="config-group">
             <template #title><el-icon><Setting /></el-icon><span>配置管理</span></template>
             <el-menu-item index="/datasource">数据源管理</el-menu-item>
-            <el-menu-item index="/third-party">交易接口管理</el-menu-item>
+            <el-menu-item index="/trading-interface">交易接口管理</el-menu-item>
+            <el-menu-item index="/trading-interface-configs">交易接口配置</el-menu-item>
+            <el-menu-item index="/third-party">第三方凭证</el-menu-item>
             <el-menu-item index="/factors">因子库管理</el-menu-item>
+            <el-menu-item index="/ai-models">AI模型管理</el-menu-item>
           </el-sub-menu>
 
           <!-- 监控中心 -->

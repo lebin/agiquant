@@ -45,11 +45,13 @@ account_manager = AccountManager()
 class AccountCreate(BaseModel):
     """创建账户请求"""
     name: str
-    account_type: str = "sim"  # sim / real
+    account_type: str = "sim"  # stock/futures/option/crypto
+    account_mode: str = "builtin_sim"  # builtin_sim / external_sim / real
     broker: str
     account_number: Optional[str] = None
     password: Optional[str] = None
     trade_password: Optional[str] = None
+    trading_interface_config_id: Optional[int] = None  # external_sim/real 时关联
     initial_capital: float = 100000.0
 
 
@@ -57,10 +59,12 @@ class AccountUpdate(BaseModel):
     """更新账户请求"""
     name: Optional[str] = None
     account_type: Optional[str] = None
+    account_mode: Optional[str] = None
     broker: Optional[str] = None
     account_number: Optional[str] = None
     password: Optional[str] = None
     trade_password: Optional[str] = None
+    trading_interface_config_id: Optional[int] = None
     status: Optional[str] = None
 
 
@@ -159,19 +163,21 @@ async def create_account(
 
         db_manager.execute(text("""
             INSERT INTO funding_accounts 
-            (id, name, account_type, broker, account_number, 
-             encrypted_password, encrypted_trade_password, 
+            (id, name, account_type, account_mode, broker, account_number, 
+             encrypted_password, encrypted_trade_password, trading_interface_config_id,
              user_id, status, balance, available, created_at, updated_at)
             VALUES 
-            (:id, :name, :account_type, :broker, :account_number,
-             :encrypted_password, :encrypted_trade_password,
+            (:id, :name, :account_type, :account_mode, :broker, :account_number,
+             :encrypted_password, :encrypted_trade_password, :trading_interface_config_id,
              :user_id, 'active', :balance, :available, :created_at, :updated_at)
         """), {
             "id": account_id,
             "name": account_data.name,
             "account_type": account_data.account_type,
+            "account_mode": account_data.account_mode,
             "broker": account_data.broker,
             "account_number": account_data.account_number,
+            "trading_interface_config_id": account_data.trading_interface_config_id,
             "encrypted_password": encrypted_password,
             "encrypted_trade_password": encrypted_trade_password,
             "user_id": user_id,
@@ -229,6 +235,10 @@ async def update_account(
             updates.append("account_type = :account_type")
             params["account_type"] = update_data.account_type
 
+        if update_data.account_mode is not None:
+            updates.append("account_mode = :account_mode")
+            params["account_mode"] = update_data.account_mode
+
         if update_data.broker is not None:
             updates.append("broker = :broker")
             params["broker"] = update_data.broker
@@ -236,6 +246,10 @@ async def update_account(
         if update_data.account_number is not None:
             updates.append("account_number = :account_number")
             params["account_number"] = update_data.account_number
+
+        if update_data.trading_interface_config_id is not None:
+            updates.append("trading_interface_config_id = :trading_interface_config_id")
+            params["trading_interface_config_id"] = update_data.trading_interface_config_id
 
         if update_data.status is not None:
             updates.append("status = :status")

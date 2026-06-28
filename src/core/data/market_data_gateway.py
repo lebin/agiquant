@@ -291,6 +291,34 @@ class MarketDataGateway:
 
     # ==================== 数据源选择 ====================
 
+    def _get_priority_list(self, market_type: str, is_realtime: bool = True) -> List[str]:
+        """
+        获取优先级列表，优先从数据库读取持久化配置，回退到硬编码
+
+        Args:
+            market_type: 市场类型
+            is_realtime: True=实时行情, False=历史数据
+
+        Returns:
+            按优先级排序的数据源名称列表
+        """
+        try:
+            from src.core.storage.database import db_manager
+            usage = "realtime" if is_realtime else "history"
+            db_list = db_manager.get_gateway_priority_lists("market_data", market_type, usage)
+            if db_list:
+                # 确保 builtin 始终在末尾兜底
+                if "builtin" in db_list:
+                    db_list.remove("builtin")
+                db_list.append("builtin")
+                return db_list
+        except Exception:
+            pass
+
+        # 回退到硬编码
+        priorities = REALTIME_PRIORITY if is_realtime else HISTORY_PRIORITY
+        return priorities.get(market_type, ["builtin"])
+
     def _select_source(self, market_type: str, is_realtime: bool = True,
                         exclude: Optional[List[str]] = None) -> Optional[str]:
         """
@@ -304,8 +332,7 @@ class MarketDataGateway:
         Returns:
             数据源名称，无可用返回 None
         """
-        priorities = REALTIME_PRIORITY if is_realtime else HISTORY_PRIORITY
-        candidates = priorities.get(market_type, ["builtin"])
+        candidates = self._get_priority_list(market_type, is_realtime)
         exclude = exclude or []
 
         for name in candidates:
@@ -458,7 +485,7 @@ class MarketDataGateway:
             合并去重后的 DataFrame
         """
         mkt, _ = self._classify_symbol(symbol)
-        priorities = HISTORY_PRIORITY.get(mkt, ["builtin"])
+        priorities = self._get_priority_list(mkt, is_realtime=False)
         used_sources = []
         dfs = []
 
@@ -543,7 +570,9 @@ class MarketDataGateway:
         with self._status_lock:
             sources = {}
             for name in set(list(REALTIME_PRIORITY.keys())):
-                for src in REALTIME_PRIORITY.get(name, []) + HISTORY_PRIORITY.get(name, []):
+                rt_list = self._get_priority_list(name, is_realtime=True)
+                hist_list = self._get_priority_list(name, is_realtime=False)
+                for src in set(rt_list + hist_list):
                     if src not in sources:
                         sources[src] = {
                             "status": self._source_status.get(src, SourceStatus.UNKNOWN),

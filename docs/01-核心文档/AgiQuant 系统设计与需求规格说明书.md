@@ -167,8 +167,14 @@
 
 #### 3.4.5 回测分析
 - 统一展示所有回测记录（快速回测 / 计划回测）。
-- 详情：绩效指标表、资金曲线、回撤曲线、月度热力图、交易明细、持仓分析。
+- **绩效指标表**：总收益率、年化收益、最大回撤、夏普比率、索提诺比率、卡尔玛比率、胜率、盈亏比、期望值、Alpha/Beta、总手续费等。
+- **资金曲线**：基于每日权益数据（`equity_curve`）绘制的净值走势图，可叠加基准（买入持有）对比。
+- **回撤曲线**：每日回撤百分比，支持标注最大回撤区间。
+- **月度热力图**：按月统计收益率，以热力图展示，直观发现策略的季节性特征。
+- **交易明细表**：逐笔展示交易方向（多/空）、入场/出场时间、入场/出场价格、盈亏金额、收益率、持仓时长，支持排序筛选导出。
+- **持仓分析**：平均持仓时间、最大连续盈利/亏损次数、盈亏分布直方图。
 - **保存为交易模板**：计划回测优秀时可一键提取配置生成模板。
+- 回测结果数据同时持久化到 `backtest_tasks`（汇总）和 `backtest_trades`（逐笔明细）两张数据库表，支持历史回溯和级联删除。
 
 #### 3.4.6 参数优化
 - 选择策略实例，设定参数范围与优化目标。
@@ -224,13 +230,16 @@
 
 ### 3.7 配置管理
 #### 3.7.1 数据源管理
-- 支持行情源：TqSdk、miniQMT、CTP、AKShare、Sina期货、Sohu股指、Tencent A股、富途、老虎、IB、币所WS等。
+- 支持行情源：Builtin（内置兜底）、TqSdk、XtQuant（miniQMT）、CTP、AKShare、MyQuant（掘金）、JoinQuant（聚宽）、RiceQuant（米筐）、Tushare、Futu（富途）、Tiger（老虎）、IB（盈透）、TickFlow、OES、Sina、Tencent、Sohu 等 17 个数据源。
 - 配置：类型选择后动态加载字段，测试连接，设置品种优先级（拖拽排序）。
-- 健康检查：延迟、时效性、错误率，自动降级/恢复。
+- 健康检查：延迟、时效性、错误率，自动降级/恢复，支持手动禁用/启用。
+- 优先级管理：按市场配置数据源优先级，支持数据库持久化覆盖，前端拖拽调整。
 
 #### 3.7.2 交易接口管理
-- 支持：CTP (`openctp-ctp>=6.7.11.0`)、miniQMT、TqSdk、富途、老虎、IB、币所等。
-- 配置凭证，测试连接，主备接口设置。
+- 支持：CTP（`openctp-ctp>=6.7.11`）、TqSdk、XtQuant（miniQMT）、MyQuant（掘金）、Futu（富途）、Tiger（老虎）、IB（盈透）、OES（宽睿）等 8 个交易接口。
+- 配置凭证（加密存储到 `third_party_configs` 表），测试连接，主备接口设置。
+- 账户模式区分：每个接口配置需指定为 `external_sim`（外部仿真）或 `real`（实盘），同一券商可创建多套配置（如 CTP 仿真 + CTP 实盘），通过 `config_name` 区分。
+- 额外配置：通过 `extra_config` JSON 字段支持接口特有参数（如 CTP 的穿透式认证信息）。
 
 #### 3.7.3 因子库管理
 - 系统预置因子（技术指标、基本面、行情统计、WorldQuant Alpha、江恩因子）。
@@ -319,9 +328,12 @@
 Vue 3 Web / PWA
         ↓ HTTP/WebSocket
 FastAPI 单体应用
-├─ 行情网关 (内部模块)
-├─ 交易网关 (内部模块)
+├─ MarketDataGateway (行情网关，单例)
+│   └─ DataSourceFactory → 14个数据源适配器（懒加载）
+├─ TradingGateway (交易网关，单例)
+│   └─ ExecutorFactory → 8个交易执行器（懒加载）
 ├─ 策略引擎 (内部模块)
+│   └─ VectorBTRunner → VectorBT 向量化回测
 ├─ 风控引擎 (内部模块)
 └─ AI 服务网关 (内部模块)
         ↓
@@ -438,48 +450,527 @@ class TradePlan(Base):
 
 ### 7.3 统一行情适配器接口（内部）
 ```python
-class MarketDataAdapter:
-    async def get_realtime(self, symbol: str) -> MarketData
-    async def get_history(self, symbol: str, start: datetime, end: datetime, freq: str) -> List[MarketData]
+# 抽象基类：所有数据源适配器必须实现
+class BaseDataSource(ABC):
+    @abstractmethod
+    def get_history(symbol, frequency, start_time, end_time, fields) -> pd.DataFrame
+
+    @abstractmethod
+    def get_full_tick(symbols: List[str]) -> Dict[str, Quotation]
+
+    @abstractmethod
+    def check_health() -> bool
+
+    @abstractmethod
+    def reconnect()
+
+    # 可选：实时行情订阅推送
+    def subscribe(symbol, callback)
+    def unsubscribe(symbol, callback)
 ```
 
 ### 7.4 统一交易适配器接口（内部）
 ```python
-class TradeAdapter:
-    async def submit_order(self, order: OrderRequest) -> Order
-    async def cancel_order(self, order_id: str) -> bool
-    async def query_position(self, symbol: str) -> Position
-    async def query_account(self) -> AccountInfo
+# 抽象基类：所有交易执行器必须实现
+class BaseExecutor(ABC):
+    @abstractmethod
+    def order_stock(account, stock_code, order_type, order_volume, price) -> Dict
+        # 返回: {"order_id", "status", "symbol", "volume", "price", "order_type"}
+
+    @abstractmethod
+    def cancel_order(order_id) -> bool
+
+    @abstractmethod
+    def get_positions() -> pd.DataFrame
+
+    # 可选
+    def get_account_info() -> Dict
+    def reconnect()
+    def check_health() -> bool
+
+# 统一交易网关（单例）
+class TradingGateway:
+    def order(account, symbol, order_type, order_volume, price,
+              order_direction, strategy_id) -> Dict
+    def cancel_order(order_id) -> bool
+    def get_positions() -> pd.DataFrame
+    def get_account_info() -> Dict[str, Dict]
+    def get_order(order_id) -> Dict
+    def get_orders(symbol=None, status=None) -> List[Dict]
+    def get_routing_status() -> Dict  # 所有接口连接状态
+    def disable_executor(name) / enable_executor(name)
 ```
 
 ---
 
 ## 8. 行情与交易网关
 
-### 8.1 行情网关数据源矩阵（局部）
+### 8.1 行情网关架构设计
 
-| 数据源 | 市场 | 实时 | 历史K线 | Tick | 依赖 |
-|--------|------|:----:|:----:|:----:|------|
-| TqSdk | 期货 | ✅ | ✅ | ✅ | tqsdk |
-| miniQMT | A股 | ✅ | ✅ | ✅ | xtquant |
-| CTP | 期货 | ✅ | ❌ | ❌ | openctp-ctp |
-| AKShare | 全市场 | ✅ | ✅ | ❌ | akshare |
-| Sina | 期货 | ✅ | ❌ | ❌ | HTTP |
-| Tencent | A股 | ✅ | ❌ | ❌ | HTTP |
+行情网关（`MarketDataGateway`）是整个行情数据模块的**核心入口**，采用单例模式实现，对外暴露统一接口，对内按品种智能路由到最合适的数据源。当主数据源故障时，自动切换备用源，支持多数据源聚合去重和互补回填。
 
-优先级默认值：期货实时（TqSdk > CTP > Sina > AKShare），A股实时（miniQMT > Tencent > AKShare）。支持页面拖拽调整。
+#### 8.1.1 架构分层
 
-### 8.2 交易网关接口矩阵（局部）
+```
+┌──────────────────────────────────────────┐
+│  对外 API (REST / WebSocket)              │
+├──────────────────────────────────────────┤
+│  MarketDataGateway（统一行情网关，单例）    │
+│  ├─ 智能路由                              │
+│  ├─ 故障切换                              │
+│  ├─ 多源聚合去重                           │
+│  └─ 健康监控                              │
+├──────────────────────────────────────────┤
+│  DataSourceFactory（数据源工厂，单例）      │
+│  └─ 懒加载 14 个数据源适配器               │
+├──────────────────────────────────────────┤
+│  具体适配器 (BaseDataSource 子类)          │
+│  ├─ TqSdk | XtQuant | CTP | AKShare      │
+│  ├─ Futu | Tiger | IB | MyQuant          │
+│  ├─ JoinQuant | RiceQuant | Tushare       │
+│  ├─ TickFlow | OES | Builtin             │
+│  └─ Sina | Tencent | Sohu (原生工具)       │
+├──────────────────────────────────────────┤
+│  外部行情源 / 交易柜台                     │
+└──────────────────────────────────────────┘
+```
 
-| 接口 | 市场 | 下单 | 撤单 | 持仓 | 穿透式 | 依赖 |
-|------|------|:--:|:--:|:--:|:-----:|------|
-| CTP | 期货 | ✅ | ✅ | ✅ | ✅ | openctp-ctp |
-| TqSdk | 期货 | ✅ | ✅ | ✅ | ❌ | tqsdk |
-| miniQMT | A股 | ✅ | ✅ | ✅ | ❌ | xtquant |
-| 富途 | 港股/美股 | ✅ | ✅ | ✅ | ❌ | futu-api |
-| IB | 全球 | ✅ | ✅ | ✅ | ❌ | ib_insync |
+#### 8.1.2 核心设计模式
 
-下单前风控检查：资金充足、仓位上限、涨跌停、自成交、频率限制。
+**适配器模式**：所有数据源适配器继承自抽象基类 `BaseDataSource`，定义统一接口：
+
+```python
+class BaseDataSource(ABC):
+    @abstractmethod
+    def get_history(symbol, frequency, start_time, end_time, fields) -> pd.DataFrame
+    @abstractmethod
+    def get_full_tick(symbols) -> Dict
+    @abstractmethod
+    def check_health() -> bool
+    @abstractmethod
+    def reconnect()
+
+    # 可选：实时订阅
+    def subscribe(symbol, callback)
+    def unsubscribe(symbol, callback)
+```
+
+**工厂模式**：`DataSourceFactory` 单例工厂负责懒加载所有数据源适配器，启动时不导入任何第三方 SDK，首次调用时通过 `__import__()` 动态加载，避免因缺少某个依赖导致系统无法启动。
+
+**单例模式**：`MarketDataGateway` 和 `DataSourceFactory` 均为单例，全局唯一实例，确保路由状态一致性。
+
+#### 8.1.3 数据模型
+
+行情数据使用 `Kline` 和 `Quotation` 两个 dataclass 模型：
+
+| 模型 | 用途 | 核心字段 |
+|------|------|----------|
+| `Kline` | K线基类 | open, high, low, close, volume, amount, avg_price, change, turnover_rate 等 30+ 字段，价格/量能均使用 Decimal 精度类型 |
+| `Quotation` | 实时行情（继承 Kline） | 扩展最新成交价、盘口（买一/卖一价+量）、期货专用字段（前持仓/最大持仓）、股本市值、估值指标等 |
+
+精度常量：价格 `PRICE_SCALE=6`、成交量 `VOLUME_SCALE=0`、比率 `RATE_SCALE=4`，确保金融计算的精确性。
+
+#### 8.1.4 数据源完整矩阵
+
+| 数据源 | 市场 | 实时 | 历史K线 | Tick | 依赖 | 类型 |
+|--------|------|:----:|:----:|:----:|------|------|
+| Builtin | 全部 | ✅ | ✅ | ❌ | 无（本地CSV+仿真） | 内置兜底 |
+| TqSdk | 期货 | ✅ | ✅ | ✅ | tqsdk | 第三方 |
+| XtQuant | 股票/基金/指数 | ✅ | ✅ | ✅ | xtquant | 第三方 |
+| CTP | 期货 | ✅ | ❌ | ❌ | openctp-ctp | 第三方 |
+| AKShare | 全市场 | ✅ | ✅ | ❌ | akshare | 第三方 |
+| MyQuant | 全部 | ✅ | ✅ | ✅ | gm（掘金） | 第三方 |
+| JoinQuant | 股票/期货 | ✅ | ✅ | ✅ | jqdatasdk | 第三方 |
+| RiceQuant | 股票/期货 | ✅ | ✅ | ✅ | rqdatac | 第三方 |
+| Tushare | 股票/期货 | ✅ | ✅ | ✅ | tushare | 第三方 |
+| Futu | 港股/美股/A股 | ✅ | ✅ | ❌ | futu-api | 第三方 |
+| Tiger | 港股/美股/A股 | ✅ | ✅ | ❌ | tigeropen | 第三方 |
+| IB | 全球 | ✅ | ✅ | ❌ | ib_insync | 第三方 |
+| TickFlow | 全部 | ✅ | ✅ | ❌ | tickflow | 第三方 |
+| OES | 股票 | ✅ | ❌ | ❌ | 无（原生socket） | 第三方 |
+| Sina | 期货 | ✅ | ❌ | ❌ | HTTP | 原生工具 |
+| Tencent | A股 | ✅ | ❌ | ❌ | HTTP | 原生工具 |
+| Sohu | 股指 | ✅ | ❌ | ❌ | HTTP | 原生工具 |
+
+#### 8.1.5 智能路由与故障切换
+
+**路由机制**：`MarketDataGateway` 为每个品种维护候选数据源优先级列表，按以下规则路由：
+
+1. **按市场分组**：期货优先使用 TqSdk > CTP > Sina > AKShare；A股优先使用 XtQuant > Tencent > AKShare
+2. **健康状态过滤**：自动跳过 `UNAVAILABLE`、`DISABLED` 状态的数据源
+3. **故障降级**：主数据源调用失败时，自动尝试下一个候选源（`get_history` 支持多级降级回退）
+4. **多源互补**：`get_history_multi_source()` 支持从多个数据源获取不同时间段的数据，合并去重缺失日期
+
+**数据源状态机**：
+
+| 状态 | 说明 | 行为 |
+|------|------|------|
+| `UNKNOWN` | 未知/初始状态 | 首次使用时需健康检查 |
+| `HEALTHY` | 正常 | 可正常路由 |
+| `DEGRADED` | 降级（高延迟） | 降低优先级，仍可使用 |
+| `UNAVAILABLE` | 不可用 | 自动跳过，定时重试 |
+| `DISABLED` | 手动禁用 | 完全不参与路由 |
+
+**健康监控**：`DataSourceHealth` 独立监控器定期检查各数据源健康状态，异常时自动指数退避重连（最多 5 次），支持后台线程启停控制。可配置健康检查间隔和超时时间。
+
+#### 8.1.6 内置兜底数据源（BuiltinDataSource）
+
+为保证系统在无任何第三方依赖时仍可运行，内置了 `BuiltinDataSource` 作为终极兜底：
+
+- **历史数据**：从本地 CSV 文件加载，支持合规仿真加工模式
+- **实时行情**：通过 `RealtimeSimulator` 的 OU 随机过程仿真生成
+- **零外部依赖**：`check_health()` 始终返回 `True`
+
+---
+
+### 8.2 交易网关架构设计
+
+交易网关（`TradingGateway`）是整个交易执行层的**核心中枢**，采用单例模式，按品种和账户模式智能路由到最合适的交易接口，对外暴露统一的下单、撤单、查询接口。
+
+#### 8.2.1 架构分层
+
+```
+┌──────────────────────────────────────────┐
+│  对外 API (REST / WebSocket)              │
+├──────────────────────────────────────────┤
+│  TradingGateway（统一交易网关，单例）       │
+│  ├─ 账户模式路由（内置仿真/外部仿真/实盘）   │
+│  ├─ 下单降级机制                           │
+│  ├─ 订单内存缓存                           │
+│  └─ 接口健康监控                           │
+├──────────────────────────────────────────┤
+│  ExecutorFactory（执行器工厂，单例）        │
+│  └─ 懒加载 8 个执行器，支持多配置共存       │
+├──────────────────────────────────────────┤
+│  具体执行器 (BaseExecutor 子类)            │
+│  ├─ CTP | TqSdk | XtQuant | MyQuant      │
+│  └─ Futu | IB | Tiger | OES              │
+├──────────────────────────────────────────┤
+│  OrderMonitor（订单超时监控）               │
+│  BatchOrderExecutor（批量订单执行）         │
+├──────────────────────────────────────────┤
+│  外部交易柜台                             │
+└──────────────────────────────────────────┘
+```
+
+#### 8.2.2 核心设计模式
+
+**适配器模式**：所有交易执行器继承自抽象基类 `BaseExecutor`，定义统一接口：
+
+```python
+class BaseExecutor(ABC):
+    @abstractmethod
+    def order_stock(account, stock_code, order_type, order_volume, price) -> Dict
+    @abstractmethod
+    def cancel_order(order_id) -> bool
+    @abstractmethod
+    def get_positions() -> pd.DataFrame
+
+    # 可选
+    def get_account_info() -> Dict
+    def reconnect()
+    def check_health() -> bool
+```
+
+**工厂模式**：`ExecutorFactory` 单例工厂负责懒加载所有交易执行器，启动时不导入任何第三方 SDK，首次调用时动态加载。支持"同一类型多种配置"的实例创建（如多个不同券商的 CTP 配置）。
+
+**单例模式**：`TradingGateway` 和 `ExecutorFactory` 均为单例。
+
+#### 8.2.3 账户模式系统
+
+系统定义三种账户模式，严格区分交易环境：
+
+| 模式 | 值 | 说明 | 路由目标 |
+|------|------|------|----------|
+| 内置仿真 | `builtin_sim` | 完全本地模拟交易，不调用任何外部接口 | `TradingGateway._execute_builtin_sim()` |
+| 外部仿真 | `external_sim` | 使用第三方提供的模拟环境（如 CTP SimNow） | 匹配 `account_mode='external_sim'` 的第三方配置 |
+| 实盘 | `real` | 真实资金交易 | 匹配 `account_mode='real'` 的第三方配置 |
+
+**内置仿真交易特点**：
+- 默认初始资金 100,000 元（可从数据库覆盖）
+- 订单立即以 `FILLED` 状态成交（模拟理想成交）
+- 自动计算平均持仓成本（买入时加权平均）
+- 卖出时自动回笼资金到可用余额
+- 尝试从 `MarketDataGateway` 获取实时市价作为成交参考价
+- 订单 ID 格式：`SIM_{timestamp}_{account_id前8位}`
+- 下单前检查资金是否充足
+
+#### 8.2.4 交易接口完整矩阵
+
+| 接口 | 市场 | 下单 | 撤单 | 持仓 | 穿透式 | 依赖 | 认证方式 |
+|------|------|:--:|:--:|:--:|:-----:|------|------|
+| CTP | 期货（SHFE/DCE/CZCE/CFFEX/INE/GFEX） | ✅ | ✅ | ✅ | ✅ | openctp-ctp >= 6.7.11 | user_id+password+broker_id+穿透式(app_id+auth_code) |
+| TqSdk | 期货 | ✅ | ✅ | ✅ | ❌ | tqsdk >= 3.10.1 | username+password（支持 TqSim 模拟盘和 TqAccount 实盘） |
+| XtQuant | 股票/基金/期权 | ✅ | ✅ | ✅ | ❌ | xtquant >= 250516.1.1 | account_id+password |
+| MyQuant | 股票/期货 | ✅ | ✅ | ✅ | ❌ | gm >= 3.0.184 | token |
+| Futu | 港股/美股/A股 | ✅ | ✅ | ✅ | ❌ | futu-api >= 10.7.6708 | 连接本地富途牛牛客户端（host:port） |
+| IB | 美股/港股/A股/期货 | ✅ | ✅ | ✅ | ❌ | ib_insync >= 0.9.86 | 连接本地 TWS/Gateway（host:port:clientId） |
+| Tiger | 港股/美股/A股 | ✅ | ✅ | ✅ | ❌ | tigeropen >= 3.5.9 | tiger_id + RSA私钥 |
+| OES | A股（SH/SZ） | ✅ | ✅ | ✅ | ❌ | 无（纯 socket+JSON） | user_id+password+account_id |
+
+**市场-接口优先级映射**：
+
+| 市场类型 | 优先级顺序（从高到低） |
+|----------|------------------------|
+| 期货（futures） | ctp > tqsdk > myquant > ib > builtin |
+| 股票（stock） | xtquant > myquant > tiger > futu > ib > oes > builtin |
+| 基金（fund） | xtquant > futu > builtin |
+| 期权（option） | xtquant > builtin |
+| 外汇（forex） | ib > builtin |
+| 指数（index） | 不支持交易 |
+
+> 优先级支持通过数据库 `gateway_priority_config` 表持久化覆盖，管理员可在配置页面拖拽调整。
+
+#### 8.2.5 下单流程详解
+
+```
+TradingGateway.order(account, symbol, order_type, order_volume, price, order_direction, strategy_id)
+    │
+    ├─ [1] 回测上下文隔离检查
+    │       ├─ account_id 以 "backtest_" 开头 → 直接 REJECTED
+    │       └─ 调用栈中包含 backtest 文件 → 直接 REJECTED
+    │
+    ├─ [2] 品种分类（_classify_symbol）
+    │       ├─ 指数（zs_ 前缀）→ 不支持交易，直接 REJECTED
+    │       └─ 期货/股票分类
+    │
+    ├─ [3] 账户模式路由（_resolve_executor_for_account）
+    │       ├─ account_mode='builtin_sim' → 内置仿真交易
+    │       ├─ account_mode='external_sim' 或 'real'
+    │       │   → 查询 trading_interface_configs 表
+    │       │   → 匹配 executor_type + account_mode
+    │       │   → 从 third_party_configs 表加载加密凭据
+    │       └─ 无法解析 → 降级到 builtin_sim
+    │
+    ├─ [4a] 内置仿真路径
+    │       → 检查资金充足性
+    │       → 生成 SIM_xxx 订单ID
+    │       → 状态直接设为 FILLED
+    │       → 更新持仓和余额
+    │
+    └─ [4b] 第三方接口路径
+            → ExecutorFactory 获取/创建执行器实例（支持多配置）
+            → executor.order_stock(account, symbol, order_type, volume, price)
+            → 下单成功 → 缓存订单到 _orders
+            → 下单失败 → 自动查找同类型备用配置（_find_fallback_config）
+                         ├─ 降级成功 → 返回结果
+                         └─ 降级失败 → 返回 ERROR 状态
+```
+
+**关键安全规则**：
+- 实盘失败**不会降级到内置仿真**（防止实盘订单误入仿真环境）
+- 降级仅在**同类型第三方接口**之间进行
+- 回测上下文通过双重检测（account_id 前缀 + 调用栈）严格隔离
+
+#### 8.2.6 订单监控与风控
+
+**订单超时监控（OrderMonitor）**：
+- 后台线程每 5 秒检查待成交订单
+- 超时（默认 30 秒）自动撤单
+- 撤单后自动重新下单，最多重试 3 次
+- 超过最大重试 → 记录错误日志，放弃重试
+
+**下单前风控检查**：
+- 资金充足性检查（内置仿真）
+- 回测上下文隔离（防止回测误入真实交易）
+- 指数不可交易检查
+- 接口认证失败状态不自动重试（避免反复认证失败）
+
+**接口健康监控**：
+- 后台线程每 30 秒对所有已注册接口执行健康检查
+- 状态：`UNKNOWN → CONNECTED / DISCONNECTED / AUTH_FAILED / ERROR`
+- 支持手动 `disable_executor(name)` / `enable_executor(name)` 控制
+
+**配置管理**：
+- 每个证券公司的交易柜台配置通过 `trading_interface_configs` 表管理
+- 支持同一券商配置多套参数（如 CTP 仿真 + CTP 实盘），通过 `config_name` 区分
+- 凭证加密存储在 `third_party_configs` 表中
+- 支持主备接口设置，故障时自动切换
+
+---
+
+### 8.3 回测引擎
+
+回测引擎是策略验证的核心组件，基于 VectorBT 库实现高性能向量化回测，支持从策略信号到绩效评估、交易明细记录的完整链路。
+
+#### 8.3.1 回测架构
+
+```
+┌──────────────────────────────────────────┐
+│  REST API: /api/v1/backtest/tasks        │
+├──────────────────────────────────────────┤
+│  BacktestDataLoader（数据加载器）          │
+│  ├─ 从数据源获取历史 K 线                  │
+│  └─ 数据为空时回退到随机游走仿真            │
+├──────────────────────────────────────────┤
+│  策略信号生成                              │
+│  ├─ 策略函数: df, params → signals Dict   │
+│  └─ 支持 buy/sell/short/cover 四种信号     │
+├──────────────────────────────────────────┤
+│  VectorBTRunner（核心回测引擎）             │
+│  ├─ VectorBT Portfolio.from_signals()     │
+│  ├─ 绩效指标计算                           │
+│  ├─ 交易明细提取                           │
+│  └─ 权益曲线与收益曲线提取                  │
+├──────────────────────────────────────────┤
+│  结果持久化                                │
+│  ├─ backtest_tasks 表（汇总结果 JSON）      │
+│  └─ backtest_trades 表（逐笔交易明细）       │
+└──────────────────────────────────────────┘
+```
+
+#### 8.3.2 VectorBTRunner 核心流程
+
+`VectorBTRunner.run_backtest(df, symbol, strategy_func, params)` 执行以下步骤：
+
+1. **空数据检查**：如果传入 DataFrame 为空，返回空字典并记录警告
+2. **信号生成**：调用 `strategy_func(df, params)` 生成买卖信号，返回包含 `buy`/`sell`/`short`/`cover` 键的字典
+3. **手续费计算**：通过 `FeeCalculator` 从期货配置管理器获取品种特定的手续费配置（支持按比例收费和固定收费）
+4. **频率推断**：使用 `pd.infer_freq()` 推断数据频率，映射为标准格式（如 `B`→`1d`、`H`→`1h`）
+5. **方向判断**：自动检测是否存在做空信号（`short`/`cover`），决定使用 `direction='both'` 或 `direction='longonly'`
+6. **VectorBT 回测**：调用 `vbt.Portfolio.from_signals()` 构建投资组合，传入 OHLCV 数据、买卖信号、手续费率（`fees`）、滑点比例（`slippage=0.001`）、初始资金（默认 100,000）等参数
+7. **结果提取**：从 Portfolio 对象提取绩效指标、交易明细、权益曲线和收益曲线
+
+#### 8.3.3 绩效指标体系
+
+回测完成后计算并返回以下绩效指标：
+
+| 类别 | 指标 | 说明 |
+|------|------|------|
+| 收益类 | `total_return` | 总收益率 |
+| | `total_return_pct` | 总收益率（百分比） |
+| 风险类 | `max_drawdown` | 最大回撤 |
+| | `max_drawdown_pct` | 最大回撤（百分比） |
+| | `sharpe_ratio` | 夏普比率（年化） |
+| | `sortino_ratio` | 索提诺比率 |
+| | `calmar_ratio` | 卡尔玛比率（年化收益/最大回撤） |
+| 交易类 | `total_trades` | 总交易次数 |
+| | `win_rate` | 胜率 |
+| | `avg_win` | 平均盈利 |
+| | `avg_loss` | 平均亏损 |
+| | `profit_factor` | 盈亏比 |
+| | `expectancy` | 期望值 |
+| 基准类 | `benchmark_return` | 买入持有收益率 |
+| | `alpha` | Alpha（超额收益） |
+| | `beta` | Beta（市场敏感度） |
+| 资金类 | `start_value` / `end_value` | 起止资金 |
+| | `total_commission` | 总手续费 |
+
+#### 8.3.4 交易明细记录
+
+系统自动从 `pf.trades.records_readable` 提取每笔交易的详细信息：
+
+| 字段 | 说明 |
+|------|------|
+| `trade_id` | 交易编号 |
+| `symbol` | 品种代码 |
+| `size` | 交易数量 |
+| `entry_date` / `exit_date` | 入场/出场时间 |
+| `entry_price` / `exit_price` | 入场/出场价格 |
+| `pnl` | 交易盈亏（绝对金额） |
+| `return_pct` | 交易收益率（百分比） |
+| `direction` | 交易方向（long/short） |
+| `status` | 交易状态（Closed/Open） |
+| `duration` | 持仓时长 |
+
+交易明细同时保存到：
+- 回测结果 JSON 的 `trades` 字段（API 直接返回）
+- `backtest_trades` 数据库表（持久化存储，支持查询和级联删除）
+
+#### 8.3.5 权益曲线与收益曲线
+
+回测引擎还提取以下时序数据：
+
+- **`equity_curve`**：每日权益曲线（从 `pf.value()` 获取），用于绘制资金曲线图
+- **`returns`**：每日收益率序列（从 `pf.returns()` 获取），用于计算滚动指标和风险分析
+- **`drawdown`**：回撤曲线，用于绘制回撤图和月度热力图
+
+#### 8.3.6 回测数据库设计
+
+**`backtest_tasks` 表**（任务级汇总）：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `task_id` | VARCHAR | 任务唯一标识（格式：`BT_{timestamp}_{6位随机hex}`） |
+| `instance_id` | INTEGER | 关联的策略实例 ID |
+| `user_id` | INTEGER | 所属用户（多租户隔离） |
+| `symbol` | VARCHAR | 回测品种 |
+| `start_date` / `end_date` | DATE | 回测起止日期 |
+| `initial_capital` | DECIMAL | 初始资金 |
+| `commission_rate` | DECIMAL | 手续费率 |
+| `slippage` | DECIMAL | 滑点设置 |
+| `status` | VARCHAR | 任务状态（running/completed/failed） |
+| `result` | JSON | 完整回测结果（指标+曲线+交易明细） |
+| `created_at` / `updated_at` | DATETIME | 时间戳 |
+
+**`backtest_trades` 表**（逐笔交易明细）：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | INTEGER | 自增主键 |
+| `trade_id` | INTEGER | 交易编号（来自 VectorBT） |
+| `task_id` | VARCHAR | 关联的回测任务 ID |
+| `symbol` | VARCHAR | 品种代码 |
+| `user_id` | INTEGER | 所属用户 |
+| `entry_date` / `exit_date` | DATETIME | 入场/出场时间 |
+| `entry_price` / `exit_price` | DECIMAL | 入场/出场价格 |
+| `size` | DECIMAL | 交易数量 |
+| `pnl` | DECIMAL | 交易盈亏 |
+| `return_pct` | DECIMAL | 收益率（百分比） |
+| `direction` | VARCHAR | 方向（long/short） |
+| `status` | VARCHAR | 状态（Closed/Open） |
+| `duration` | VARCHAR | 持仓时长 |
+| `created_at` | DATETIME | 记录创建时间 |
+
+#### 8.3.7 回测 API 端点
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/api/v1/backtest/tasks` | 创建回测任务（传入 instance_id、日期范围、初始资金等） |
+| GET | `/api/v1/backtest/tasks` | 回测任务列表（按用户过滤） |
+| GET | `/api/v1/backtest/tasks/{task_id}` | 回测详情（含完整结果 JSON + 交易明细） |
+| DELETE | `/api/v1/backtest/tasks/{task_id}` | 删除回测任务（级联删除交易明细） |
+| GET | `/api/v1/backtest/tasks/{task_id}/report` | 生成回测报告 HTML（含绩效指标表、资金曲线、交易明细表格） |
+
+**创建回测任务请求示例**：
+
+```json
+{
+  "instance_id": 1,
+  "start_date": "2024-01-01",
+  "end_date": "2024-12-31",
+  "initial_capital": 1000000,
+  "commission_rate": 0.0003,
+  "slippage": 0.001
+}
+```
+
+**回测结果响应包含**：
+- `task_id`：任务 ID
+- `status`：运行状态
+- `result.metrics`：绩效指标
+- `result.trades`：逐笔交易明细（方向、入场/出场时间价格、盈亏、收益率、持仓时长）
+- `result.equity_curve`：每日权益曲线数据
+- `result.returns`：每日收益率序列
+- `result.drawdown`：回撤曲线数据
+
+#### 8.3.8 回测数据流与安全隔离
+
+**数据加载策略**：
+- 优先从配置的数据源获取真实历史 K 线
+- 数据为空时自动回退到随机游走仿真数据（确保回测总能运行）
+- 支持从策略实例的 `parameters` JSON 中读取策略参数
+
+**回测与实盘隔离**：
+- 回测使用独立的 `VectorBTRunner`，不经过 `TradingGateway`
+- `TradingGateway` 通过双重检测（`account_id` 前缀 + 调用栈）拒绝回测请求
+- 回测账户使用 `backtest_` 前缀的虚拟账户 ID
+- 回测结果存储到独立的 `backtest_tasks` 和 `backtest_trades` 表
+
+**交易模板与回测的衔接**：
+- 策略实例快速回测：在策略管理页面一键验证策略效果
+- 交易计划回测：从交易模板生成交易计划时，选择"回测模式"运行
+- 回测结果可一键保存为交易模板（提取信号源、资金规则、风控参数等配置）
 
 ---
 
@@ -544,7 +1035,7 @@ class TradeAdapter:
 ### 12.1 性能
 - 行情推送延迟 < 100ms（内网）。
 - 信号生成延迟 < 500ms。
-- 日线回测（10年50标的）< 5秒。
+- 日线回测（10年50标的）< 5 秒（基于 VectorBT 向量化计算）。
 - 并发用户 ≥ 200，行情订阅 ≥ 500。
 
 ### 12.2 安全
@@ -677,16 +1168,23 @@ class TradeAdapter:
 ### B.10 数据源类型
 | 值 | 说明 |
 |----|------|
+| `builtin` | 内置兜底（本地CSV+仿真） |
 | `tqsdk` | 天勤量化 |
-| `miniqmt` | 迅投 miniQMT |
+| `xtquant` | 迅投 miniQMT |
 | `ctp` | CTP 期货 |
 | `akshare` | AKShare |
-| `sina` | 新浪财经 |
-| `sohu` | 搜狐财经 |
-| `tencent` | 腾讯财经 |
+| `myquant` | 掘金量化 |
+| `joinquant` | 聚宽 |
+| `ricequant` | 米筐 |
+| `tushare` | Tushare |
 | `futu` | 富途证券 |
 | `tiger` | 老虎证券 |
 | `ib` | 盈透证券 |
+| `tickflow` | TickFlow |
+| `oes` | 宽睿OES |
+| `sina` | 新浪财经 |
+| `sohu` | 搜狐财经 |
+| `tencent` | 腾讯财经 |
 | `crypto` | 加密货币交易所 |
 
 ### B.11 交易接口类型
@@ -694,11 +1192,20 @@ class TradeAdapter:
 |----|------|
 | `ctp` | CTP 期货 |
 | `tqsdk` | 天勤（交易） |
-| `miniqmt` | 迅投 miniQMT |
+| `xtquant` | 迅投 miniQMT |
+| `myquant` | 掘金量化 |
 | `futu` | 富途 |
 | `tiger` | 老虎 |
 | `ib` | 盈透 |
+| `oes` | 宽睿OES |
 | `crypto` | 币所 |
+
+### B.11b 交易接口账户模式
+| 值 | 说明 |
+|----|------|
+| `builtin_sim` | 内置仿真交易（本地模拟，无外部依赖） |
+| `external_sim` | 外部仿真交易（第三方模拟环境，如CTP SimNow） |
+| `real` | 实盘交易 |
 
 ### B.12 回测记录来源类型
 | 值 | 说明 |
@@ -706,6 +1213,26 @@ class TradeAdapter:
 | `strategy_instance` | 策略实例快速回测 |
 | `strategy_combo` | 策略组合快速回测 |
 | `trade_plan` | 交易计划回测（计划回测） |
+
+### B.12b 回测任务状态
+| 值 | 说明 |
+|----|------|
+| `pending` | 待执行 |
+| `running` | 运行中 |
+| `completed` | 已完成 |
+| `failed` | 执行失败 |
+
+### B.12c 回测交易方向
+| 值 | 说明 |
+|----|------|
+| `long` | 做多 |
+| `short` | 做空 |
+
+### B.12d 回测交易状态
+| 值 | 说明 |
+|----|------|
+| `Closed` | 已平仓 |
+| `Open` | 持仓中 |
 
 ### B.13 风险告警级别
 | 值 | 说明 |
@@ -835,11 +1362,18 @@ class TradeAdapter:
 | POST | `/strategy/combos` | 创建策略组合 |
 | GET | `/strategy/combos` | 组合列表 |
 | POST | `/strategy/combos/{id}/backtest` | 组合快速回测 |
-| GET | `/strategy/backtests` | 回测记录列表 |
-| GET | `/strategy/backtests/{id}` | 回测详情（含资金曲线、交易明细） |
-| POST | `/strategy/backtests/{id}/save-template` | 回测结果保存为交易模板 |
 | POST | `/strategy/optimize` | 提交参数优化任务 |
 | GET | `/strategy/optimize/{job_id}` | 查看优化进度/结果 |
+
+### D.3b 回测管理
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/backtest/tasks` | 创建回测任务（传入 instance_id、日期范围、初始资金等） |
+| GET | `/backtest/tasks` | 回测任务列表（按用户过滤，含状态筛选） |
+| GET | `/backtest/tasks/{task_id}` | 回测详情（含完整结果 JSON + 交易明细列表） |
+| DELETE | `/backtest/tasks/{task_id}` | 删除回测任务（级联删除关联的交易明细） |
+| GET | `/backtest/tasks/{task_id}/report` | 生成回测报告 HTML（含绩效指标表、资金曲线图、交易明细表格） |
 
 ---
 

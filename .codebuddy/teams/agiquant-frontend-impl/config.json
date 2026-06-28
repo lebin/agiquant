@@ -1,0 +1,18 @@
+{
+  "name": "agiquant-frontend-impl",
+  "leadAgentId": "489ed062d1244da1a2da2f8678d3f73a",
+  "workspacePath": "/home/liebin/dev/git/agiquant",
+  "createdAt": "2026-06-27T16:50:35.164Z",
+  "options": {
+    "workspacePath": "/home/liebin/dev/git/agiquant",
+    "isAutoTeam": false
+  },
+  "members": [
+    {
+      "memberId": "team-lead@agiquant-frontend-impl",
+      "name": "team-lead",
+      "role": "Team Lead - coordinates the team and interacts with the user"
+    }
+  ],
+  "isAutoTeam": false
+}

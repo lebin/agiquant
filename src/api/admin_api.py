@@ -479,6 +479,214 @@ async def config_list(current_user: dict = Depends(get_current_user)):
     return await _safe_call(get_system_config, current_user=current_user)
 
 
+# ============================================================
+# 网关优先级配置
+# ============================================================
+
+@router.get("/gateway/priorities")
+async def gateway_priorities(
+    gateway_type: str = Query("market_data"),
+    market_type: Optional[str] = None,
+    usage_type: Optional[str] = None,
+    current_user: dict = Depends(get_current_user)
+):
+    """获取网关优先级配置"""
+    from src.core.storage.database import db_manager
+    try:
+        items = db_manager.get_gateway_priorities(gateway_type, market_type, usage_type)
+        return {"code": 0, "data": {"items": items, "total": len(items)}}
+    except Exception as e:
+        return {"code": -1, "message": str(e), "data": {"items": [], "total": 0}}
+
+
+@router.post("/gateway/priorities")
+async def gateway_priorities_save(
+    data: dict,
+    current_user: dict = Depends(get_current_user)
+):
+    """保存网关优先级配置（全量替换）"""
+    from src.core.storage.database import db_manager
+    try:
+        gateway_type = data.get("gateway_type", "market_data")
+        market_type = data.get("market_type", "")
+        usage_type = data.get("usage_type", "realtime")
+        items = data.get("items", [])
+        if not market_type:
+            return {"code": -1, "message": "market_type 不能为空"}
+        db_manager.save_gateway_priorities(gateway_type, market_type, usage_type, items)
+
+        # 同步到网关运行时（重新加载优先级列表）
+        if gateway_type == "market_data":
+            from src.core.data.market_data_gateway import market_data_gateway
+            # 清除缓存使下次选择重新从数据库加载
+            # 网关的 _get_priority_list 每次都会重新查询，无需额外操作
+        elif gateway_type == "trading":
+            from src.core.execution.trading_gateway import trading_gateway
+
+        return {"code": 0, "message": "优先级配置已保存"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.get("/gateway/routing-status")
+async def gateway_routing_status(current_user: dict = Depends(get_current_user)):
+    """获取网关路由状态（当前活跃的数据源和交易接口）"""
+    result = {"market_data": None, "trading": None}
+    try:
+        from src.core.data.market_data_gateway import market_data_gateway
+        result["market_data"] = market_data_gateway.get_routing_status()
+    except Exception as e:
+        result["market_data"] = {"error": str(e)}
+    try:
+        from src.core.execution.trading_gateway import trading_gateway
+        result["trading"] = trading_gateway.get_routing_status()
+    except Exception as e:
+        result["trading"] = {"error": str(e)}
+    return {"code": 0, "data": result}
+
+
+@router.get("/gateway/default-priorities")
+async def gateway_default_priorities(
+    gateway_type: str = Query("market_data"),
+    current_user: dict = Depends(get_current_user)
+):
+    """获取网关默认（硬编码）优先级配置"""
+    if gateway_type == "market_data":
+        from src.core.data.market_data_gateway import REALTIME_PRIORITY, HISTORY_PRIORITY
+        return {"code": 0, "data": {"realtime": REALTIME_PRIORITY, "history": HISTORY_PRIORITY}}
+    elif gateway_type == "trading":
+        from src.core.execution.trading_gateway import TRADING_PRIORITY
+        return {"code": 0, "data": {"trade": TRADING_PRIORITY}}
+    else:
+        return {"code": -1, "message": f"未知网关类型: {gateway_type}"}
+
+
+@router.post("/gateway/reset-priorities")
+async def gateway_reset_priorities(
+    data: dict,
+    current_user: dict = Depends(get_current_user)
+):
+    """重置网关优先级为默认配置（删除数据库中的自定义配置）"""
+    from src.core.storage.database import db_manager
+    from src.core.storage.orm.models import GatewayPriorityConfigModel
+    try:
+        gateway_type = data.get("gateway_type", "market_data")
+        market_type = data.get("market_type")
+        usage_type = data.get("usage_type")
+        with db_manager.get_session() as session:
+            query = session.query(GatewayPriorityConfigModel).filter(
+                GatewayPriorityConfigModel.gateway_type == gateway_type
+            )
+            if market_type:
+                query = query.filter(GatewayPriorityConfigModel.market_type == market_type)
+            if usage_type:
+                query = query.filter(GatewayPriorityConfigModel.usage_type == usage_type)
+            query.delete()
+            session.commit()
+        return {"code": 0, "message": "优先级已重置为默认配置"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+# ============================================================
+# 交易接口配置管理
+# ============================================================
+
+@router.get("/trading-interface-configs")
+async def trading_interface_config_list(
+    executor_type: Optional[str] = None,
+    account_mode: Optional[str] = None,
+    current_user: dict = Depends(get_current_user)
+):
+    """列出交易接口配置"""
+    from src.core.storage.database import db_manager
+    try:
+        user_id = current_user.get("user_id", "")
+        configs = db_manager.list_trading_interface_configs(
+            user_id=user_id,
+            executor_type=executor_type,
+            account_mode=account_mode,
+            is_enabled=None  # 返回所有（含禁用的）
+        )
+        return {"code": 0, "data": {"items": configs, "total": len(configs)}}
+    except Exception as e:
+        return {"code": -1, "message": str(e), "data": {"items": [], "total": 0}}
+
+
+@router.post("/trading-interface-configs")
+async def trading_interface_config_create(
+    data: dict,
+    current_user: dict = Depends(get_current_user)
+):
+    """创建交易接口配置"""
+    from src.core.storage.database import db_manager
+    import json
+    try:
+        user_id = current_user.get("user_id", "")
+        extra = data.get("extra_config", {})
+        if isinstance(extra, dict):
+            extra = json.dumps(extra)
+        config_data = {
+            "config_name": data.get("config_name", ""),
+            "executor_type": data.get("executor_type", ""),
+            "account_mode": data.get("account_mode", "external_sim"),
+            "market_types": data.get("market_types", "futures"),
+            "third_party_config_id": data.get("third_party_config_id"),
+            "extra_config": extra,
+            "is_default": data.get("is_default", 0),
+            "is_enabled": data.get("is_enabled", 1),
+            "priority_order": data.get("priority_order", 0),
+            "user_id": user_id,
+            "description": data.get("description", ""),
+        }
+        if not config_data["config_name"] or not config_data["executor_type"]:
+            return {"code": -1, "message": "config_name 和 executor_type 不能为空"}
+        config_id = db_manager.create_trading_interface_config(config_data)
+        return {"code": 0, "message": "交易接口配置已创建", "data": {"id": config_id}}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.put("/trading-interface-configs/{config_id}")
+async def trading_interface_config_update(
+    config_id: int,
+    data: dict,
+    current_user: dict = Depends(get_current_user)
+):
+    """更新交易接口配置"""
+    from src.core.storage.database import db_manager
+    import json
+    try:
+        extra = data.get("extra_config", {})
+        if isinstance(extra, dict):
+            extra = json.dumps(extra)
+        update_data = {k: v for k, v in data.items() if k != 'id' and v is not None}
+        if extra is not None:
+            update_data['extra_config'] = extra
+        ok = db_manager.update_trading_interface_config(config_id, update_data)
+        if ok:
+            return {"code": 0, "message": "交易接口配置已更新"}
+        return {"code": -1, "message": "更新失败，配置不存在"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.delete("/trading-interface-configs/{config_id}")
+async def trading_interface_config_delete(
+    config_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    """删除交易接口配置"""
+    from src.core.storage.database import db_manager
+    try:
+        ok = db_manager.delete_trading_interface_config(config_id)
+        if ok:
+            return {"code": 0, "message": "交易接口配置已删除"}
+        return {"code": -1, "message": "删除失败，配置不存在"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
 @router.get("/datasource/list")
 async def datasource_list(current_user: dict = Depends(get_current_user)):
     from src.api.config_status_api import list_data_sources
@@ -489,6 +697,30 @@ async def datasource_list(current_user: dict = Depends(get_current_user)):
 async def datasource_check(name: str, current_user: dict = Depends(get_current_user)):
     from src.api.config_status_api import check_data_source
     return await _safe_call(check_data_source, name=name)
+
+
+@router.post("/datasource/{name}/enable")
+async def datasource_enable(name: str, current_user: dict = Depends(get_current_user)):
+    from src.api.config_status_api import enable_data_source
+    return await _safe_call(enable_data_source, name=name, current_user=current_user)
+
+
+@router.post("/datasource/{name}/disable")
+async def datasource_disable(name: str, current_user: dict = Depends(get_current_user)):
+    from src.api.config_status_api import disable_data_source
+    return await _safe_call(disable_data_source, name=name, current_user=current_user)
+
+
+@router.get("/trading-interface/list")
+async def trading_interface_list(current_user: dict = Depends(get_current_user)):
+    from src.api.config_status_api import list_trading_interfaces
+    return await _safe_call(list_trading_interfaces)
+
+
+@router.post("/trading-interface/{name}/check")
+async def trading_interface_check(name: str, current_user: dict = Depends(get_current_user)):
+    from src.api.config_status_api import check_trading_interface
+    return await _safe_call(check_trading_interface, name=name)
 
 
 @router.get("/third-party/list")
@@ -626,6 +858,636 @@ async def strategy_export(
 ):
     from src.api.export_api import export_strategy, ExportRequest
     return await _safe_call(export_strategy, request=ExportRequest(**data), current_user=current_user)
+
+
+# ============================================================
+# 交易信号
+# ============================================================
+
+@router.get("/trade/signals")
+async def trade_signals(
+    page: int = Query(1),
+    page_size: int = Query(20),
+    status: Optional[str] = None,
+    plan_name: Optional[str] = None,
+    symbol: Optional[str] = None,
+    current_user: dict = Depends(get_current_user)
+):
+    """获取交易信号列表，支持状态/计划/品种筛选"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        conditions = []
+        params = {"uid": current_user.get("user_id", "admin"),
+                   "limit": page_size, "offset": (page - 1) * page_size}
+        if status:
+            conditions.append("status = :status")
+            params["status"] = status
+        if plan_name:
+            conditions.append("plan_name LIKE :plan_name")
+            params["plan_name"] = f"%{plan_name}%"
+        if symbol:
+            conditions.append("symbol LIKE :symbol")
+            params["symbol"] = f"%{symbol}%"
+        where_clause = "WHERE user_id = :uid" + (" AND " + " AND ".join(conditions) if conditions else "")
+        # 从 orders 表查询信号数据
+        rows = db_manager.fetch_all(text(f"""
+            SELECT id, created_at, strategy_name as plan_name, symbol, side as direction,
+                   quantity, order_type as price_type, price, status, order_id
+            FROM orders {where_clause}
+            ORDER BY created_at DESC LIMIT :limit OFFSET :offset
+        """), params)
+        total_row = db_manager.fetch_one(text(f"""
+            SELECT COUNT(*) as cnt FROM orders {where_clause}
+        """), params)
+        items = [dict(r) for r in rows] if rows else []
+        total = total_row['cnt'] if total_row else 0
+        return {"code": 0, "data": {"items": items, "total": total}}
+    except Exception as e:
+        return {"code": -1, "message": str(e), "data": {"items": [], "total": 0}}
+
+
+@router.post("/trade/signals/{signal_id}/approve")
+async def signal_approve(signal_id: int, current_user: dict = Depends(get_current_user)):
+    """批准交易信号"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        db_manager.execute(text(
+            "UPDATE orders SET status = 'approved', updated_at = datetime('now') WHERE id = :id AND status = 'pending'"
+        ), {"id": signal_id})
+        return {"code": 0, "message": "信号已批准"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.post("/trade/signals/{signal_id}/reject")
+async def signal_reject(signal_id: int, current_user: dict = Depends(get_current_user)):
+    """拒绝交易信号"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        db_manager.execute(text(
+            "UPDATE orders SET status = 'rejected', updated_at = datetime('now') WHERE id = :id AND status = 'pending'"
+        ), {"id": signal_id})
+        return {"code": 0, "message": "信号已拒绝"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.put("/trade/signals/{signal_id}")
+async def signal_update(
+    signal_id: int, data: dict,
+    current_user: dict = Depends(get_current_user)
+):
+    """修改交易信号"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        updates = []
+        params = {"id": signal_id}
+        for field in ["quantity", "price", "order_type", "price_type"]:
+            if field in data and data[field] is not None:
+                updates.append(f"{field} = :{field}")
+                params[field] = data[field]
+        if updates:
+            updates.append("updated_at = datetime('now')")
+            db_manager.execute(text(
+                f"UPDATE orders SET {', '.join(updates)} WHERE id = :id"
+            ), params)
+        return {"code": 0, "message": "信号已修改"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.post("/trade/signals/batch-approve")
+async def signal_batch_approve(
+    data: dict, current_user: dict = Depends(get_current_user)
+):
+    """批量批准信号"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    ids = data.get("ids", [])
+    try:
+        for sid in ids:
+            db_manager.execute(text(
+                "UPDATE orders SET status = 'approved', updated_at = datetime('now') WHERE id = :id AND status = 'pending'"
+            ), {"id": sid})
+        return {"code": 0, "message": f"已批准 {len(ids)} 个信号"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.post("/trade/signals/batch-reject")
+async def signal_batch_reject(
+    data: dict, current_user: dict = Depends(get_current_user)
+):
+    """批量拒绝信号"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    ids = data.get("ids", [])
+    try:
+        for sid in ids:
+            db_manager.execute(text(
+                "UPDATE orders SET status = 'rejected', updated_at = datetime('now') WHERE id = :id AND status = 'pending'"
+            ), {"id": sid})
+        return {"code": 0, "message": f"已拒绝 {len(ids)} 个信号"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+# ============================================================
+# 交易计划
+# ============================================================
+
+@router.get("/trade/plans")
+async def trade_plans(
+    page: int = Query(1),
+    page_size: int = Query(20),
+    status: Optional[str] = None,
+    mode: Optional[str] = None,
+    current_user: dict = Depends(get_current_user)
+):
+    """获取交易计划列表"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        conditions = []
+        params = {"uid": current_user.get("user_id", "admin"),
+                   "limit": page_size, "offset": (page - 1) * page_size}
+        if status:
+            conditions.append("s.status = :status")
+            params["status"] = status
+        if mode:
+            conditions.append("s.mode = :mode")
+            params["mode"] = mode
+        where_clause = "WHERE s.user_id = :uid" + (" AND " + " AND ".join(conditions) if conditions else "")
+        rows = db_manager.fetch_all(text(f"""
+            SELECT s.id, s.name, s.template_name, s.account_name, s.mode, s.status,
+                   s.daily_pnl, s.total_pnl, s.start_time, s.capital_used,
+                   s.template_id, s.account_id
+            FROM trade_plans s {where_clause}
+            ORDER BY s.created_at DESC LIMIT :limit OFFSET :offset
+        """), params)
+        total_row = db_manager.fetch_one(text(f"""
+            SELECT COUNT(*) as cnt FROM trade_plans s {where_clause}
+        """), params)
+        items = [dict(r) for r in rows] if rows else []
+        total = total_row['cnt'] if total_row else 0
+        return {"code": 0, "data": {"items": items, "total": total}}
+    except Exception:
+        # 表可能不存在，返回空
+        return {"code": 0, "data": {"items": [], "total": 0}}
+
+
+@router.post("/trade/plans")
+async def trade_plan_create(
+    data: dict, current_user: dict = Depends(get_current_user)
+):
+    """创建交易计划"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        db_manager.execute(text("""
+            INSERT INTO trade_plans (user_id, name, template_id, template_name,
+                   account_id, account_name, mode, status, daily_pnl, total_pnl,
+                   capital_used, created_at)
+            VALUES (:uid, :name, :template_id, :template_name, :account_id,
+                    :account_name, :mode, 'editing', 0, 0, :capital, datetime('now'))
+        """), {
+            "uid": current_user.get("user_id", "admin"),
+            "name": data.get("name", ""),
+            "template_id": data.get("template_id"),
+            "template_name": data.get("template_name", ""),
+            "account_id": data.get("account_id"),
+            "account_name": data.get("account_name", ""),
+            "mode": data.get("mode", "simulated"),
+            "capital": data.get("capital_used", 0)
+        })
+        return {"code": 0, "message": "计划创建成功"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.post("/trade/plans/{plan_id}/{action}")
+async def trade_plan_action(
+    plan_id: int, action: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """交易计划操作: start/pause/resume/stop"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    status_map = {
+        "start": "live", "pause": "paused", "resume": "live", "stop": "terminated"
+    }
+    new_status = status_map.get(action)
+    if not new_status:
+        return {"code": -1, "message": f"不支持的操作: {action}"}
+    try:
+        db_manager.execute(text(
+            "UPDATE trade_plans SET status = :status, updated_at = datetime('now') WHERE id = :id"
+        ), {"id": plan_id, "status": new_status})
+        return {"code": 0, "message": f"计划已{action}"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.get("/trade/plans/{plan_id}")
+async def trade_plan_detail(plan_id: int, current_user: dict = Depends(get_current_user)):
+    """获取交易计划详情"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        row = db_manager.fetch_one(text(
+            "SELECT * FROM trade_plans WHERE id = :id"
+        ), {"id": plan_id})
+        if not row:
+            return {"code": -1, "message": "计划不存在"}
+        return {"code": 0, "data": dict(row)}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+# ============================================================
+# 成交明细
+# ============================================================
+
+@router.get("/trade/executions")
+async def trade_executions(
+    page: int = Query(1),
+    page_size: int = Query(20),
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    symbol: Optional[str] = None,
+    direction: Optional[str] = None,
+    plan_name: Optional[str] = None,
+    current_user: dict = Depends(get_current_user)
+):
+    """获取成交明细列表"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        conditions = []
+        params = {"uid": current_user.get("user_id", "admin"),
+                   "limit": page_size, "offset": (page - 1) * page_size}
+        if date_from:
+            conditions.append("timestamp >= :date_from")
+            params["date_from"] = date_from
+        if date_to:
+            conditions.append("timestamp <= :date_to")
+            params["date_to"] = date_to
+        if symbol:
+            conditions.append("symbol LIKE :symbol")
+            params["symbol"] = f"%{symbol}%"
+        if direction:
+            conditions.append("side = :direction")
+            params["direction"] = direction
+        if plan_name:
+            conditions.append("strategy_id LIKE :plan_name")
+            params["plan_name"] = f"%{plan_name}%"
+        where_clause = "WHERE user_id = :uid" + (" AND " + " AND ".join(conditions) if conditions else "")
+        # 优先从 trades 表，fallback 到 orders 中已成交的
+        rows = db_manager.fetch_all(text(f"""
+            SELECT id, timestamp as time, symbol, side as direction, quantity as volume,
+                   price, commission as fee, strategy_id as plan_name, order_id
+            FROM trades {where_clause}
+            ORDER BY timestamp DESC LIMIT :limit OFFSET :offset
+        """), params)
+        total_row = db_manager.fetch_one(text(f"""
+            SELECT COUNT(*) as cnt FROM trades {where_clause}
+        """), params)
+        items = [dict(r) for r in rows] if rows else []
+        total = total_row['cnt'] if total_row else 0
+        return {"code": 0, "data": {"items": items, "total": total}}
+    except Exception:
+        return {"code": 0, "data": {"items": [], "total": 0}}
+
+
+# ============================================================
+# 交易模板
+# ============================================================
+
+@router.get("/trade/templates")
+async def trade_templates(
+    page: int = Query(1),
+    page_size: int = Query(20),
+    status: Optional[str] = None,
+    current_user: dict = Depends(get_current_user)
+):
+    """获取交易模板列表"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        conditions = []
+        params = {"uid": current_user.get("user_id", "admin"),
+                   "limit": page_size, "offset": (page - 1) * page_size}
+        if status:
+            conditions.append("status = :status")
+            params["status"] = status
+        where_clause = "WHERE user_id = :uid" + (" AND " + " AND ".join(conditions) if conditions else "")
+        rows = db_manager.fetch_all(text(f"""
+            SELECT id, name, signal_source, capital_summary, risk_summary, version,
+                   status, signal_type, signal_id, alloc_type, capital,
+                   max_single, stop_loss, stop_profit, max_drawdown, gann_mode, created_at
+            FROM trade_templates {where_clause}
+            ORDER BY created_at DESC LIMIT :limit OFFSET :offset
+        """), params)
+        items = [dict(r) for r in rows] if rows else []
+        total = len(items)
+        return {"code": 0, "data": {"items": items, "total": total}}
+    except Exception:
+        return {"code": 0, "data": {"items": [], "total": 0}}
+
+
+@router.post("/trade/templates")
+async def trade_template_create(
+    data: dict, current_user: dict = Depends(get_current_user)
+):
+    """创建交易模板"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        db_manager.execute(text("""
+            INSERT INTO trade_templates (user_id, name, signal_type, signal_id, signal_source,
+                   alloc_type, capital, max_single, stop_loss, stop_profit,
+                   max_drawdown, gann_mode, capital_summary, risk_summary,
+                   version, status, created_at)
+            VALUES (:uid, :name, :signal_type, :signal_id, :signal_source,
+                    :alloc_type, :capital, :max_single, :stop_loss, :stop_profit,
+                    :max_drawdown, :gann_mode, :capital_summary, :risk_summary,
+                    1, 'draft', datetime('now'))
+        """), {
+            "uid": current_user.get("user_id", "admin"),
+            "name": data.get("name", ""),
+            "signal_type": data.get("signal_type", "instance"),
+            "signal_id": data.get("signal_id"),
+            "signal_source": data.get("signal_source", ""),
+            "alloc_type": data.get("alloc_type", "ratio"),
+            "capital": data.get("capital", 0),
+            "max_single": data.get("max_single", 20),
+            "stop_loss": data.get("stop_loss", 5),
+            "stop_profit": data.get("stop_profit", 15),
+            "max_drawdown": data.get("max_drawdown", 15),
+            "gann_mode": 1 if data.get("gann_mode") else 0,
+            "capital_summary": data.get("capital_summary", ""),
+            "risk_summary": data.get("risk_summary", "")
+        })
+        return {"code": 0, "message": "模板创建成功"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.delete("/trade/templates/{template_id}")
+async def trade_template_delete(template_id: int, current_user: dict = Depends(get_current_user)):
+    """删除交易模板"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        db_manager.execute(text("DELETE FROM trade_templates WHERE id = :id"), {"id": template_id})
+        return {"code": 0, "message": "模板已删除"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+# ============================================================
+# 策略组合
+# ============================================================
+
+@router.get("/strategy/combos")
+async def strategy_combos(
+    page: int = Query(1),
+    page_size: int = Query(20),
+    current_user: dict = Depends(get_current_user)
+):
+    """获取策略组合列表"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        params = {"uid": current_user.get("user_id", "admin"),
+                   "limit": page_size, "offset": (page - 1) * page_size}
+        rows = db_manager.fetch_all(text("""
+            SELECT id, name, member_count, fusion_rule, status, created_at
+            FROM strategy_combos WHERE user_id = :uid
+            ORDER BY created_at DESC LIMIT :limit OFFSET :offset
+        """), params)
+        items = [dict(r) for r in rows] if rows else []
+        total = len(items)
+        return {"code": 0, "data": {"items": items, "total": total}}
+    except Exception:
+        return {"code": 0, "data": {"items": [], "total": 0}}
+
+
+@router.post("/strategy/combos")
+async def strategy_combo_create(
+    data: dict, current_user: dict = Depends(get_current_user)
+):
+    """创建策略组合"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        members = data.get("members", [])
+        db_manager.execute(text("""
+            INSERT INTO strategy_combos (user_id, name, member_count, member_ids,
+                   fusion_rule, status, created_at)
+            VALUES (:uid, :name, :cnt, :members, :rule, 'ready', datetime('now'))
+        """), {
+            "uid": current_user.get("user_id", "admin"),
+            "name": data.get("name", ""),
+            "cnt": len(members),
+            "members": ",".join(str(m) for m in members) if members else "",
+            "rule": data.get("fusion_rule", "vote")
+        })
+        return {"code": 0, "message": "组合创建成功"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.delete("/strategy/combos/{combo_id}")
+async def strategy_combo_delete(combo_id: int, current_user: dict = Depends(get_current_user)):
+    """删除策略组合"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        db_manager.execute(text("DELETE FROM strategy_combos WHERE id = :id"), {"id": combo_id})
+        return {"code": 0, "message": "组合已删除"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.get("/strategy/instances")
+async def strategy_instances_list(
+    page: int = Query(1),
+    page_size: int = Query(20),
+    status: Optional[str] = None,
+    current_user: dict = Depends(get_current_user)
+):
+    """获取策略实例列表"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        conditions = []
+        params = {"uid": current_user.get("user_id", "admin"),
+                   "limit": page_size, "offset": (page - 1) * page_size}
+        if status:
+            conditions.append("status = :status")
+            params["status"] = status
+        where_clause = "WHERE user_id = :uid" + (" AND " + " AND ".join(conditions) if conditions else "")
+        rows = db_manager.fetch_all(text(f"""
+            SELECT id, name, scope_mode, strategy_name, status, last_signal,
+                   pnl, description, created_at
+            FROM strategy_instances {where_clause}
+            ORDER BY created_at DESC LIMIT :limit OFFSET :offset
+        """), params)
+        items = [dict(r) for r in rows] if rows else []
+        total = len(items)
+        return {"code": 0, "data": {"items": items, "total": total}}
+    except Exception:
+        return {"code": 0, "data": {"items": [], "total": 0}}
+
+
+@router.post("/strategy/instances")
+async def strategy_instance_create(
+    data: dict, current_user: dict = Depends(get_current_user)
+):
+    """创建策略实例"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        db_manager.execute(text("""
+            INSERT INTO strategy_instances (user_id, name, scope_mode, strategy_name,
+                   strategy_id, description, status, last_signal, pnl, created_at)
+            VALUES (:uid, :name, :scope_mode, :strategy_name, :strategy_id,
+                    :description, 'ready', '--', 0, datetime('now'))
+        """), {
+            "uid": current_user.get("user_id", "admin"),
+            "name": data.get("name", ""),
+            "scope_mode": data.get("scope_mode", "single"),
+            "strategy_name": data.get("strategy_name", ""),
+            "strategy_id": data.get("strategy_id"),
+            "description": data.get("description", "")
+        })
+        return {"code": 0, "message": "策略实例创建成功"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.put("/strategy/instances/{instance_id}")
+async def strategy_instance_update(
+    instance_id: int, data: dict,
+    current_user: dict = Depends(get_current_user)
+):
+    """更新策略实例"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        updates = []
+        params = {"id": instance_id}
+        for field in ["name", "description", "scope_mode"]:
+            if field in data and data[field] is not None:
+                updates.append(f"{field} = :{field}")
+                params[field] = data[field]
+        if updates:
+            updates.append("updated_at = datetime('now')")
+            db_manager.execute(text(
+                f"UPDATE strategy_instances SET {', '.join(updates)} WHERE id = :id"
+            ), params)
+        return {"code": 0, "message": "更新成功"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.delete("/strategy/instances/{instance_id}")
+async def strategy_instance_delete(instance_id: int, current_user: dict = Depends(get_current_user)):
+    """删除策略实例"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        db_manager.execute(text("DELETE FROM strategy_instances WHERE id = :id"), {"id": instance_id})
+        return {"code": 0, "message": "实例已删除"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+# ============================================================
+# AI 模型管理
+# ============================================================
+
+@router.get("/ai/models/status")
+async def ai_models_status(current_user: dict = Depends(get_current_user)):
+    """获取AI模型运行状态"""
+    try:
+        from src.core.ai.kronos_adapter import KronosAdapter
+        adapter = KronosAdapter()
+        status = adapter.get_status() if hasattr(adapter, 'get_status') else {}
+        return {"code": 0, "data": {
+            "kronos": {
+                "online": status.get("online", False),
+                "heartbeat": status.get("heartbeat", "未知"),
+                "latency": status.get("latency", 0),
+                "vram": status.get("vram", "N/A")
+            }
+        }}
+    except Exception:
+        return {"code": 0, "data": {
+            "kronos": {"online": False, "heartbeat": "未检测", "latency": 0, "vram": "N/A"}
+        }}
+
+
+@router.get("/ai/models/external")
+async def ai_external_models(current_user: dict = Depends(get_current_user)):
+    """获取外部AI模型配置列表"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        rows = db_manager.fetch_all(text("""
+            SELECT id, name, provider, base_url, connected, token_used, token_limit,
+                   model_id, created_at
+            FROM ai_models WHERE user_id = :uid
+            ORDER BY created_at DESC
+        """), {"uid": current_user.get("user_id", "admin")})
+        items = [dict(r) for r in rows] if rows else []
+        return {"code": 0, "data": {"items": items, "total": len(items)}}
+    except Exception:
+        return {"code": 0, "data": {"items": [], "total": 0}}
+
+
+@router.post("/ai/models/external")
+async def ai_external_model_create(
+    data: dict, current_user: dict = Depends(get_current_user)
+):
+    """添加外部AI模型"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        db_manager.execute(text("""
+            INSERT INTO ai_models (user_id, name, provider, base_url, api_key,
+                   model_id, token_limit, token_used, connected, created_at)
+            VALUES (:uid, :name, :provider, :base_url, :api_key, :model_id,
+                    :token_limit, 0, 0, datetime('now'))
+        """), {
+            "uid": current_user.get("user_id", "admin"),
+            "name": data.get("name", ""),
+            "provider": data.get("provider", ""),
+            "base_url": data.get("base_url", ""),
+            "api_key": data.get("api_key", ""),
+            "model_id": data.get("model_id", ""),
+            "token_limit": data.get("token_limit", 500000)
+        })
+        return {"code": 0, "message": "模型添加成功"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.delete("/ai/models/external/{model_id}")
+async def ai_external_model_delete(model_id: int, current_user: dict = Depends(get_current_user)):
+    """删除外部AI模型"""
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        db_manager.execute(text("DELETE FROM ai_models WHERE id = :id"), {"id": model_id})
+        return {"code": 0, "message": "模型已删除"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
 
 
 # ============================================================
