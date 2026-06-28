@@ -26,6 +26,7 @@ from typing import Dict, Optional, Any
 from src.core.strategy.strategy_manager import StrategyManager
 from src.core.strategy.strategy_params import StrategyParamManager
 from src.core.strategy.plugin_manager import plugin_manager
+from src.core.strategy.plugin_loader import plugin_loader
 from src.core.utils.logger import logger
 from src.core.storage.session import get_db_session
 from src.api.dependencies import get_current_user
@@ -96,25 +97,35 @@ async def list_strategies(
         }
     """
     try:
-        result = get_strategy_manager().get_all_status()
+        # 先确保插件已加载，获取所有内置策略的元信息
+        plugin_loader.load_plugins()
+        all_plugins = plugin_loader.list_plugins()
 
-        # 转换为列表格式
+        # 获取已在 StrategyManager 中运行中的策略状态
+        running_status = get_strategy_manager().get_all_status()
+
+        # 合并：以插件列表为准，补充运行状态
         items = []
-        for strategy_id, status_info in result.items():
-            # 从插件管理器获取策略元信息
-            plugin_info = plugin_manager.get_strategy_class(strategy_id)
-            if plugin_info:
-                items.append({
-                    "id": strategy_id,
-                    "name": getattr(plugin_info, 'STRATEGY_NAME', strategy_id),
-                    "category": getattr(plugin_info, 'STRATEGY_CATEGORY', 'composite'),
-                    "description": getattr(plugin_info, 'STRATEGY_DESCRIPTION', ''),
-                    "status": status_info.get('status', 'stopped'),
-                    "mode": status_info.get('mode', 'sim'),
-                    "signal_count": status_info.get('signal_count', 0),
-                    "win_rate": status_info.get('win_rate'),
-                    "total_return": status_info.get('total_return'),
-                })
+        for plugin in all_plugins:
+            sid = plugin['id']
+            status_info = running_status.get(sid, {})
+            # 从插件类获取完整元信息
+            plugin_cls = plugin_loader.get_strategy_class(sid)
+            items.append({
+                "id": sid,
+                "name": plugin['name'],
+                "strategy_code": sid,
+                "category": getattr(plugin_cls, 'STRATEGY_CATEGORY', 'composite'),
+                "description": getattr(plugin_cls, 'STRATEGY_DESCRIPTION', ''),
+                "version": plugin['version'],
+                "author": plugin['author'],
+                "status": status_info.get('status', 'stopped'),
+                "mode": status_info.get('mode', 'sim'),
+                "initial_capital": status_info.get('initial_capital', 0),
+                "signal_count": status_info.get('signal_count', 0),
+                "win_rate": status_info.get('win_rate'),
+                "total_return": status_info.get('total_return'),
+            })
 
         # 简单分页（实际应从数据库查询）
         total = len(items)

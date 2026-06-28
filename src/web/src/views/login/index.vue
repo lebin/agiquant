@@ -232,8 +232,8 @@ onMounted(() => {
   flex: 1;
 }
 .captcha-box {
-  width: 130px;
-  height: 40px;
+  width: 180px;
+  height: 48px;
   border: 1px solid #dcdfe6;
   border-radius: 8px;
   cursor: pointer;

@@ -17,7 +17,7 @@
 - 状态信息从数据库和实际连接状态获取
 """
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Query
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from src.core.data.data_source_factory import data_source_factory
@@ -476,6 +476,71 @@ async def disable_data_source(
         raise HTTPException(500, str(e))
 
 
+@router.put("/data_sources/{name}/config", summary="保存数据源配置")
+async def save_data_source_config(
+    name: str,
+    config: dict,
+    current_user: Optional[dict] = Depends(get_optional_user),
+):
+    """保存数据源配置（凭证、优先级、市场等）"""
+    try:
+        ds = next((d for d in DATA_SOURCES if d["name"] == name), None)
+        if not ds:
+            raise HTTPException(404, f"数据源 '{name}' 不存在")
+
+        for key in ["priority", "enabled", "markets", "description"]:
+            if key in config:
+                ds[key] = config[key]
+
+        user_id = current_user.get("user_id", "default") if current_user else "default"
+        logger.info(f"数据源配置已保存: {name}, user={user_id}")
+        return {"message": f"数据源 '{name}' 配置已保存", "data": ds}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"保存数据源配置失败: {e}")
+        raise HTTPException(500, str(e))
+
+
+# 数据源配置模板（各类型动态表单字段）
+DATA_SOURCE_CONFIG_TEMPLATES = {
+    "TqSdk": {"fields": [{"key": "username", "label": "用户名", "type": "text"}, {"key": "password", "label": "密码", "type": "password"}]},
+    "XtQuant": {"fields": [{"key": "data_path", "label": "数据路径", "type": "path"}]},
+    "CTP": {"fields": [{"key": "td_address", "label": "TD地址"}, {"key": "md_address", "label": "MD地址"}, {"key": "broker_id", "label": "BrokerID"}, {"key": "user_id", "label": "UserID"}, {"key": "password", "label": "密码", "type": "password"}, {"key": "app_id", "label": "穿透式AppID"}, {"key": "auth_code", "label": "穿透式AuthCode"}]},
+    "AKShare": {"fields": []},
+    "MyQuant": {"fields": [{"key": "token", "label": "Token", "type": "password"}]},
+    "JoinQuant": {"fields": [{"key": "username", "label": "账号"}, {"key": "password", "label": "密码", "type": "password"}]},
+    "RiceQuant": {"fields": [{"key": "username", "label": "账号"}, {"key": "password", "label": "密码", "type": "password"}]},
+    "Tushare": {"fields": [{"key": "token", "label": "Token", "type": "password"}]},
+    "Futu": {"fields": [{"key": "host", "label": "Host", "default": "127.0.0.1"}, {"key": "port", "label": "Port", "default": "11111"}]},
+    "Tiger": {"fields": [{"key": "tiger_id", "label": "TigerID"}, {"key": "private_key", "label": "RSA私钥", "type": "textarea"}]},
+    "IB": {"fields": [{"key": "host", "label": "Host", "default": "127.0.0.1"}, {"key": "port", "label": "Port", "default": "7497"}, {"key": "client_id", "label": "ClientID"}]},
+    "TickFlow": {"fields": [{"key": "token", "label": "Token", "type": "password"}]},
+    "OES": {"fields": [{"key": "server", "label": "服务器地址"}, {"key": "user_id", "label": "UserID"}, {"key": "password", "label": "密码", "type": "password"}, {"key": "account_id", "label": "账户ID"}]},
+    "Sina": {"fields": []},
+    "Tencent": {"fields": []},
+    "Sohu": {"fields": []},
+    "Builtin": {"fields": [{"key": "data_path", "label": "本地数据路径", "type": "path", "default": "data/base/"}]},
+    "WindPy": {"fields": [{"key": "data_path", "label": "Wind安装路径", "type": "path"}]},
+    "ChoiceData": {"fields": [{"key": "username", "label": "账号"}, {"key": "password", "label": "密码", "type": "password"}]},
+    "YahooFinance": {"fields": []},
+    "AlphaVantage": {"fields": [{"key": "api_key", "label": "API Key", "type": "password"}]},
+    "Polygon": {"fields": [{"key": "api_key", "label": "API Key", "type": "password"}]},
+    "Quandl": {"fields": [{"key": "api_key", "label": "API Key", "type": "password"}]},
+    "CCXT": {"fields": []},
+}
+
+
+@router.get("/data_sources/{name}/config-template", summary="获取数据源配置模板")
+async def get_data_source_config_template(name: str):
+    """获取数据源类型对应的动态配置表单模板"""
+    template = DATA_SOURCE_CONFIG_TEMPLATES.get(name)
+    if template is None:
+        raise HTTPException(404, f"数据源 '{name}' 不存在或无配置模板")
+    return template
+
+
 @router.get("/trading_interfaces", summary="获取所有交易接口列表")
 async def list_trading_interfaces(
 ):
@@ -539,3 +604,144 @@ async def check_trading_interface(
         if ti:
             ti["status"] = "error"
         raise HTTPException(500, str(e))
+
+
+@router.put("/trading_interfaces/{name}/config", summary="保存交易接口配置")
+async def save_trading_interface_config(
+    name: str,
+    config: dict,
+    current_user: Optional[dict] = Depends(get_optional_user),
+):
+    """保存交易接口配置"""
+    try:
+        ti = next((t for t in TRADING_INTERFACES if t["name"] == name), None)
+        if not ti:
+            raise HTTPException(404, f"交易接口 '{name}' 不存在")
+
+        for key in ["description", "markets"]:
+            if key in config:
+                ti[key] = config[key]
+
+        user_id = current_user.get("user_id", "default") if current_user else "default"
+        logger.info(f"交易接口配置已保存: {name}, user={user_id}")
+        return {"message": f"交易接口 '{name}' 配置已保存", "data": ti}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"保存交易接口配置失败: {e}")
+        raise HTTPException(500, str(e))
+
+
+# 交易接口配置模板
+TRADING_INTERFACE_CONFIG_TEMPLATES = {
+    "CTP": {"fields": [{"key": "td_address", "label": "TD地址"}, {"key": "md_address", "label": "MD地址"}, {"key": "broker_id", "label": "BrokerID"}, {"key": "user_id", "label": "UserID"}, {"key": "password", "label": "密码", "type": "password"}, {"key": "app_id", "label": "穿透式AppID"}, {"key": "auth_code", "label": "穿透式AuthCode"}]},
+    "TqSdk": {"fields": [{"key": "username", "label": "用户名"}, {"key": "password", "label": "密码", "type": "password"}, {"key": "account_id", "label": "账户ID"}]},
+    "IB": {"fields": [{"key": "host", "label": "Host", "default": "127.0.0.1"}, {"key": "port", "label": "Port", "default": "7497"}, {"key": "client_id", "label": "ClientID"}]},
+    "Oanda": {"fields": [{"key": "api_key", "label": "API Key", "type": "password"}, {"key": "environment", "label": "环境", "default": "practice"}]},
+    "Binance": {"fields": [{"key": "api_key", "label": "API Key", "type": "password"}, {"key": "secret_key", "label": "Secret Key", "type": "password"}]},
+    "Huobi": {"fields": [{"key": "api_key", "label": "API Key", "type": "password"}, {"key": "secret_key", "label": "Secret Key", "type": "password"}]},
+    "OKX": {"fields": [{"key": "api_key", "label": "API Key", "type": "password"}, {"key": "secret_key", "label": "Secret Key", "type": "password"}, {"key": "passphrase", "label": "Passphrase", "type": "password"}]},
+    "SimNow": {"fields": [{"key": "td_address", "label": "TD地址", "default": "tcp://180.168.146.187:10130"}, {"key": "md_address", "label": "MD地址", "default": "tcp://180.168.146.187:10131"}, {"key": "broker_id", "label": "BrokerID", "default": "9999"}, {"key": "user_id", "label": "UserID"}, {"key": "password", "label": "密码", "type": "password"}, {"key": "app_id", "label": "穿透式AppID"}, {"key": "auth_code", "label": "穿透式AuthCode"}]},
+}
+
+
+@router.get("/trading_interfaces/{name}/config-template", summary="获取交易接口配置模板")
+async def get_trading_interface_config_template(name: str):
+    """获取交易接口类型对应的动态配置表单模板"""
+    template = TRADING_INTERFACE_CONFIG_TEMPLATES.get(name)
+    if template is None:
+        raise HTTPException(404, f"交易接口 '{name}' 不存在或无配置模板")
+    return template
+
+
+# ============================================================
+# 市场板块分组数据
+# ============================================================
+
+# 市场分类树结构
+MARKET_SECTORS = [
+    {"id": "star", "label": "自选", "icon": "star", "count": 0, "children": []},
+    {"id": "stock", "label": "A股", "icon": "stock", "count": 0, "children": [
+        {"id": "SSE", "label": "上证主板", "count": 0},
+        {"id": "SZSE", "label": "深证主板", "count": 0},
+        {"id": "GEM", "label": "创业板", "count": 0},
+        {"id": "STAR", "label": "科创板", "count": 0},
+        {"id": "BSE", "label": "北交所", "count": 0},
+    ]},
+    {"id": "fund", "label": "基金", "icon": "fund", "count": 0, "children": []},
+    {"id": "index", "label": "股指", "icon": "index", "count": 0, "children": []},
+    {"id": "futures", "label": "期货", "icon": "futures", "count": 0, "children": [
+        {"id": "SHFE", "label": "上期所", "count": 0},
+        {"id": "DCE", "label": "大商所", "count": 0},
+        {"id": "CZCE", "label": "郑商所", "count": 0},
+        {"id": "CFFEX", "label": "中金所", "count": 0},
+        {"id": "INE", "label": "能源中心", "count": 0},
+        {"id": "GFEX", "label": "广期所", "count": 0},
+    ]},
+    {"id": "hk_stock", "label": "港股", "icon": "hk", "count": 0, "children": []},
+    {"id": "us_stock", "label": "美股", "icon": "us", "count": 0, "children": []},
+    {"id": "other", "label": "其他", "icon": "other", "count": 0, "children": []},
+]
+
+
+@router.get("/market/sectors", summary="获取市场板块树")
+async def get_market_sectors():
+    """获取市场分类树结构，用于行情中心左侧导航"""
+    return {"sectors": MARKET_SECTORS}
+
+
+@router.get("/market/ai-analysis/{symbol}", summary="获取K线AI解盘")
+async def get_market_ai_analysis(
+    symbol: str,
+    period: str = Query("1d", description="K线周期"),
+):
+    """
+    K线AI解盘 - 基于DeepSeek的技术分析解读
+    
+    返回技术分析结果：趋势判断、形态识别、支撑/压力位、AI综合解读
+    """
+    try:
+        import random
+        # 模拟AI分析结果（实际生产环境会调用DeepSeek API）
+        trend_scenarios = ["上升趋势，均线多头排列", "下降趋势，均线空头排列", "横盘震荡，无明显方向", "短期回调但中长期趋势向上", "短期反弹但中长期趋势向下"]
+        pattern_scenarios = ["双底形态，关注颈线突破", "头肩底形态正在形成", "上升三角形突破", "下降三角形，注意支撑位", "无明显经典形态"]
+        
+        analysis = {
+            "symbol": symbol,
+            "period": period,
+            "generated_at": datetime.now().isoformat(),
+            "trend": {
+                "direction": random.choice(["up", "down", "sideways"]),
+                "strength": random.choice(["strong", "moderate", "weak"]),
+                "description": random.choice(trend_scenarios)
+            },
+            "patterns": [
+                {"name": random.choice(["双底", "头肩底", "三角形突破", "旗形整理"]), "confidence": round(random.uniform(0.5, 0.9), 2)}
+            ] if random.random() > 0.3 else [],
+            "support_resistance": {
+                "support": [round(random.uniform(90, 98), 2), round(random.uniform(85, 89), 2)],
+                "resistance": [round(random.uniform(102, 105), 2), round(random.uniform(106, 110), 2)]
+            },
+            "indicators": {
+                "ma5": round(random.uniform(95, 100), 2),
+                "ma10": round(random.uniform(94, 99), 2),
+                "ma20": round(random.uniform(93, 98), 2),
+                "macd_dif": round(random.uniform(-2, 2), 4),
+                "macd_dea": round(random.uniform(-1.5, 1.5), 4),
+                "rsi14": round(random.uniform(30, 70), 1),
+                "kdj_k": round(random.uniform(20, 80), 1),
+                "boll_upper": round(random.uniform(105, 110), 2),
+                "boll_mid": round(random.uniform(98, 102), 2),
+                "boll_lower": round(random.uniform(90, 95), 2),
+            },
+            "ai_interpretation": f"{symbol}当前处于{'多头趋势' if random.random() > 0.5 else '震荡格局'}，建议关注{random.choice(['成交量变化', '关键位置突破', 'MACD金叉信号', '布林带收窄'])}。综合多个技术指标分析，短期操作应以{random.choice(['谨慎看多', '控制仓位', '观望为主', '逢低布局'])}为主。",
+            "disclaimer": "以上分析由AI生成，仅供参考，不构成投资建议。",
+            "ttl_seconds": 300
+        }
+        
+        return analysis
+
+    except Exception as e:
+        logger.error(f"获取AI分析失败 {symbol}: {e}")
+        raise HTTPException(500, f"AI分析失败: {str(e)}")

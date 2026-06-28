@@ -182,8 +182,29 @@ async def market_data(
     current_user: dict = Depends(get_current_user)
 ):
     from src.api.symbol_api import list_symbols
-    return await _safe_call(list_symbols, keyword=keyword, market=market,
+    result = await _safe_call(list_symbols, keyword=keyword, market=market,
                       exchange=exchange, page=page, page_size=page_size)
+
+    # _safe_call 返回错误时直接返回
+    if isinstance(result, dict) and result.get("code") == -1:
+        return result
+
+    # 为每个品种添加 symbol 字段（前端行情表格依赖此字段）
+    items = result.get("items", []) if isinstance(result, dict) else []
+    for item in items:
+        if "symbol" not in item:
+            item["symbol"] = item.get("full_symbol", item.get("code", ""))
+
+    return {
+        "code": 0,
+        "data": {
+            "items": items,
+            "total": result.get("total", 0) if isinstance(result, dict) else 0,
+            "page": result.get("page", page) if isinstance(result, dict) else page,
+            "page_size": result.get("page_size", page_size) if isinstance(result, dict) else page_size,
+            "total_pages": result.get("total_pages", 0) if isinstance(result, dict) else 0,
+        }
+    }
 
 
 # ============================================================
@@ -711,16 +732,59 @@ async def datasource_disable(name: str, current_user: dict = Depends(get_current
     return await _safe_call(disable_data_source, name=name, current_user=current_user)
 
 
+@router.put("/datasource/{name}/config")
+async def datasource_save_config(name: str, data: dict, current_user: dict = Depends(get_current_user)):
+    from src.api.config_status_api import save_data_source_config
+    return await _safe_call(save_data_source_config, name=name, config=data, current_user=current_user)
+
+
+@router.get("/datasource/{name}/config-template")
+async def datasource_config_template(name: str, current_user: dict = Depends(get_current_user)):
+    from src.api.config_status_api import get_data_source_config_template
+    return await _safe_call(get_data_source_config_template, name=name)
+
+
 @router.get("/trading-interface/list")
 async def trading_interface_list(current_user: dict = Depends(get_current_user)):
     from src.api.config_status_api import list_trading_interfaces
-    return await _safe_call(list_trading_interfaces)
+    result = await _safe_call(list_trading_interfaces)
+    if isinstance(result, dict) and 'items' in result and 'code' not in result:
+        return {"code": 0, "data": result}
+    return result
 
 
 @router.post("/trading-interface/{name}/check")
 async def trading_interface_check(name: str, current_user: dict = Depends(get_current_user)):
     from src.api.config_status_api import check_trading_interface
     return await _safe_call(check_trading_interface, name=name)
+
+
+@router.put("/trading-interface/{name}/config")
+async def trading_interface_save_config(name: str, data: dict, current_user: dict = Depends(get_current_user)):
+    from src.api.config_status_api import save_trading_interface_config
+    return await _safe_call(save_trading_interface_config, name=name, config=data, current_user=current_user)
+
+
+@router.get("/trading-interface/{name}/config-template")
+async def trading_interface_config_template(name: str, current_user: dict = Depends(get_current_user)):
+    from src.api.config_status_api import get_trading_interface_config_template
+    return await _safe_call(get_trading_interface_config_template, name=name)
+
+
+@router.get("/market/sectors")
+async def market_sectors(current_user: dict = Depends(get_current_user)):
+    from src.api.config_status_api import get_market_sectors
+    return await _safe_call(get_market_sectors)
+
+
+@router.get("/market/ai-analysis/{symbol}")
+async def market_ai_analysis(
+    symbol: str,
+    period: str = Query("1d"),
+    current_user: dict = Depends(get_current_user)
+):
+    from src.api.config_status_api import get_market_ai_analysis
+    return await _safe_call(get_market_ai_analysis, symbol=symbol, period=period)
 
 
 @router.get("/third-party/list")

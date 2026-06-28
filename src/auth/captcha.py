@@ -39,7 +39,7 @@ class CaptchaGenerator:
         self._cache = {}  # uuid -> (code, expire_time)
         self._cache_timeout = 300  # 5分钟过期
 
-    def generate(self, width: int = 120, height: int = 40, length: int = 4) -> Tuple[str, str]:
+    def generate(self, width: int = 200, height: int = 60, length: int = 4) -> Tuple[str, str]:
         """
         生成验证码
 
@@ -131,31 +131,31 @@ class CaptchaGenerator:
 
         # 生成干扰线
         lines = ""
-        for _ in range(4):
+        for _ in range(6):
             x1 = random.randint(0, width)
             y1 = random.randint(0, height)
             x2 = random.randint(0, width)
             y2 = random.randint(0, height)
             color = random_color()
-            lines += f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{color}" stroke-width="1"/>'
+            lines += f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{color}" stroke-width="1.5"/>'
 
         # 生成噪点
         dots = ""
-        for _ in range(50):
+        for _ in range(80):
             x = random.randint(0, width)
             y = random.randint(0, height)
             color = random_color()
-            dots += f'<circle cx="{x}" cy="{y}" r="1" fill="{color}"/>'
+            dots += f'<circle cx="{x}" cy="{y}" r="1.5" fill="{color}"/>'
 
         # 生成文字
         texts = ""
         char_width = width // (len(code) + 1)
         for i, char in enumerate(code):
             x = char_width * (i + 1)
-            y = random.randint(25, 35)
+            y = random.randint(38, 50)
             color = random_color()
             rotation = random.randint(-15, 15)
-            font_size = random.randint(20, 28)
+            font_size = random.randint(30, 40)
             texts += f'<text x="{x}" y="{y}" font-family="Arial, sans-serif" font-size="{font_size}" fill="{color}" transform="rotate({rotation}, {x}, {y})">{char}</text>'
 
         # 组合SVG

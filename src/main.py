@@ -20,7 +20,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 
 # ==================== 导入 API 路由 ====================
 from src.api.v1_api import router as v1_router
@@ -54,6 +54,18 @@ app.include_router(ws_market_router, prefix="/api/v1")
 async def health_check():
     return {"status": "ok", "version": "5.3.0"}
 
+# ==================== favicon 始终可用 ====================
+@app.get("/favicon.ico")
+async def favicon():
+    # 优先返回 dist 中的 favicon，不存在则用 public 中的
+    for p in [
+        Path(__file__).parent / "web" / "dist" / "favicon.ico",
+        Path(__file__).parent / "web" / "public" / "favicon.ico",
+    ]:
+        if p.exists():
+            return FileResponse(str(p), media_type="image/x-icon")
+    return Response(status_code=204)
+
 # ==================== 挂载 Vue3 静态文件 ====================
 WEB_DIST = Path(__file__).parent / "web" / "dist"
 
@@ -61,13 +73,6 @@ if WEB_DIST.exists():
     assets_dir = WEB_DIST / "assets"
     if assets_dir.exists():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="web-assets")
-
-    @app.get("/favicon.ico")
-    async def favicon():
-        favicon_path = WEB_DIST / "favicon.ico"
-        if favicon_path.exists():
-            return FileResponse(str(favicon_path), media_type="image/x-icon")
-        return FileResponse(str(Path(__file__).parent / "admin" / "static" / "img" / "logo.svg"), media_type="image/svg+xml")
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):

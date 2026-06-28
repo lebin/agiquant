@@ -1,0 +1,18 @@
+{
+  "name": "core-features-dev",
+  "leadAgentId": "489ed062d1244da1a2da2f8678d3f73a",
+  "workspacePath": "/home/liebin/dev/git/agiquant",
+  "createdAt": "2026-06-28T14:09:52.273Z",
+  "options": {
+    "workspacePath": "/home/liebin/dev/git/agiquant",
+    "isAutoTeam": false
+  },
+  "members": [
+    {
+      "memberId": "team-lead@core-features-dev",
+      "name": "team-lead",
+      "role": "Team Lead - coordinates the team and interacts with the user"
+    }
+  ],
+  "isAutoTeam": false
+}

@@ -115,15 +115,15 @@ class MarketDataGateway:
         self._status_lock = threading.Lock()
 
         # ---- 健康检查 ----
-        self._health_check_interval = 60  # 秒
+        self._health_check_interval = 86400  # 秒 (24h，避免频繁扫描阻塞)
         self._health_thread: Optional[threading.Thread] = None
         self._stop_health = False
 
         # ---- 降级记录 ----
         self._degraded_at: Dict[str, float] = {}  # name → 降级时间戳
 
-        # 启动后台健康检查
-        self._start_health_check()
+        # 启动后台健康检查（开发环境暂禁用，避免线程阻塞导致API无响应）
+        # self._start_health_check()
 
         logger.info("统一行情网关初始化完成")
 

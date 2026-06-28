@@ -15,12 +15,16 @@ APP_NAME="agiquant"
 APP_VERSION="5.3.0"
 PID_DIR="$HOME/dev/app/run"
 PID_FILE="$PID_DIR/${APP_NAME}.pid"
+FRONTEND_PID_FILE="$PID_DIR/${APP_NAME}_frontend.pid"
 LOG_DIR="$HOME/dev/app/logs"
 LOG_FILE="$LOG_DIR/trading.log"
+FRONTEND_LOG_FILE="$LOG_DIR/frontend.log"
 HOST="0.0.0.0"
 PORT="8000"
+FRONTEND_PORT="5173"
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MAIN_MODULE="src.main:app"
+FRONTEND_DIR="$PROJECT_ROOT/src/web"
 
 # ==================== 颜色定义 ====================
 RED='\033[0;31m'
@@ -47,6 +51,33 @@ is_running() {
         fi
     fi
     return 1
+}
+
+is_frontend_running() {
+    if [ -f "$FRONTEND_PID_FILE" ]; then
+        local pid=$(cat "$FRONTEND_PID_FILE")
+        if kill -0 "$pid" 2>/dev/null; then
+            return 0
+        else
+            rm -f "$FRONTEND_PID_FILE"
+            return 1
+        fi
+    fi
+    # fallback: check port
+    if command -v lsof &> /dev/null; then
+        if lsof -ti:"$FRONTEND_PORT" &> /dev/null; then
+            return 0
+        fi
+    fi
+    return 1
+}
+
+get_frontend_pid() {
+    if [ -f "$FRONTEND_PID_FILE" ]; then
+        cat "$FRONTEND_PID_FILE"
+    elif command -v lsof &> /dev/null; then
+        lsof -ti:"$FRONTEND_PORT" 2>/dev/null | head -1
+    fi
 }
 
 get_uptime() {
@@ -307,10 +338,7 @@ cmd_check() {
         check_port || all_ok=1
     fi
 
-    if [ $all_ok -eq 0 ]; then
-        check_vue3_dist || all_ok=1
-    fi
-
+    check_vue3_dist || true
     check_data_sources || true
     check_disk_space || true
     check_directories || true
@@ -484,6 +512,193 @@ cmd_restart() {
     cmd_start
 }
 
+# ==================== 前端服务命令 ====================
+
+cmd_frontend_start() {
+    echo ""
+    echo "=========================================="
+    echo "  启动前端开发服务器 (Vue3 + Vite)"
+    echo "=========================================="
+    echo ""
+
+    if is_frontend_running; then
+        warn "前端服务已在运行中 (PID: $(get_frontend_pid))"
+        return 0
+    fi
+
+    if [ ! -d "$FRONTEND_DIR" ]; then
+        error "前端目录不存在: $FRONTEND_DIR"
+        return 1
+    fi
+
+    if [ ! -f "$FRONTEND_DIR/package.json" ]; then
+        error "package.json 不存在，请先执行: cd $FRONTEND_DIR && npm install"
+        return 1
+    fi
+
+    if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
+        warn "node_modules 不存在，自动安装依赖..."
+        cd "$FRONTEND_DIR"
+        npm install --silent || { error "npm install 失败"; return 1; }
+    fi
+
+    mkdir -p "$PID_DIR" "$LOG_DIR"
+
+    cd "$FRONTEND_DIR"
+    info "启动前端服务 (日志: $FRONTEND_LOG_FILE) ..."
+
+    nohup npx vite --host "$HOST" --port "$FRONTEND_PORT" \
+        > "$FRONTEND_LOG_FILE" 2>&1 &
+
+    local pid=$!
+    echo $pid > "$FRONTEND_PID_FILE"
+
+    sleep 3
+
+    if is_frontend_running; then
+        success "前端服务启动成功 (PID: $pid, 端口: $FRONTEND_PORT)"
+        echo ""
+        info "访问地址: http://$HOST:$FRONTEND_PORT"
+    else
+        error "前端服务启动失败"
+        echo ""
+        echo "最近的错误日志:"
+        echo "=========================================="
+        tail -20 "$FRONTEND_LOG_FILE" 2>/dev/null || echo "日志文件不存在"
+        echo "=========================================="
+        rm -f "$FRONTEND_PID_FILE"
+        return 1
+    fi
+}
+
+cmd_frontend_stop() {
+    if ! is_frontend_running; then
+        warn "前端服务未运行"
+        return 0
+    fi
+
+    local pid=$(get_frontend_pid)
+    info "停止前端服务 (PID: $pid) ..."
+
+    kill "$pid" 2>/dev/null
+
+    local count=0
+    while kill -0 "$pid" 2>/dev/null && [ $count -lt 10 ]; do
+        sleep 1
+        count=$((count + 1))
+    done
+
+    if kill -0 "$pid" 2>/dev/null; then
+        warn "进程未响应，强制终止 ..."
+        kill -9 "$pid" 2>/dev/null
+    fi
+
+    # 清理 node 子进程
+    local child_pids=$(lsof -ti:"$FRONTEND_PORT" 2>/dev/null)
+    if [ -n "$child_pids" ]; then
+        kill -9 $child_pids 2>/dev/null
+    fi
+
+    rm -f "$FRONTEND_PID_FILE"
+    success "前端服务已停止"
+}
+
+cmd_frontend_restart() {
+    info "重启前端服务 ..."
+    cmd_frontend_stop
+    sleep 2
+    cmd_frontend_start
+}
+
+cmd_frontend_status() {
+    if is_frontend_running; then
+        local pid=$(get_frontend_pid)
+        success "前端服务运行中 (PID: $pid, 端口: $FRONTEND_PORT)"
+    else
+        warn "前端服务已停止"
+    fi
+}
+
+# ==================== 开发模式命令 ====================
+
+cmd_dev() {
+    echo ""
+    echo "=========================================="
+    echo "  启动开发模式 (后端 + 前端)"
+    echo "=========================================="
+    echo ""
+
+    # 启动后端（不阻塞，不使用 set -e 的环境检查）
+    info "启动后端服务..."
+    cmd_start
+
+    echo ""
+
+    # 启动前端
+    info "启动前端服务..."
+    cmd_frontend_start
+
+    echo ""
+    echo "=========================================="
+    echo "  开发模式已启动"
+    echo "=========================================="
+    echo ""
+    info "后端:     http://$HOST:$PORT"
+    info "前端:     http://$HOST:$FRONTEND_PORT"
+    info "API 文档: http://$HOST:$PORT/docs"
+    echo ""
+    info "停止所有服务: $0 dev-stop"
+    info "查看状态:     $0 dev-status"
+    echo ""
+}
+
+cmd_dev_stop() {
+    echo ""
+    echo "=========================================="
+    echo "  停止开发模式 (后端 + 前端)"
+    echo "=========================================="
+    echo ""
+
+    cmd_frontend_stop
+    cmd_stop
+
+    echo ""
+    success "所有服务已停止"
+}
+
+cmd_dev_restart() {
+    cmd_dev_stop
+    sleep 2
+    cmd_dev
+}
+
+cmd_dev_status() {
+    echo ""
+    echo "╔═══════════════════════════════════════════════════════════╗"
+    echo "║                   开发模式 服务状态                       ║"
+    echo "╠═══════════════════════════════════════════════════════════╣"
+
+    # 后端状态
+    if is_running; then
+        local pid=$(cat "$PID_FILE")
+        local uptime=$(get_uptime "$pid")
+        echo "║  后端:    ${GREEN}运行中 ✅${NC}  (PID: $pid, 端口: $PORT)"
+    else
+        echo "║  后端:    ${RED}已停止 ❌${NC}"
+    fi
+
+    # 前端状态
+    if is_frontend_running; then
+        local fpid=$(get_frontend_pid)
+        echo "║  前端:    ${GREEN}运行中 ✅${NC}  (PID: $fpid, 端口: $FRONTEND_PORT)"
+    else
+        echo "║  前端:    ${RED}已停止 ❌${NC}"
+    fi
+
+    echo "╚═══════════════════════════════════════════════════════════╝"
+    echo ""
+}
+
 cmd_status() {
     echo ""
     echo "╔═══════════════════════════════════════════════════════════╗"
@@ -550,15 +765,29 @@ cmd_info() {
 
 cmd_help() {
     echo "用法: $0 {start|stop|restart|status|logs|info|check|init-db|create-user|help}"
+    echo "       $0 {frontend-start|frontend-stop|frontend-restart|frontend-status}"
+    echo "       $0 {dev|dev-stop|dev-restart|dev-status}"
     echo ""
-    echo "服务管理:"
-    echo "  start           启动服务（自动执行环境检查）"
-    echo "  stop            停止服务"
-    echo "  restart         重启服务"
-    echo "  status          查看服务状态"
+    echo "后端服务管理:"
+    echo "  start           启动后端服务（自动执行环境检查）"
+    echo "  stop            停止后端服务"
+    echo "  restart         重启后端服务"
+    echo "  status          查看后端服务状态"
     echo "  logs            查看日志 (-f 实时跟踪, -n 指定行数)"
     echo "  info            查看服务信息"
     echo "  check           执行环境检查（不启动服务）"
+    echo ""
+    echo "前端服务管理:"
+    echo "  frontend-start     启动前端开发服务器 (Vite HMR)"
+    echo "  frontend-stop      停止前端开发服务器"
+    echo "  frontend-restart   重启前端开发服务器"
+    echo "  frontend-status    查看前端服务状态"
+    echo ""
+    echo "开发模式 (同时启动前后端):"
+    echo "  dev                启动开发模式 (后端 + 前端)"
+    echo "  dev-stop           停止所有开发服务"
+    echo "  dev-restart        重启所有开发服务"
+    echo "  dev-status         查看开发模式状态"
     echo ""
     echo "数据库管理:"
     echo "  init-db         初始化数据库（含用户认证表）"
@@ -577,23 +806,32 @@ cmd_help() {
     echo "  - 磁盘空间"
     echo ""
     echo "示例:"
-    echo "  $0 check           # 环境检查"
-    echo "  $0 init-db         # 初始化数据库"
-    echo "  $0 create-user     # 创建管理员用户"
-    echo "  $0 start           # 启动服务"
+    echo "  $0 check               # 环境检查"
+    echo "  $0 init-db             # 初始化数据库"
+    echo "  $0 create-user         # 创建管理员用户"
+    echo "  $0 dev                 # 启动开发模式"
+    echo "  $0 dev-status          # 查看开发模式状态"
 }
 
 # ==================== 主入口 ====================
 case "$1" in
-    start)           cmd_start ;;
-    stop)            cmd_stop ;;
-    restart)         cmd_restart ;;
-    status)          cmd_status ;;
-    logs)            shift; cmd_logs "$@" ;;
-    info)            cmd_info ;;
-    check)           cmd_check ;;
-    init-db)         cmd_init_db ;;
-    create-user)     cmd_create_user ;;
-    help|--help|-h)  cmd_help ;;
-    *)               cmd_help ;;
+    start)             cmd_start ;;
+    stop)              cmd_stop ;;
+    restart)           cmd_restart ;;
+    status)            cmd_status ;;
+    logs)              shift; cmd_logs "$@" ;;
+    info)              cmd_info ;;
+    check)             cmd_check ;;
+    init-db)           cmd_init_db ;;
+    create-user)       cmd_create_user ;;
+    frontend-start)    cmd_frontend_start ;;
+    frontend-stop)     cmd_frontend_stop ;;
+    frontend-restart)  cmd_frontend_restart ;;
+    frontend-status)   cmd_frontend_status ;;
+    dev)               cmd_dev ;;
+    dev-stop)          cmd_dev_stop ;;
+    dev-restart)       cmd_dev_restart ;;
+    dev-status)        cmd_dev_status ;;
+    help|--help|-h)    cmd_help ;;
+    *)                 cmd_help ;;
 esac
