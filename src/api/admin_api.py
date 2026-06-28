@@ -1411,26 +1411,8 @@ async def strategy_instance_delete(instance_id: int, current_user: dict = Depend
 # ============================================================
 # AI 模型管理
 # ============================================================
-
-@router.get("/ai/models/status")
-async def ai_models_status(current_user: dict = Depends(get_current_user)):
-    """获取AI模型运行状态"""
-    try:
-        from src.core.ai.kronos_adapter import KronosAdapter
-        adapter = KronosAdapter()
-        status = adapter.get_status() if hasattr(adapter, 'get_status') else {}
-        return {"code": 0, "data": {
-            "kronos": {
-                "online": status.get("online", False),
-                "heartbeat": status.get("heartbeat", "未知"),
-                "latency": status.get("latency", 0),
-                "vram": status.get("vram", "N/A")
-            }
-        }}
-    except Exception:
-        return {"code": 0, "data": {
-            "kronos": {"online": False, "heartbeat": "未检测", "latency": 0, "vram": "N/A"}
-        }}
+# 注意：Kronos 是内嵌预测模型，属于内部功能模块（类似K线预测方法），
+# 不需要心跳检查。此处仅管理外部 AI 模型（DeepSeek、OpenAI 等）。
 
 
 @router.get("/ai/models/external")

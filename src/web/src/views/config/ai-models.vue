@@ -1,45 +1,14 @@
 <!--
   文件名: ai-models.vue
   相对路径: src/web/src/views/config/ai-models.vue
-  功能: AI模型管理 - Kronos状态监控、外部模型配置、API Key管理、Token限额
+  功能: AI模型管理 - 外部模型配置、API Key管理、Token限额
+  注意: Kronos 为内嵌预测模型（类似K线预测方法），不需要心跳检查
   开源协议: AGPL-3.0
   版权与作者: Copyright (c) 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
   创建日期: 2026-06-27
 -->
 <template>
   <div class="ai-models-page">
-    <!-- Kronos 状态 -->
-    <div class="page-card">
-      <div class="page-card-header">
-        <span class="page-card-title">Kronos 内嵌模型状态</span>
-        <el-tag :type="kronosStatus.online ? 'success' : 'danger'" size="small" effect="dark">
-          {{ kronosStatus.online ? '运行中' : '离线' }}
-        </el-tag>
-      </div>
-      <el-row :gutter="16">
-        <el-col :span="8">
-          <div class="kronos-stat">
-            <div class="kronos-stat-label">心跳</div>
-            <div class="kronos-stat-value" :style="{ color: kronosStatus.online ? '#67c23a' : '#f56c6c' }">
-              {{ kronosStatus.heartbeat }}
-            </div>
-          </div>
-        </el-col>
-        <el-col :span="8">
-          <div class="kronos-stat">
-            <div class="kronos-stat-label">推理延迟</div>
-            <div class="kronos-stat-value">{{ kronosStatus.latency }}ms</div>
-          </div>
-        </el-col>
-        <el-col :span="8">
-          <div class="kronos-stat">
-            <div class="kronos-stat-label">显存占用</div>
-            <div class="kronos-stat-value">{{ kronosStatus.vram }}</div>
-          </div>
-        </el-col>
-      </el-row>
-    </div>
-
     <!-- 外部模型配置 -->
     <div class="page-card" style="margin-top: 16px">
       <div class="page-card-header">
@@ -124,14 +93,10 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getAIModelStatus, getAIModels, createAIModel, deleteAIModel } from '../../api'
+import { getAIModels, createAIModel, deleteAIModel } from '../../api'
 
-const kronosStatus = reactive({
-  online: false,
-  heartbeat: '检测中...',
-  latency: 0,
-  vram: 'N/A'
-})
+// 注意：Kronos 是内嵌预测模型，属于内部功能模块，不需要心跳检查
+// 此处仅管理外部 AI 模型（DeepSeek、OpenAI 等）
 
 const models = ref([])
 
@@ -140,20 +105,6 @@ const addForm = reactive({
   name: '', provider: 'DeepSeek', base_url: '', api_key: '',
   model_id: '', token_limit: 500000
 })
-
-const loadKronosStatus = async () => {
-  try {
-    const res = await getAIModelStatus()
-    const data = res.data?.kronos || {}
-    kronosStatus.online = data.online || false
-    kronosStatus.heartbeat = data.heartbeat || '未知'
-    kronosStatus.latency = data.latency || 0
-    kronosStatus.vram = data.vram || 'N/A'
-  } catch {
-    kronosStatus.online = false
-    kronosStatus.heartbeat = '获取失败'
-  }
-}
 
 const loadModels = async () => {
   try {
@@ -204,7 +155,6 @@ const formatTokens = (val) => {
 }
 
 onMounted(() => {
-  loadKronosStatus()
   loadModels()
 })
 </script>
@@ -212,7 +162,4 @@ onMounted(() => {
 <style scoped>
 .ai-models-page { animation: fadeIn 0.3s ease; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-.kronos-stat { text-align: center; padding: 20px; background: #f5f7fa; border-radius: 8px; }
-.kronos-stat-label { font-size: 13px; color: var(--text-secondary); margin-bottom: 8px; }
-.kronos-stat-value { font-size: 24px; font-weight: 700; color: var(--text-primary); }
 </style>

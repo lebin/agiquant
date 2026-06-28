@@ -138,7 +138,6 @@ const processes = ref([
   { name: '策略引擎', status: 'running', cpu: 5.1, memory: '512MB' },
   { name: '行情网关', status: 'running', cpu: 1.8, memory: '128MB' },
   { name: '交易网关', status: 'running', cpu: 0.5, memory: '96MB' },
-  { name: 'Kronos AI', status: 'running', cpu: 8.7, memory: '1.2GB' },
 ])
 
 const cpuClass = computed(() => sysInfo.cpu > 80 ? 'danger' : sysInfo.cpu > 60 ? 'warning' : 'success')

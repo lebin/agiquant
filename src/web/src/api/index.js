@@ -101,8 +101,7 @@ export const createInstance = (data) => request.post('/admin/strategy/instances'
 export const updateInstance = (id, data) => request.put(`/admin/strategy/instances/${id}`, data)
 export const deleteInstance = (id) => request.delete(`/admin/strategy/instances/${id}`)
 
-// AI模型管理
-export const getAIModelStatus = () => request.get('/admin/ai/models/status')
+// AI模型管理（Kronos为内嵌预测模型，无需心跳检查）
 export const getAIModels = () => request.get('/admin/ai/models/external')
 export const createAIModel = (data) => request.post('/admin/ai/models/external', data)
 export const deleteAIModel = (id) => request.delete(`/admin/ai/models/external/${id}`)
