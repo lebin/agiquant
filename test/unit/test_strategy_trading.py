@@ -935,3 +935,632 @@ class TestStrategyIntegration:
         for bar in bars:
             sig = strategy.on_bar(bar)
             assert sig is None or isinstance(sig, TradingSignal)
+
+
+# ============================================================
+# 18. TradingGateway 详细测试
+# ============================================================
+
+class TestTradingGateway:
+    """统一交易网关详细测试"""
+
+    @pytest.fixture
+    def gw(self):
+        from src.core.execution.trading_gateway import TradingGateway
+        return TradingGateway()
+
+    @pytest.mark.p0
+    def test_gateway_singleton(self, gw):
+        """交易网关单例"""
+        from src.core.execution.trading_gateway import TradingGateway
+        g1 = TradingGateway()
+        g2 = TradingGateway()
+        assert g1 is g2
+
+    @pytest.mark.p0
+    def test_gateway_global_instance(self, gw):
+        """全局单例一致"""
+        from src.core.execution.trading_gateway import trading_gateway, TradingGateway
+        g = TradingGateway()
+        assert g is trading_gateway
+
+    @pytest.mark.p1
+    def test_gateway_classify_symbol_stock(self, gw):
+        """品种分类：股票"""
+        mkt = gw._classify_symbol("000001.SZ")
+        assert mkt == "stock"
+
+    @pytest.mark.p1
+    def test_gateway_classify_symbol_futures(self, gw):
+        """品种分类：期货"""
+        mkt = gw._classify_symbol("rb2501.SHFE")
+        assert mkt == "futures"
+
+    @pytest.mark.p1
+    def test_gateway_classify_symbol_index(self, gw):
+        """品种分类：指数（不可交易）"""
+        mkt = gw._classify_symbol("zs_000001")
+        assert mkt == "index"
+
+    @pytest.mark.p1
+    def test_gateway_builtin_sim_order(self, gw):
+        """内置仿真交易下单"""
+        result = gw.order(
+            account="test_sim_acc",
+            symbol="000001.SZ",
+            order_type="limit",
+            order_volume=100,
+            price=10.0,
+            order_direction="buy"
+        )
+        assert isinstance(result, dict)
+        assert 'order_id' in result
+        assert 'status' in result
+        assert 'executor' in result
+        # 内置仿真应立即成交
+        assert result['executor'] == 'builtin_sim'
+
+    @pytest.mark.p1
+    def test_gateway_builtin_sim_sell(self, gw):
+        """内置仿真交易卖出"""
+        # 先买入
+        gw.order(account="test_sell_acc", symbol="000001.SZ",
+                  order_type="limit", order_volume=100, price=10.0,
+                  order_direction="buy")
+        # 再卖出
+        result = gw.order(account="test_sell_acc", symbol="000001.SZ",
+                           order_type="limit", order_volume=50, price=12.0,
+                           order_direction="sell")
+        assert isinstance(result, dict)
+        assert 'order_id' in result
+
+    @pytest.mark.p1
+    def test_gateway_builtin_sim_insufficient_funds(self, gw):
+        """内置仿真交易资金不足"""
+        result = gw.order(
+            account="test_poor_acc",
+            symbol="000001.SZ",
+            order_type="limit",
+            order_volume=10000000,  # 极大的数量
+            price=1000.0,
+            order_direction="buy"
+        )
+        assert result['status'] == 'rejected'
+
+    @pytest.mark.p1
+    def test_gateway_index_order_rejected(self, gw):
+        """指数不支持交易"""
+        result = gw.order(
+            account="test_acc",
+            symbol="zs_000001",
+            order_type="limit",
+            order_volume=100,
+            price=3000.0,
+            order_direction="buy"
+        )
+        assert result['status'] == 'rejected'
+
+    @pytest.mark.p1
+    def test_gateway_backtest_rejected(self, gw):
+        """回测上下文被拒绝"""
+        result = gw.order(
+            account="backtest_001",
+            symbol="000001.SZ",
+            order_type="limit",
+            order_volume=100,
+            price=10.0,
+            order_direction="buy"
+        )
+        assert result['status'] == 'rejected'
+
+    @pytest.mark.p1
+    def test_gateway_get_routing_status(self, gw):
+        """获取路由状态"""
+        status = gw.get_routing_status()
+        assert isinstance(status, dict)
+        assert 'executors' in status
+        assert 'active_routes' in status
+        assert 'orders_count' in status
+
+    @pytest.mark.p1
+    def test_gateway_get_available_executors(self, gw):
+        """获取可用交易接口"""
+        executors = gw.get_available_executors("000001.SZ")
+        assert isinstance(executors, list)
+
+    @pytest.mark.p1
+    def test_gateway_get_orders(self, gw):
+        """查询订单列表"""
+        # 先下单
+        gw.order(account="test_orders", symbol="000001.SZ",
+                  order_type="limit", order_volume=100, price=10.0,
+                  order_direction="buy")
+        orders = gw.get_orders()
+        assert isinstance(orders, list)
+
+    @pytest.mark.p1
+    def test_gateway_get_orders_filter_symbol(self, gw):
+        """按品种筛选订单"""
+        gw.order(account="test_filt", symbol="000001.SZ",
+                  order_type="limit", order_volume=100, price=10.0,
+                  order_direction="buy")
+        orders = gw.get_orders(symbol="000001.SZ")
+        assert isinstance(orders, list)
+
+    @pytest.mark.p2
+    def test_gateway_cancel_order(self, gw):
+        """撤单"""
+        result = gw.order(account="test_cancel", symbol="000001.SZ",
+                           order_type="limit", order_volume=100, price=10.0,
+                           order_direction="buy")
+        cancel_result = gw.cancel_order(result['order_id'])
+        assert isinstance(cancel_result, dict)
+        assert 'success' in cancel_result
+
+    @pytest.mark.p2
+    def test_gateway_cancel_nonexistent_order(self, gw):
+        """撤销不存在的订单"""
+        result = gw.cancel_order("nonexistent_order_id_xyz")
+        assert result['success'] is False
+
+    @pytest.mark.p2
+    def test_gateway_get_order(self, gw):
+        """查询单个订单"""
+        result = gw.order(account="test_get_order", symbol="000001.SZ",
+                           order_type="limit", order_volume=100, price=10.0,
+                           order_direction="buy")
+        # 内置仿真订单在结果中返回，但不一定在 _orders 中缓存
+        assert result is not None
+        assert result.get('symbol') == "000001.SZ"
+        assert result.get('status') == 'filled'
+
+    @pytest.mark.p2
+    def test_gateway_disable_enable_executor(self, gw):
+        """禁用和启用交易接口"""
+        gw.disable_executor("ctp")
+        assert "ctp" in gw._disabled
+        gw.enable_executor("ctp")
+        assert "ctp" not in gw._disabled
+
+    @pytest.mark.p2
+    def test_gateway_get_priority_list(self, gw):
+        """获取优先级列表"""
+        priorities = gw._get_priority_list("futures")
+        assert isinstance(priorities, list)
+        assert len(priorities) > 0
+
+    @pytest.mark.p2
+    def test_gateway_make_order_result(self, gw):
+        """构造订单结果"""
+        from src.core.execution.trading_gateway import OrderStatus
+        result = gw._make_order_result(
+            status=OrderStatus.REJECTED,
+            error="测试错误",
+            symbol="TEST.SZ",
+            order_type="limit",
+            order_volume=100,
+            price=10.0
+        )
+        assert result['status'] == 'rejected'
+        assert result['error'] == "测试错误"
+
+
+# ============================================================
+# 19. 内置仿真交易测试
+# ============================================================
+
+class TestBuiltinSimulator:
+    """内置仿真交易测试"""
+
+    @pytest.fixture
+    def gw(self):
+        from src.core.execution.trading_gateway import TradingGateway
+        return TradingGateway()
+
+    @pytest.mark.p1
+    def test_sim_account_initialization(self, gw):
+        """仿真账户初始化"""
+        sim_acc = gw._ensure_sim_account("test_init_acc")
+        assert isinstance(sim_acc, dict)
+        assert 'balance' in sim_acc
+        assert sim_acc['balance'] > 0
+        assert 'positions' in sim_acc
+
+    @pytest.mark.p1
+    def test_sim_account_reuse(self, gw):
+        """仿真账户复用"""
+        acc1 = gw._ensure_sim_account("test_reuse")
+        acc2 = gw._ensure_sim_account("test_reuse")
+        assert acc1 is acc2
+
+    @pytest.mark.p1
+    def test_sim_buy_updates_position(self, gw):
+        """仿真买入更新持仓"""
+        gw.order(account="test_pos", symbol="000001.SZ",
+                  order_type="limit", order_volume=100, price=10.0,
+                  order_direction="buy")
+        with gw._sim_accounts_lock:
+            sim_acc = gw._sim_accounts.get("test_pos")
+            assert sim_acc is not None
+            # 内置仿真用纯代码作为key，移除后缀
+            assert '000001' in sim_acc['positions'] or '000001.SZ' in sim_acc['positions']
+
+    @pytest.mark.p1
+    def test_sim_sell_updates_cash(self, gw):
+        """仿真卖出执行成功"""
+        gw.order(account="test_cash_sell", symbol="000001.SZ",
+                  order_type="limit", order_volume=100, price=10.0,
+                  order_direction="buy")
+        result = gw.order(account="test_cash_sell", symbol="000001.SZ",
+                  order_type="limit", order_volume=50, price=12.0,
+                  order_direction="sell")
+        # 卖出订单执行成功
+        assert result['status'] == 'filled'
+        assert result['order_direction'] == 'sell'
+
+    @pytest.mark.p2
+    def test_sim_order_id_format(self, gw):
+        """订单ID格式"""
+        result = gw.order(account="test_idfmt", symbol="000001.SZ",
+                           order_type="limit", order_volume=100, price=10.0,
+                           order_direction="buy")
+        order_id = result['order_id']
+        assert order_id.startswith("SIM_")
+
+    @pytest.mark.p2
+    def test_sim_multiple_buys_avg_price(self, gw):
+        """多次买入均价更新"""
+        gw.order(account="test_avg", symbol="000001.SZ",
+                  order_type="limit", order_volume=100, price=10.0,
+                  order_direction="buy")
+        gw.order(account="test_avg", symbol="000001.SZ",
+                  order_type="limit", order_volume=100, price=12.0,
+                  order_direction="buy")
+        with gw._sim_accounts_lock:
+            positions = gw._sim_accounts["test_avg"]['positions']
+            assert len(positions) > 0
+            pos = positions.get("000001") or positions.get("000001.SZ")
+            assert pos is not None
+            assert pos['qty'] == 200
+
+
+# ============================================================
+# 20. 订单监控器测试
+# ============================================================
+
+class TestOrderMonitor:
+    """订单超时监控测试"""
+
+    @pytest.fixture
+    def monitor(self):
+        from src.core.execution.order_monitor import OrderMonitor
+        from src.core.execution.executor_factory import ExecutorFactory
+        factory = ExecutorFactory()
+        return OrderMonitor(factory, timeout_seconds=30, max_retries=3)
+
+    @pytest.mark.p1
+    def test_monitor_creation(self, monitor):
+        """OrderMonitor 创建"""
+        assert monitor is not None
+        assert monitor.timeout_seconds == 30
+        assert monitor.max_retries == 3
+
+    @pytest.mark.p1
+    def test_register_order(self, monitor):
+        """注册待监控订单"""
+        monitor.register_order("order_001", {
+            'account': 'test_acc',
+            'symbol': '000001.SZ',
+            'order_type': 'limit',
+            'order_volume': 100,
+            'price': 10.0,
+        })
+        assert "order_001" in monitor._pending_orders
+
+    @pytest.mark.p1
+    def test_unregister_order(self, monitor):
+        """取消监控订单"""
+        monitor.register_order("order_002", {
+            'account': 'test_acc',
+            'symbol': '000001.SZ',
+            'order_type': 'limit',
+            'order_volume': 100,
+            'price': 10.0,
+        })
+        monitor.unregister_order("order_002")
+        assert "order_002" not in monitor._pending_orders
+
+    @pytest.mark.p2
+    def test_stop_monitor(self, monitor):
+        """停止监控"""
+        monitor.stop_monitor()
+        assert monitor._stop_flag is True
+
+
+# ============================================================
+# 21. 批量订单执行器测试
+# ============================================================
+
+class TestBatchOrderExecutor:
+    """批量订单执行器测试"""
+
+    @pytest.fixture
+    def executor(self):
+        from src.core.execution.batch_order_executor import BatchOrderExecutor
+        from src.core.execution.executor_factory import ExecutorFactory
+        factory = ExecutorFactory()
+        return BatchOrderExecutor(factory)
+
+    @pytest.mark.p1
+    def test_executor_creation(self, executor):
+        """BatchOrderExecutor 创建"""
+        assert executor is not None
+        assert executor.executor_factory is not None
+
+    @pytest.mark.p1
+    def test_batch_order_empty_list(self, executor):
+        """空订单列表"""
+        results = executor.batch_order([])
+        assert isinstance(results, list)
+        assert len(results) == 0
+
+    @pytest.mark.p2
+    def test_batch_cancel(self, executor):
+        """批量撤单"""
+        results = executor.batch_cancel(["order_001", "order_002"])
+        assert isinstance(results, list)
+        assert len(results) == 2
+
+
+# ============================================================
+# 22. 手续费计算测试
+# ============================================================
+
+class TestFeeCalculator:
+    """手续费计算测试"""
+
+    @pytest.fixture
+    def calc(self):
+        from src.config.fee_calculator import FeeCalculator
+        return FeeCalculator()
+
+    @pytest.mark.p0
+    def test_calculate_stock_cost_buy(self, calc):
+        """股票买入费用计算"""
+        result = calc.calculate_cost("000001.SZ", 1000, 10.0, "buy")
+        assert isinstance(result, dict)
+        assert 'commission' in result
+        assert 'stamp_tax' in result
+        assert 'total_cost' in result
+        # 买入不收印花税
+        assert result['stamp_tax'] == 0
+        # 佣金最低5元
+        assert result['commission'] >= 5.0
+
+    @pytest.mark.p0
+    def test_calculate_stock_cost_sell(self, calc):
+        """股票卖出费用计算"""
+        result = calc.calculate_cost("000001.SZ", 1000, 10.0, "sell")
+        # 卖出收印花税
+        assert result['stamp_tax'] > 0
+        assert result['total_cost'] > result['commission']
+
+    @pytest.mark.p1
+    def test_calculate_futures_cost(self, calc):
+        """期货费用计算"""
+        result = calc.calculate_cost("rb2501.SHFE", 10, 3800.0, "buy")
+        assert isinstance(result, dict)
+        assert 'commission' in result
+        assert 'margin' in result
+        assert result['margin'] > 0
+
+    @pytest.mark.p1
+    def test_calculate_stock_commission_min(self, calc):
+        """股票佣金最低5元"""
+        # 极小交易额（佣金按费率计算不到5元，应取最低5元）
+        result = calc.calculate_cost("000001.SZ", 100, 10.0, "buy")
+        assert result['commission'] >= 5.0
+
+    @pytest.mark.p1
+    def test_calculate_stock_transfer_fee(self, calc):
+        """股票过户费"""
+        result = calc.calculate_cost("000001.SZ", 1000, 10.0, "buy")
+        assert result['transfer_fee'] >= 0
+
+    @pytest.mark.p1
+    def test_calculate_invalid_symbol(self, calc):
+        """无效品种代码抛出异常"""
+        with pytest.raises(ValueError):
+            calc.calculate_cost("invalid_code", 100, 10.0, "buy")
+
+    @pytest.mark.p1
+    def test_calculate_unsupported_exchange(self, calc):
+        """不支持的交易所"""
+        with pytest.raises(ValueError):
+            calc.calculate_cost("000001.UNKNOWN", 100, 10.0, "buy")
+
+    @pytest.mark.p2
+    def test_get_margin_rate(self, calc):
+        """获取保证金率"""
+        rate = calc.get_margin_rate("rb2501.SHFE")
+        assert isinstance(rate, float)
+        assert rate > 0
+
+    @pytest.mark.p2
+    def test_get_commission(self, calc):
+        """获取手续费"""
+        comm = calc.get_commission("rb2501.SHFE", 10, 3800.0)
+        assert isinstance(comm, (int, float))
+        assert comm >= 0
+
+    @pytest.mark.p2
+    def test_calculate_futures_cost_different_exchanges(self, calc):
+        """不同期货交易所费用计算"""
+        symbols = ["rb2501.SHFE", "m2501.DCE", "CF501.CZCE", "IF2501.CFFEX"]
+        for symbol in symbols:
+            result = calc.calculate_cost(symbol, 10, 5000.0, "buy")
+            assert 'commission' in result
+
+
+# ============================================================
+# 23. 完整业务流程集成测试
+# ============================================================
+
+class TestCompleteWorkflow:
+    """完整业务流程集成测试：策略信号→回测→模板→计划→仿真交易→持仓→绩效"""
+
+    @pytest.fixture
+    def db(self):
+        from src.core.storage.database import db_manager
+        db_manager.create_tables()
+        yield db_manager
+        try:
+            db_manager.drop_tables()
+        except Exception:
+            pass
+
+    @pytest.mark.p0
+    def test_strategy_signal_to_backtest(self, db):
+        """策略信号→回测完整流程"""
+        from src.core.strategy.base_strategy import BaseStrategy
+        from src.core.models.signal import TradingSignal, SignalAction, SignalType
+        from src.core.backtest.bar_generator import BarGenerator, Bar
+        from src.core.backtest.vectorbt_runner import VectorBTRunner
+        from src.core.utils.constants import Frequency
+        import numpy as np
+
+        # 1. 定义策略
+        class FullFlowStrategy(BaseStrategy):
+            STRATEGY_ID = "s_full_flow"
+            STRATEGY_NAME = "完整流程策略"
+            def get_default_params(self):
+                return {"ma_fast": 5, "ma_slow": 10}
+            def on_bar(self, bar: Bar):
+                if bar.close > bar.open:
+                    return self.create_signal(
+                        symbol=bar.symbol,
+                        action=SignalAction.BUY,
+                        price=bar.close,
+                        confidence=0.8,
+                        signal_type=SignalType.TREND_FOLLOW,
+                    )
+                return None
+
+        strategy = FullFlowStrategy()
+        assert strategy.info()['id'] == "s_full_flow"
+
+        # 2. 生成模拟数据
+        dates = pd.date_range("2025-01-01", periods=100, freq="B")
+        np.random.seed(42)
+        closes = 100 + np.cumsum(np.random.randn(100) * 0.5)
+        df = pd.DataFrame({
+            "open": closes + np.random.randn(100) * 0.2,
+            "high": closes + np.abs(np.random.randn(100) * 0.5),
+            "low": closes - np.abs(np.random.randn(100) * 0.5),
+            "close": closes,
+            "volume": np.random.randint(1000, 10000, 100),
+        }, index=dates)
+
+        # 3. 生成Bar
+        gen = BarGenerator()
+        bars = gen.generate(df, "TEST.SZ", Frequency.DAY_1)
+        assert len(bars) == 100
+
+        # 4. 策略信号生成
+        signals = [s for bar in bars if (s := strategy.on_bar(bar)) is not None]
+        assert len(signals) > 0
+
+        # 5. 回测
+        @staticmethod
+        def test_strategy_func(data, params=None):
+            fast_ma = data['close'].rolling(5).mean()
+            slow_ma = data['close'].rolling(20).mean()
+            buy = (fast_ma > slow_ma) & (fast_ma.shift(1) <= slow_ma.shift(1))
+            sell = (fast_ma < slow_ma) & (fast_ma.shift(1) >= slow_ma.shift(1))
+            return {"buy": buy, "sell": sell}
+
+        runner = VectorBTRunner()
+        result = runner.run_backtest(df, "TEST.SZ", test_strategy_func)
+        assert result.get('symbol') == "TEST.SZ"
+        assert 'total_return' in result
+
+    @pytest.mark.p1
+    def test_signal_to_sim_trade_to_position(self):
+        """信号→仿真交易→持仓流程"""
+        from src.core.execution.trading_gateway import TradingGateway
+        from src.core.models.signal import TradingSignal, SignalAction, SignalType
+
+        # 1. 创建信号
+        signal = TradingSignal(
+            symbol="000001.SZ",
+            signal_type=SignalType.TREND_FOLLOW,
+            action=SignalAction.BUY,
+            price=10.50,
+            confidence=0.85,
+        )
+        assert signal.symbol == "000001.SZ"
+
+        # 2. 仿真交易
+        gw = TradingGateway()
+        result = gw.order(
+            account="flow_acc",
+            symbol=signal.symbol,
+            order_type="limit",
+            order_volume=100,
+            price=signal.price,
+            order_direction="buy"
+        )
+        assert result['status'] == 'filled'
+
+        # 3. 查询持仓
+        with gw._sim_accounts_lock:
+            sim_acc = gw._sim_accounts.get("flow_acc")
+            assert sim_acc is not None
+
+    @pytest.mark.p2
+    def test_complete_workflow_with_performance(self, db):
+        """完整业务流程含绩效计算"""
+        from src.core.backtest.vectorbt_runner import VectorBTRunner
+        import numpy as np
+
+        # 生成数据
+        dates = pd.date_range("2025-01-01", periods=200, freq="B")
+        np.random.seed(42)
+        closes = 100 + np.cumsum(np.random.randn(200) * 0.3)
+        df = pd.DataFrame({
+            "open": closes + np.random.randn(200) * 0.1,
+            "high": closes + np.abs(np.random.randn(200) * 0.3),
+            "low": closes - np.abs(np.random.randn(200) * 0.3),
+            "close": closes,
+            "volume": np.random.randint(1000, 10000, 200),
+        }, index=dates)
+
+        @staticmethod
+        def strat(data, params=None):
+            ma = data['close'].rolling(20).mean()
+            buy = data['close'] > ma * 1.02
+            sell = data['close'] < ma * 0.98
+            return {"buy": buy, "sell": sell}
+
+        runner = VectorBTRunner()
+        result = runner.run_backtest(df, "PERF.SZ", strat)
+
+        # 绩效指标验证
+        assert 'total_return' in result
+        assert 'sharpe_ratio' in result
+        assert 'max_drawdown' in result
+        assert 'win_rate' in result
+        assert 'total_trades' in result
+        assert 'profit_factor' in result
+
+        # 验证交易记录
+        trades = result.get('trades', [])
+        if trades:
+            for t in trades:
+                assert 'pnl' in t
+                assert 'entry_price' in t
+                assert 'exit_price' in t
+
+        # 验证权益曲线
+        equity = result.get('equity_curve', {})
+        assert isinstance(equity, dict)

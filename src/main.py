@@ -158,7 +158,8 @@ if WEB_DIST.exists():
     async def serve_spa(full_path: str):
         """SPA fallback - 所有非API路径返回 index.html 或静态文件"""
         if full_path.startswith("api/") or full_path == "health" or full_path == "docs" or full_path == "openapi.json":
-            return None
+            from fastapi.responses import Response
+            return Response(status_code=404, content='{"detail":"Not Found"}', media_type="application/json")
         file_path = WEB_DIST / full_path
         if file_path.is_file():
             return FileResponse(str(file_path))

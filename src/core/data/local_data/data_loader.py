@@ -119,15 +119,21 @@ class BuiltinDataLoader:
         exchange_map = {
             'SH': 'sse', 'SZ': 'szse', 'BJ': 'bse',
             'SHFE': 'shfe', 'DCE': 'dce', 'CZCE': 'czce',
-            'CFFEX': 'cffex', 'INE': 'ine', 'GFEX': 'gfex'
+            'CFFEX': 'cffex', 'INE': 'ine', 'GFEX': 'gfex',
+            # 实际使用的交易所后缀
+            'SSE': 'sse', 'SZSE': 'szse', 'BSE': 'bse',
         }
         exchange_dir = exchange_map.get(exchange, exchange.lower())
 
         import re
         sub_dir = re.sub(r'\d+', '', code)
-        if exchange in ['SH', 'SZ', 'BJ']:
+        # 股票类交易所：子目录为代码前3位
+        _STOCK_EXCHANGES = {'SH', 'SZ', 'BJ', 'SSE', 'SZSE', 'BSE'}
+        # 期货类交易所：子目录为品种字母（去除数字后的小写）
+        _FUTURE_EXCHANGES = {'SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX'}
+        if exchange in _STOCK_EXCHANGES:
             sub_dir = code[:3]
-        elif exchange in ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']:
+        elif exchange in _FUTURE_EXCHANGES:
             sub_dir = sub_dir.lower()
 
         return {'exchange': exchange_dir, 'sub_dir': sub_dir, 'code': code}

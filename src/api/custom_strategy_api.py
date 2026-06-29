@@ -136,7 +136,7 @@ async def save_strategy(
 ):
     """保存用户编写的策略代码"""
     try:
-        user_id = current_user.get("user_id", "default") if current_user else "default"
+        user_id = str(current_user.get("user_id", "default")) if current_user else "default"
 
         # 1. 安全检查
         is_safe, error_msg = security_scan(data.code)
@@ -182,7 +182,7 @@ async def list_strategies(
 ):
     """获取当前用户的所有自定义策略"""
     try:
-        user_id = current_user.get("user_id", "default") if current_user else "default"
+        user_id = str(current_user.get("user_id", "default")) if current_user else "default"
 
         conditions = ["user_id = :user_id"]
         params = {"user_id": user_id}
@@ -215,7 +215,7 @@ async def get_strategy(
 ):
     """获取策略详情和源码（解密后）"""
     try:
-        user_id = current_user.get("user_id", "default") if current_user else "default"
+        user_id = str(current_user.get("user_id", "default")) if current_user else "default"
 
         row = db_manager.fetch_one(text("""
             SELECT * FROM user_strategies 
@@ -249,7 +249,7 @@ async def delete_strategy(
 ):
     """删除自定义策略（如果未部署）"""
     try:
-        user_id = current_user.get("user_id", "default") if current_user else "default"
+        user_id = str(current_user.get("user_id", "default")) if current_user else "default"
 
         row = db_manager.fetch_one(text("""
             SELECT status FROM user_strategies 
@@ -284,7 +284,7 @@ async def verify_strategy(
 ):
     """验证策略是否符合BaseStrategy规范"""
     try:
-        user_id = current_user.get("user_id", "default") if current_user else "default"
+        user_id = str(current_user.get("user_id", "default")) if current_user else "default"
 
         row = db_manager.fetch_one(text("""
             SELECT code FROM user_strategies 
@@ -347,7 +347,7 @@ async def deploy_strategy(
 ):
     """将自定义策略部署到运行时环境（热加载）"""
     try:
-        user_id = current_user.get("user_id", "default") if current_user else "default"
+        user_id = str(current_user.get("user_id", "default")) if current_user else "default"
 
         row = db_manager.fetch_one(text("""
             SELECT code, name FROM user_strategies 
@@ -400,7 +400,7 @@ async def undeploy_strategy(
 ):
     """从运行时环境卸载策略"""
     try:
-        user_id = current_user.get("user_id", "default") if current_user else "default"
+        user_id = str(current_user.get("user_id", "default")) if current_user else "default"
 
         row = db_manager.fetch_one(text("""
             SELECT status FROM user_strategies 

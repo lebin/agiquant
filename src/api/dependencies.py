@@ -25,7 +25,7 @@ import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
-JWT_SECRET = os.getenv("JWT_SECRET", "your-jwt-secret-change-in-production")
+JWT_SECRET = os.getenv("JWT_SECRET", "agiquant-jwt-secret-2026")
 JWT_ALGORITHM = "HS256"
 
 security = HTTPBearer()

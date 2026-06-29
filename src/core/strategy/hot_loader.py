@@ -51,7 +51,7 @@ class HotStrategyLoader:
 
         # 使用 user_id 隔离
         if user_id:
-            strategy_dir = cls.CUSTOM_DIR / user_id
+            strategy_dir = cls.CUSTOM_DIR / str(user_id)
             strategy_dir.mkdir(parents=True, exist_ok=True)
             file_path = strategy_dir / f"{strategy_id}.py"
         else:
@@ -89,7 +89,7 @@ class HotStrategyLoader:
         """
         # 查找并删除文件
         if user_id:
-            strategy_dir = cls.CUSTOM_DIR / user_id
+            strategy_dir = cls.CUSTOM_DIR / str(user_id)
             file_path = strategy_dir / f"{strategy_id}.py"
         else:
             file_path = cls.CUSTOM_DIR / f"{strategy_id}.py"
@@ -117,7 +117,7 @@ class HotStrategyLoader:
         cls.ensure_custom_dir()
 
         if user_id:
-            strategy_dir = cls.CUSTOM_DIR / user_id
+            strategy_dir = cls.CUSTOM_DIR / str(user_id)
         else:
             strategy_dir = cls.CUSTOM_DIR
 

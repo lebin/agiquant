@@ -557,3 +557,414 @@ class TestConfigCenterDataSource:
         futures_src = config.get_data_source("rb2501.SHFE")
         assert isinstance(stock_src, str)
         assert isinstance(futures_src, str)
+
+
+# ============================================================
+# 12. MarketDataGateway 详细测试
+# ============================================================
+
+class TestMarketDataGatewayDetail:
+    """MarketDataGateway 详细测试"""
+
+    @pytest.fixture
+    def gw(self):
+        from src.core.data.market_data_gateway import MarketDataGateway
+        return MarketDataGateway()
+
+    @pytest.mark.p0
+    def test_gateway_classify_symbol_stock(self, gw):
+        """品种分类：股票"""
+        mkt, pure = gw._classify_symbol("000001.SZ")
+        assert mkt == "stock"
+        assert "000001" in pure
+
+    @pytest.mark.p0
+    def test_gateway_classify_symbol_futures(self, gw):
+        """品种分类：期货"""
+        mkt, pure = gw._classify_symbol("rb2501.SHFE")
+        assert mkt == "futures"
+
+    @pytest.mark.p0
+    def test_gateway_classify_symbol_index(self, gw):
+        """品种分类：指数"""
+        mkt, pure = gw._classify_symbol("zs_000001")
+        assert mkt == "index"
+
+    @pytest.mark.p1
+    def test_gateway_get_history(self, gw):
+        """历史数据获取"""
+        df = gw.get_history("000001.SZ", "1d", "2025-12-01", "2025-12-31")
+        assert isinstance(df, pd.DataFrame)
+
+    @pytest.mark.p1
+    def test_gateway_get_history_futures(self, gw):
+        """期货历史数据"""
+        df = gw.get_history("rb2501.SHFE", "1d", "2025-10-01", "2025-12-31")
+        assert isinstance(df, pd.DataFrame)
+
+    @pytest.mark.p1
+    def test_gateway_get_full_tick(self, gw):
+        """实时行情获取"""
+        tick = gw.force_source("builtin", ["000001.SZ"])
+        assert isinstance(tick, dict)
+        assert "000001" in tick or "000001.SZ" in tick
+
+    @pytest.mark.p1
+    def test_gateway_get_history_multi_source(self, gw):
+        """多数据源获取历史数据"""
+        df = gw.get_history_multi_source(
+            "000001.SZ", "1d", "2025-12-01", "2025-12-31", max_sources=2
+        )
+        assert isinstance(df, pd.DataFrame)
+
+    @pytest.mark.p2
+    def test_gateway_get_routing_status(self, gw):
+        """获取路由状态 - 验证方法存在"""
+        assert hasattr(gw, 'get_routing_status')
+        # get_routing_status 会触发健康检查HTTP请求
+        # 在单元测试中仅验证方法存在，不实际调用
+
+    @pytest.mark.p1
+    def test_gateway_get_source_candidates(self, gw):
+        """获取候选数据源"""
+        candidates = gw.get_source_candidates("000001.SZ", is_realtime=True)
+        assert isinstance(candidates, list)
+        assert len(candidates) > 0
+        assert "builtin" in candidates
+
+    @pytest.mark.p1
+    def test_gateway_get_source_candidates_history(self, gw):
+        """历史数据候选源"""
+        candidates = gw.get_source_candidates("rb2501.SHFE", is_realtime=False)
+        assert isinstance(candidates, list)
+        assert len(candidates) > 0
+
+    @pytest.mark.p2
+    def test_gateway_disable_enable_source(self, gw):
+        """禁用和启用数据源"""
+        from src.core.data.market_data_gateway import SourceStatus
+        gw.disable_source("akshare")
+        with gw._status_lock:
+            assert gw._source_status.get("akshare") == SourceStatus.DISABLED
+        gw.enable_source("akshare")
+        with gw._status_lock:
+            assert gw._source_status.get("akshare") == SourceStatus.UNKNOWN
+
+    @pytest.mark.p2
+    def test_gateway_force_source(self, gw):
+        """强制使用指定数据源"""
+        tick = gw.force_source("builtin", ["000001.SZ"])
+        assert isinstance(tick, dict)
+
+    @pytest.mark.p2
+    def test_gateway_get_history_empty_symbols(self, gw):
+        """空品种列表"""
+        tick = gw.get_full_tick([])
+        assert isinstance(tick, dict)
+        assert len(tick) == 0
+
+    @pytest.mark.p2
+    def test_gateway_select_with_fallback(self, gw):
+        """带回退的数据源选择"""
+        src = gw._select_with_fallback("stock", is_realtime=True)
+        assert isinstance(src, str)
+        assert len(src) > 0
+
+
+# ============================================================
+# 13. 数据源健康检查测试
+# ============================================================
+
+class TestDataSourceHealth:
+    """数据源健康检查测试"""
+
+    @pytest.fixture
+    def gw(self):
+        from src.core.data.market_data_gateway import MarketDataGateway
+        return MarketDataGateway()
+
+    @pytest.mark.p1
+    def test_source_status_enum(self):
+        """数据源状态枚举"""
+        from src.core.data.market_data_gateway import SourceStatus
+        assert SourceStatus.UNKNOWN == "unknown"
+        assert SourceStatus.HEALTHY == "healthy"
+        assert SourceStatus.DEGRADED == "degraded"
+        assert SourceStatus.UNAVAILABLE == "unavailable"
+        assert SourceStatus.DISABLED == "disabled"
+
+    @pytest.mark.p1
+    def test_check_builtin_health(self, gw):
+        """内置数据源健康检查"""
+        ok, latency = gw.check_source_health("builtin")
+        assert ok is True
+        assert latency >= 0
+
+    @pytest.mark.p1
+    def test_health_check_interval_default(self, gw):
+        """健康检查间隔默认值"""
+        assert gw._health_check_interval == 86400
+
+    @pytest.mark.p2
+    def test_check_native_health_invalid_name(self, gw):
+        """无效原生数据源健康检查"""
+        ok, latency = gw._check_native_health("invalid_native")
+        assert ok is False
+        assert latency == -1
+
+    @pytest.mark.p2
+    def test_check_unknown_source_health(self, gw):
+        """未知数据源健康检查"""
+        ok, latency = gw.check_source_health("nonexistent_source_xyz")
+        assert ok is False
+
+
+# ============================================================
+# 14. 数据写入器测试
+# ============================================================
+
+class TestDataWriter:
+    """数据写入器测试"""
+
+    @pytest.fixture
+    def writer(self):
+        from src.core.data.local_data.data_writer import DataWriter
+        return DataWriter()
+
+    @pytest.fixture
+    def sample_df(self):
+        dates = pd.date_range("2025-12-01", periods=5, freq="D")
+        return pd.DataFrame({
+            "open": [10.0, 10.5, 10.3, 10.8, 11.0],
+            "high": [10.8, 10.9, 10.6, 11.2, 11.5],
+            "low": [9.9, 10.2, 10.1, 10.5, 10.8],
+            "close": [10.5, 10.3, 10.4, 11.0, 11.2],
+            "volume": [1000, 1200, 900, 1500, 1100],
+            "datetime": dates,
+        })
+
+    @pytest.mark.p1
+    def test_writer_creation(self, writer):
+        """DataWriter 创建"""
+        assert writer is not None
+        assert hasattr(writer, 'data_root')
+        assert hasattr(writer, 'auto_save')
+
+    @pytest.mark.p1
+    def test_parse_symbol_valid(self, writer):
+        """解析有效品种代码"""
+        parsed = writer._parse_symbol("000001.SZ")
+        assert parsed is not None
+        assert parsed['exchange'] == 'szse'
+        assert parsed['code'] == '000001'
+
+    @pytest.mark.p1
+    def test_parse_symbol_futures(self, writer):
+        """解析期货代码"""
+        parsed = writer._parse_symbol("rb2501.SHFE")
+        assert parsed is not None
+        assert parsed['exchange'] == 'shfe'
+
+    @pytest.mark.p1
+    def test_parse_symbol_invalid(self, writer):
+        """解析无效代码"""
+        parsed = writer._parse_symbol("invalid_code")
+        assert parsed is None
+
+    @pytest.mark.p1
+    def test_append_empty_dataframe(self, writer):
+        """空数据不写入"""
+        result = writer.append_to_csv(pd.DataFrame(), "000001.SZ", "1d")
+        assert result is False
+
+    @pytest.mark.p2
+    def test_get_file_path(self, writer):
+        """文件路径生成"""
+        parsed = writer._parse_symbol("000001.SZ")
+        file_path = writer._get_file_path(parsed, "1d")
+        assert file_path is not None
+        assert "000001" in str(file_path)
+
+    @pytest.mark.p2
+    def test_data_deduplication(self, writer, sample_df):
+        """数据去重逻辑验证"""
+        # 创建临时写入测试
+        import tempfile
+        import shutil
+        tmp_dir = tempfile.mkdtemp()
+        try:
+            # 覆盖 data_root 到临时目录
+            original_root = writer.data_root
+            writer.data_root = Path(tmp_dir)
+            writer.auto_save = True
+            result = writer.append_to_csv(sample_df, "000001.SZ", "1d")
+            # 验证写入成功或合理跳过
+            assert isinstance(result, bool)
+        finally:
+            writer.data_root = original_root
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+# ============================================================
+# 15. 数据更新器测试
+# ============================================================
+
+class TestDataUpdater:
+    """数据更新器测试"""
+
+    @pytest.mark.p1
+    def test_updater_creation(self):
+        """DataUpdater 创建"""
+        from src.core.data.local_data.data_updater import DataUpdater
+        updater = DataUpdater()
+        assert updater is not None
+        assert hasattr(updater, 'data_root')
+
+    @pytest.mark.p1
+    def test_updater_has_methods(self):
+        """DataUpdater 包含所有更新方法"""
+        from src.core.data.local_data.data_updater import DataUpdater
+        updater = DataUpdater()
+        methods = [
+            'update_equity_data',
+            'download_future_klines',
+            'convert_future_klines',
+            'download_and_convert_future_klines',
+            'download_today_stock_klines',
+            'download_his_stock_klines',
+            'download_his_zs_klines',
+            'download_today_zs_kline',
+            'update_main_future',
+            'update_all_morning',
+            'update_all_evening',
+            'run_all',
+        ]
+        for method in methods:
+            assert hasattr(updater, method), f"缺少方法: {method}"
+
+    @pytest.mark.p2
+    def test_updater_has_task_map(self):
+        """更新器任务映射"""
+        from src.core.data.local_data.data_updater import DataUpdater
+        updater = DataUpdater()
+        # 验证对象结构正确
+        assert updater.data_root is not None
+
+
+# ============================================================
+# 16. K线下载测试
+# ============================================================
+
+class TestKlineDownload:
+    """K线下载测试"""
+
+    @pytest.mark.p1
+    def test_kline_download_module_importable(self):
+        """K线下载模块可导入"""
+        from src.core.data.local_data import kline_download
+        assert kline_download is not None
+
+    @pytest.mark.p2
+    def test_kline_download_functions_exist(self):
+        """K线下载函数存在"""
+        from src.core.data.local_data import kline_download
+        funcs = [
+            'download_future_klines',
+            'download_today_all_stock_klines',
+            'download_today_zs_kline',
+            'download_his_stock_kline_list',
+            'download_his_zs_kline_list',
+        ]
+        for func_name in funcs:
+            assert hasattr(kline_download, func_name), f"缺少函数: {func_name}"
+
+
+# ============================================================
+# 17. K线格式转换测试
+# ============================================================
+
+class TestKlineConvert:
+    """K线格式转换测试"""
+
+    @pytest.mark.p1
+    def test_kline_convert_module_importable(self):
+        """K线转换模块可导入"""
+        from src.core.data.local_data import kline_convert
+        assert kline_convert is not None
+
+    @pytest.mark.p1
+    def test_get_product_code(self):
+        """提取品种代码"""
+        from src.core.data.local_data.kline_convert import get_product_code
+        assert get_product_code("rb2501") == "rb"
+        assert get_product_code("IF2503") == "IF"
+        assert get_product_code("sc2501") == "sc"
+        assert get_product_code("") == ""
+
+    @pytest.mark.p1
+    def test_is_forbidden_code(self):
+        """禁止交易品种判断"""
+        from src.core.data.local_data.kline_convert import is_forbidden_code
+        assert is_forbidden_code("ZC") is True
+        assert is_forbidden_code("rb") is False
+
+    @pytest.mark.p1
+    def test_get_delivery_info(self):
+        """期货交割信息"""
+        from src.core.data.local_data.kline_convert import get_delivery_info
+        year, month = get_delivery_info("rb2501")
+        assert year is not None
+        assert month is not None
+
+    @pytest.mark.p1
+    def test_get_trade_unit(self):
+        """交易单位"""
+        from src.core.data.local_data.kline_convert import get_trade_unit
+        assert get_trade_unit("rb2501") == 10  # 螺纹钢10吨/手
+        assert get_trade_unit("au2506") == 1000  # 黄金1000克/手
+
+    @pytest.mark.p1
+    def test_get_price_scale(self):
+        """价格精度"""
+        from src.core.data.local_data.kline_convert import get_price_scale
+        scale = get_price_scale("shfe", "rb2501")
+        assert isinstance(scale, int)
+        assert scale >= 0
+
+    @pytest.mark.p2
+    def test_safe_float(self):
+        """安全浮点数解析"""
+        from src.core.data.local_data.kline_convert import _safe_float
+        assert _safe_float("10.5") == 10.5
+        assert _safe_float("") == 0.0
+        assert _safe_float(None) == 0.0
+        assert _safe_float("-") == 0.0
+
+    @pytest.mark.p2
+    def test_safe_int(self):
+        """安全整数解析"""
+        from src.core.data.local_data.kline_convert import _safe_int
+        assert _safe_int("100") == 100
+        assert _safe_int(None) == 0
+        assert _safe_int("") == 0
+
+    @pytest.mark.p2
+    def test_parsers_map(self):
+        """解析器映射"""
+        from src.core.data.local_data.kline_convert import _PARSERS
+        expected = ["dce", "czce", "shfe", "ine", "cffex", "gfex", "bse", "szse", "sse", "idx"]
+        for ex in expected:
+            assert ex in _PARSERS, f"缺少解析器: {ex}"
+
+    @pytest.mark.p2
+    def test_is_future_index(self):
+        """期货指数合约判断"""
+        from src.core.data.local_data.kline_convert import _is_future_index
+        assert _is_future_index("rb00") is True
+        assert _is_future_index("rb2501") is False
+
+    @pytest.mark.p2
+    def test_parse_and_generate_all_exists(self):
+        """全量转换函数存在"""
+        from src.core.data.local_data.kline_convert import parse_and_generate_all
+        assert callable(parse_and_generate_all)

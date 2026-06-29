@@ -1,7 +1,7 @@
 {
   "default_data_source": {
-    "futures": "sina",
-    "stock": "tencent"
+    "futures": "builtin",
+    "stock": "builtin"
   },
   "default_trading_source": {
     "futures": "builtin",

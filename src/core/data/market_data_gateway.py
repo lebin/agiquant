@@ -122,8 +122,11 @@ class MarketDataGateway:
         # ---- 降级记录 ----
         self._degraded_at: Dict[str, float] = {}  # name → 降级时间戳
 
-        # 启动后台健康检查（开发环境暂禁用，避免线程阻塞导致API无响应）
-        # self._start_health_check()
+        # 启动后台健康检查（通过环境变量 ENABLE_HEALTH_CHECK=1 控制）
+        if os.getenv("ENABLE_HEALTH_CHECK", "0") == "1":
+            self._start_health_check()
+        else:
+            logger.info("健康检查已禁用（设置 ENABLE_HEALTH_CHECK=1 启用）")
 
         logger.info("统一行情网关初始化完成")
 

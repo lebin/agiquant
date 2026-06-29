@@ -135,30 +135,22 @@ async def create_order(
 
         order_db_id = result.lastrowid
 
-        # 5. 发送到交易网关（异步）
-        try:
-            executor = executor_factory.get_executor(order.symbol)
-            if executor:
-                # 模拟订单执行：将订单状态更新为filled
-                fill_price = order.price or _get_market_price(order.symbol)
-                db_manager.execute(text("""
-                    UPDATE orders 
-                    SET status = 'filled', filled_quantity = :quantity, 
-                        filled_price = :filled_price, updated_at = :updated_at
-                    WHERE id = :id AND user_id = :user_id
-                """), {
-                    "id": order_db_id,
-                    "user_id": user_id,
-                    "quantity": order.quantity,
-                    "filled_price": fill_price,
-                    "updated_at": datetime.now()
-                })
-
-                # 记录成交
-                _record_trade(user_id, order_db_id, order_id, order.symbol, 
-                             order.side, order.quantity, fill_price)
-        except Exception as exec_err:
-            logger.warning(f"交易网关发送失败，订单保持pending状态: {exec_err}")
+        # 5. 检查账户模式，builtin_sim 直接成交
+        account_mode = _get_account_mode(order.account_id)
+        if account_mode == 'builtin_sim':
+            fill_price = order.price or _get_market_price(order.symbol) or 100.0
+            _fill_order(order_db_id, user_id, order_id, order.symbol, order.side,
+                       order.quantity, fill_price, order.account_id, account_mode)
+        else:
+            # 发送到外部交易网关
+            try:
+                executor = executor_factory.get_executor(order.symbol)
+                if executor:
+                    fill_price = order.price or _get_market_price(order.symbol) or 100.0
+                    _fill_order(order_db_id, user_id, order_id, order.symbol, order.side,
+                               order.quantity, fill_price, order.account_id, account_mode)
+            except Exception as exec_err:
+                logger.warning(f"交易网关发送失败，订单保持pending状态: {exec_err}")
 
         logger.info(f"订单创建成功: {order_id}, user={user_id}")
         return {
@@ -307,6 +299,51 @@ async def cancel_order(
 # 内部辅助函数
 # ============================================================
 
+def _get_account_mode(account_id: str) -> str:
+    """查询账户模式（builtin_sim / external_sim / real）"""
+    try:
+        row = db_manager.fetch_one(text("""
+            SELECT account_mode FROM funding_accounts WHERE id = :id
+        """), {"id": account_id})
+        if row:
+            return row.get('account_mode', 'builtin_sim')
+    except Exception as e:
+        logger.warning(f"查询账户模式失败: {e}")
+    return 'builtin_sim'
+
+
+def _fill_order(order_db_id: int, user_id: str, order_id: str, symbol: str,
+                side: str, quantity: float, fill_price: float,
+                account_id: str, account_mode: str):
+    """内置仿真账户：直接成交订单"""
+    try:
+        # 1. 更新订单状态为 filled
+        db_manager.execute(text("""
+            UPDATE orders 
+            SET status = 'filled', filled_quantity = :qty, filled_price = :price,
+                updated_at = :now
+            WHERE id = :id
+        """), {
+            "id": order_db_id,
+            "qty": quantity,
+            "price": fill_price,
+            "now": datetime.now()
+        })
+
+        # 2. 记录交易
+        _record_trade(user_id, order_db_id, order_id, symbol, side, quantity, fill_price)
+
+        # 3. 更新持仓
+        _update_position(symbol, side, quantity, fill_price)
+
+        # 4. 更新账户资金
+        _update_account_balance(account_id, side, quantity, fill_price)
+
+        logger.info(f"内置仿真成交: {order_id}, {symbol}, {side}, qty={quantity}, price={fill_price}")
+    except Exception as e:
+        logger.error(f"成交处理失败: {e}")
+
+
 def _check_order_risk(user_id: str, symbol: str, side: str, quantity: float, price: Optional[float]) -> bool:
     """对订单进行风控检查"""
     try:
@@ -360,29 +397,114 @@ def _get_market_price(symbol: str) -> float:
 
 def _record_trade(user_id: str, order_id: int, order_ref: str, symbol: str, 
                   side: str, quantity: float, price: float):
-    """记录交易"""
+    """记录交易（匹配 ORM 模型 trades 表的列名）"""
     try:
-        trade_id = f"TRD{datetime.now().strftime('%Y%m%d%H%M%S')}{uuid.uuid4().hex[:4].upper()}"
-        pnl = 0.0  # 简化的盈亏计算
-        
         db_manager.execute(text("""
             INSERT INTO trades 
-            (trade_id, order_id, symbol, side, quantity, price, pnl, 
-             user_id, created_at)
+            (timestamp, symbol, side, quantity, price, commission, pnl, 
+             strategy_id, signal_type, order_ref)
             VALUES 
-            (:trade_id, :order_id, :symbol, :side, :quantity, :price, :pnl,
-             :user_id, :created_at)
+            (:timestamp, :symbol, :side, :quantity, :price, :commission, :pnl,
+             :strategy_id, :signal_type, :order_ref)
         """), {
-            "trade_id": trade_id,
-            "order_id": order_id,
+            "timestamp": datetime.now(),
             "symbol": symbol,
             "side": side,
             "quantity": quantity,
             "price": price,
-            "pnl": pnl,
-            "user_id": user_id,
-            "created_at": datetime.now()
+            "commission": 0.0,
+            "pnl": 0.0,
+            "strategy_id": None,
+            "signal_type": None,
+            "order_ref": order_ref
         })
-        logger.info(f"交易记录已创建: {trade_id}")
+        logger.info(f"交易记录已创建: {order_ref}")
     except Exception as e:
         logger.warning(f"记录交易失败: {e}")
+
+
+def _update_position(symbol: str, side: str, quantity: float, fill_price: float):
+    """更新持仓（用于内置仿真）"""
+    try:
+        # 买入增加多头，卖出增加空头
+        qty_delta = quantity if side == 'buy' else -quantity
+
+        # 查找该品种最新持仓
+        existing = db_manager.fetch_one(text("""
+            SELECT id, qty, avg_price FROM positions 
+            WHERE symbol = :symbol 
+            ORDER BY timestamp DESC LIMIT 1
+        """), {"symbol": symbol})
+
+        if existing:
+            old_qty = float(existing['qty'])
+            old_avg = float(existing['avg_price'])
+            new_qty = old_qty + qty_delta
+
+            if abs(new_qty) < 0.0001:
+                # 已平仓
+                new_avg = 0.0
+            else:
+                # 同向加仓更新均价，反向则重置为新价格
+                if (old_qty > 0 and qty_delta > 0) or (old_qty < 0 and qty_delta < 0):
+                    new_avg = (old_qty * old_avg + qty_delta * fill_price) / new_qty
+                else:
+                    new_avg = fill_price
+
+            unrealized_pnl = (fill_price - new_avg) * new_qty if abs(new_qty) > 0.0001 else 0.0
+
+            db_manager.execute(text("""
+                UPDATE positions 
+                SET qty = :qty, avg_price = :avg_price, current_price = :current_price,
+                    unrealized_pnl = :pnl, timestamp = :now
+                WHERE id = :id
+            """), {
+                "id": existing['id'],
+                "qty": new_qty,
+                "avg_price": new_avg,
+                "current_price": fill_price,
+                "pnl": unrealized_pnl,
+                "now": datetime.now()
+            })
+        else:
+            # 新开仓
+            db_manager.execute(text("""
+                INSERT INTO positions 
+                (timestamp, symbol, qty, avg_price, current_price, unrealized_pnl)
+                VALUES (:timestamp, :symbol, :qty, :avg_price, :current_price, :pnl)
+            """), {
+                "timestamp": datetime.now(),
+                "symbol": symbol,
+                "qty": qty_delta,
+                "avg_price": fill_price,
+                "current_price": fill_price,
+                "pnl": 0.0
+            })
+
+        logger.info(f"持仓更新: {symbol}, qty_delta={qty_delta}, price={fill_price}")
+    except Exception as e:
+        logger.warning(f"更新持仓失败: {e}")
+
+
+def _update_account_balance(account_id: str, side: str, quantity: float, fill_price: float):
+    """更新账户资金（用于内置仿真）"""
+    try:
+        amount = quantity * fill_price
+        if side == 'buy':
+            db_manager.execute(text("""
+                UPDATE funding_accounts 
+                SET balance = balance - :amount, available = available - :amount,
+                    margin_used = COALESCE(margin_used, 0) + :amount, updated_at = :now
+                WHERE id = :id
+            """), {"id": account_id, "amount": amount, "now": datetime.now()})
+        else:
+            db_manager.execute(text("""
+                UPDATE funding_accounts 
+                SET balance = balance + :amount, available = available + :amount,
+                    margin_used = MAX(0, COALESCE(margin_used, 0) - :amount), updated_at = :now
+                WHERE id = :id
+            """), {"id": account_id, "amount": amount, "now": datetime.now()})
+
+        logger.info(f"账户资金更新: {account_id}, {side}, amount={amount}")
+    except Exception as e:
+        logger.warning(f"更新账户资金失败: {e}")

@@ -1,12 +1,12 @@
 # AgiQuant（吉宽）量化交易管理平台  
-## 系统设计与需求规格说明书 V3.0（完整版）
+## 系统设计与需求规格说明书 V3.1（完整版）
 
 | 属性 | 内容 |
 |------|------|
 | 文档编号 | AGQ-SPEC-2026-V3 |
-| 版本 | 3.0 |
+| 版本 | 3.1 |
 | 状态 | 正式发布 |
-| 日期 | 2026-06-27 |
+| 日期 | 2026-06-29 |
 | 目标受众 | 产品、前端、后端、策略引擎、测试、运维 |
 
 ---
@@ -1065,7 +1065,105 @@ TradingGateway.order(account, symbol, order_type, order_volume, price, order_dir
 
 ## 14. 验收标准与测试场景
 
-### 14.1 功能验收
+### 14.1 测试策略总述
+
+AgiQuant 采用**三层测试金字塔**策略，从底层到顶层逐级覆盖，确保系统质量：
+
+```
+         ┌─────────┐
+         │ E2E测试  │  ← Playwright 浏览器自动化，覆盖关键用户流程
+        ┌┴─────────┴┐
+        │ API集成测试│  ← 接口契约验证、数据一致性、权限控制
+       ┌┴───────────┴┐
+       │  单元测试    │  ← 核心模块独立验证，覆盖率达80%+
+       └─────────────┘
+```
+
+### 14.2 单元测试覆盖范围
+
+单元测试覆盖以下核心模块，每个模块独立验证，mock外部依赖：
+
+| 测试模块 | 覆盖内容 | 测试框架 | 覆盖率目标 |
+|----------|----------|----------|-----------|
+| 行情数据 | 数据源适配器（Builtin/Sina/Tencent等）、数据解析与标准化、K线聚合、Tick处理、数据校验 | pytest + unittest.mock | ≥ 85% |
+| 策略引擎 | 策略模板逻辑（40+模板）、信号生成（buy/sell/short/cover）、投资范围模式解析（单标的/指定池/动态筛选）、策略组合融合规则（投票/加权/并行） | pytest | ≥ 85% |
+| 回测引擎 | VectorBTRunner核心流程、信号到交易转换、绩效指标计算（夏普/回撤/胜率等）、交易明细提取、权益曲线生成、手续费计算（FeeCalculator） | pytest + pandas | ≥ 90% |
+| 交易执行 | TradingGateway路由逻辑、账户模式切换（内置仿真/外部仿真/实盘）、下单流程、订单状态机、持仓计算、撤单逻辑、回测隔离检查 | pytest + unittest.mock | ≥ 85% |
+| 风控管理 | 止损止盈触发、连续亏损暂停、回撤阈值监控、资金充足性检查、江恩风控模式参数应用 | pytest | ≥ 80% |
+| 数据存储 | SQLAlchemy模型CRUD、数据迁移（Alembic）、加密存储（AES-256）、JSON字段序列化/反序列化、多租户数据隔离 | pytest + SQLite内存库 | ≥ 80% |
+| API接口 | 请求参数校验、JWT认证/授权、分页逻辑、错误码映射、WebSocket连接管理、CORS配置 | pytest + httpx | ≥ 85% |
+
+### 14.3 API集成测试策略
+
+API集成测试验证后端服务各模块间的协作和数据流完整性：
+
+- **接口契约验证**：所有 REST API 端点（认证类 `/api/auth/*`，业务类 `/api/v1/*`，管理后台 `/api/v1/admin/*`）按附录D定义验证请求/响应格式
+- **数据一致性**：跨表操作的事务完整性（如创建交易计划同时更新策略实例状态）
+- **权限控制**：基于角色的接口访问控制（管理员/基金经理/研究员/交易员/风控），验证未授权拒绝
+- **并发安全**：并发下单、并发信号审批的数据正确性
+- **WebSocket集成**：行情推送、交易状态推送、监控数据推送的连接生命周期和消息格式
+- **外部依赖Mock**：第三方数据源和交易接口使用Mock Server模拟
+
+### 14.4 E2E自动化测试策略（Playwright）
+
+基于 Playwright 的浏览器自动化测试，覆盖关键用户流程：
+
+| 测试工具 | Playwright (Chromium/Firefox/WebKit) |
+|----------|--------------------------------------|
+| 测试环境 | 前端 Vite dev server + 后端 FastAPI test server |
+| 数据隔离 | 每个测试用例使用独立测试数据库（SQLite内存库），测试前后自动重置 |
+| 执行策略 | CI/CD 流水线自动触发 + 本地开发手动执行 |
+
+**E2E测试场景覆盖**：
+
+| 编号 | 场景名称 | 覆盖模块 | 优先级 |
+|------|----------|----------|--------|
+| E2E-01 | 用户登录→仪表盘→登出完整流程 | 登录/仪表盘 | P0 |
+| E2E-02 | 行情中心→市场树切换→K线图表→AI解盘 | 行情数据 | P0 |
+| E2E-03 | 策略模板浏览→创建实例→快速回测→查看回测详情 | 策略管理 | P0 |
+| E2E-04 | 创建交易模板→添加账户→生成交易计划→启动计划→信号审批 | 交易管理 | P0 |
+| E2E-05 | 数据源添加→配置→测试连接→优先级调整 | 配置管理 | P1 |
+| E2E-06 | 交易接口添加→配置→账户绑定 | 配置管理 | P1 |
+| E2E-07 | 监控中心→消息查看→策略状态→接口状态 | 监控中心 | P1 |
+| E2E-08 | 用户管理→角色权限配置→审计日志查询 | 系统管理 | P1 |
+| E2E-09 | 报告管理→账户绩效查看→报告导出 | 报告管理 | P2 |
+| E2E-10 | 策略组合创建→回测→保存为交易模板 | 策略管理 | P2 |
+
+### 14.5 测试分层与责任矩阵
+
+| 测试层次 | 执行频率 | 执行环境 | 责任人 | 通过标准 |
+|----------|----------|----------|--------|----------|
+| 单元测试 | 每次commit | 本地 + CI | 开发工程师 | 全部通过，覆盖率≥80% |
+| API集成测试 | 每次PR | CI | 后端开发 + 测试工程师 | 全部通过 |
+| E2E测试 | 每日构建 + 发布前 | CI (staging) | 测试工程师 | 关键路径100%通过 |
+| 人工验收 | 每个迭代/Sprint | Staging环境 | 产品经理 + QA | 按验收清单逐项确认 |
+
+### 14.6 测试环境配置要求
+
+| 配置项 | 单元测试 | 集成测试 | E2E测试 |
+|--------|----------|----------|---------|
+| 数据库 | SQLite内存库 | SQLite文件库 | SQLite文件库 |
+| 缓存 | Mock/无 | 内存缓存 | 内存缓存 |
+| 行情数据 | Mock适配器 | 内置Builtin数据源 | 内置Builtin数据源 |
+| 交易接口 | Mock执行器 | 内置仿真模式 | 内置仿真模式 |
+| AI服务 | Mock | Mock | Mock |
+| 浏览器 | 不需要 | 不需要 | Chromium/Firefox/WebKit |
+| 并发 | 单线程 | 单线程 | 单浏览器实例 |
+
+**CI/CD集成**：
+```yaml
+# 测试流水线示例（GitHub Actions / GitLab CI）
+test-pipeline:
+  stages:
+    - unit-test      # pytest --cov=src --cov-report=xml
+    - integration    # pytest test/integration/
+    - e2e            # npx playwright test --project=chromium
+  artifacts:
+    - coverage.xml
+    - playwright-report/
+```
+
+### 14.7 功能验收
 - 策略研发全流程（因子→回测→模板→计划→模拟→实盘）状态正确，数据一致。
 - 信号审批：策略产生信号 → App推送 → 审批 → 订单 → 成交 → 持仓更新。
 - 风控处置：回撤超限 → 告警 → 自动暂停计划 → 消息推送成功。
@@ -1073,7 +1171,7 @@ TradingGateway.order(account, symbol, order_type, order_volume, price, order_dir
 - AI功能：解盘、市场扫描、预测返回合理结果并含风险提示。
 - 多账户复用：同一模板可在不同账户生成独立交易计划，绩效隔离。
 
-### 14.2 非功能验收
+### 14.8 非功能验收
 - 压力测试：200并发用户持续10分钟，行情延迟<100ms。
 - 安全测试：凭证加密存储验证，无明文传输。
 - 容灾测试：主行情源断连自动切换备源，业务无中断。
@@ -1313,144 +1411,416 @@ TradingGateway.order(account, symbol, order_type, order_volume, price, order_dir
 
 ---
 
-## 附录D：API详细文档（核心端点列表）
+## 附录D：API详细文档（完整端点列表）
 
-**注**：完整交互式 API 文档将在开发时由 FastAPI 自动生成（Swagger UI）。本附录仅列出核心端点及业务含义。
-
-**公共前缀**：`/api/v1`
+**注**：完整交互式 API 文档将在开发时由 FastAPI 自动生成（Swagger UI）。本附录列出所有已实现端点及业务含义。
 
 **认证方式**：JWT Bearer Token（Header: `Authorization: Bearer <token>`）
 
----
-
-### D.1 认证与用户
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| POST | `/auth/login` | 登录，返回 token |
-| POST | `/auth/refresh` | 刷新 token |
-| POST | `/auth/logout` | 登出，token 失效 |
-| GET | `/users/me` | 获取当前用户信息 |
-| PUT | `/users/me/password` | 修改密码 |
+**路由架构**：
+- 认证类路由：`/api/auth/*` （直接挂载，不使用 v1 前缀）
+- 业务类路由：`/api/v1/*` （通过 v1 路由聚合）
+- WebSocket 路由：`/api/v1/ws/*`
 
 ---
 
-### D.2 行情数据
+### D.1 认证与用户（前缀：`/api`）
 
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/market/realtime?symbol=000001.SZ` | 获取单品种实时行情 |
-| GET | `/market/batch_realtime?s=000001.SZ,000002.SZ` | 批量实时行情 |
-| GET | `/market/klines?symbol=000001.SZ&freq=1d&start=2020-01-01&end=2020-12-31` | 历史K线 |
-| GET | `/market/tick?symbol=rb888&date=2024-01-15` | 历史Tick数据 |
-| GET | `/market/sectors` | 获取市场板块树 |
-| POST | `/market/watchlist` | 管理自选列表 |
-| WS | `/ws/market?token=xxx` | 订阅实时行情推送 |
-
----
-
-### D.3 策略管理
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/strategy/templates` | 策略模板列表 |
-| GET | `/strategy/templates/{id}` | 模板详情 |
-| POST | `/strategy/instances` | 创建策略实例 |
-| GET | `/strategy/instances` | 实例列表 |
-| PUT | `/strategy/instances/{id}` | 编辑实例 |
-| POST | `/strategy/instances/{id}/backtest` | 实例快速回测 |
-| POST | `/strategy/combos` | 创建策略组合 |
-| GET | `/strategy/combos` | 组合列表 |
-| POST | `/strategy/combos/{id}/backtest` | 组合快速回测 |
-| POST | `/strategy/optimize` | 提交参数优化任务 |
-| GET | `/strategy/optimize/{job_id}` | 查看优化进度/结果 |
-
-### D.3b 回测管理
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| POST | `/backtest/tasks` | 创建回测任务（传入 instance_id、日期范围、初始资金等） |
-| GET | `/backtest/tasks` | 回测任务列表（按用户过滤，含状态筛选） |
-| GET | `/backtest/tasks/{task_id}` | 回测详情（含完整结果 JSON + 交易明细列表） |
-| DELETE | `/backtest/tasks/{task_id}` | 删除回测任务（级联删除关联的交易明细） |
-| GET | `/backtest/tasks/{task_id}/report` | 生成回测报告 HTML（含绩效指标表、资金曲线图、交易明细表格） |
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/api/auth/captcha` | 获取图形验证码（SVG） | 否 |
+| POST | `/api/auth/login` | 登录，返回 JWT token | 否 |
+| POST | `/api/auth/refresh` | 刷新 token | 是 |
+| POST | `/api/auth/logout` | 登出 | 是 |
+| GET | `/api/auth/me` | 获取当前用户信息 | 是 |
+| GET | `/api/auth/users` | 获取用户列表（管理员） | 是 |
 
 ---
 
-### D.4 因子研究
+### D.2 行情数据（前缀：`/api/v1`）
 
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/factor/list` | 因子库列表 |
-| POST | `/factor/create` | 创建自定义因子 |
-| PUT | `/factor/{id}` | 编辑因子 |
-| GET | `/factor/{id}/analysis` | 单因子IC/分层回测分析 |
-| POST | `/factor/synthesize` | 因子合成 |
-| GET | `/factor/coverage` | 因子覆盖率数据 |
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/market/kline/{symbol}` | K线数据（period: 1m/5m/15m/30m/1h/4h/1d/1w） | 是 |
+| GET | `/market/tick/{symbol}` | 单品种实时行情（Tick） | 是 |
+| GET | `/market/intraday/{symbol}` | 当日分时数据 | 是 |
+| WS | `/ws/market/{symbol}` | WebSocket 实时行情推送（10Hz） | 是 |
 
 ---
 
-### D.5 交易管理
+### D.3 策略管理（前缀：`/api/v1`）
 
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| POST | `/trade/templates` | 创建交易模板 |
-| GET | `/trade/templates` | 模板列表 |
-| PUT | `/trade/templates/{id}` | 更新模板（生成新版本） |
-| POST | `/trade/templates/{id}/plans` | 从模板生成交易计划 |
-| GET | `/trade/accounts` | 账户列表 |
-| POST | `/trade/accounts` | 添加账户（含凭证加密存储） |
-| GET | `/trade/plans` | 交易计划列表 |
-| PUT | `/trade/plans/{id}/mode` | 切换计划运行模式 |
-| POST | `/trade/plans/{id}/start` | 启动计划 |
-| POST | `/trade/plans/{id}/pause` | 暂停计划 |
-| GET | `/trade/signals` | 信号列表 |
-| PUT | `/trade/signals/{id}/approve` | 审批通过信号 |
-| PUT | `/trade/signals/{id}/reject` | 拒绝信号 |
-| GET | `/trade/orders` | 订单列表（OMS） |
-| POST | `/trade/orders` | 手动下单 |
-| DELETE | `/trade/orders/{id}` | 撤销订单 |
-| GET | `/trade/positions` | 持仓列表 |
-| POST | `/trade/positions/{id}/close` | 平仓 |
-| PUT | `/trade/positions/{id}/stop` | 修改止损止盈 |
-| GET | `/trade/executions` | 成交明细查询 |
-| WS | `/ws/trade?token=xxx` | 交易信号与订单状态推送 |
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/strategy/list` | 策略模板列表（按分类/状态筛选） | 是 |
+| GET | `/strategy/plugins` | 策略插件列表 | 是 |
+| GET | `/strategy/{id}/status` | 策略状态查询 | 是 |
+| POST | `/strategy/{id}/start` | 启动策略 | 是 |
+| POST | `/strategy/{id}/stop` | 停止策略 | 是 |
+| POST | `/strategy/{id}/pause` | 暂停策略 | 是 |
+| POST | `/strategy/{id}/resume` | 恢复策略 | 是 |
+| POST | `/strategy/{id}/mode` | 切换策略运行模式 | 是 |
+| GET/POST | `/strategy/{id}/params` | 策略参数查看/设置 | 是 |
 
 ---
 
-### D.6 报告
+### D.3b 策略实例（前缀：`/api/v1`）
 
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/report/account/{account_id}/performance` | 账户绩效 |
-| GET | `/report/plan/{plan_id}/performance` | 计划绩效 |
-| POST | `/report/account/{account_id}/export` | 导出账户报告（PDF/Excel） |
-| POST | `/report/plan/{plan_id}/export` | 导出计划报告 |
-
----
-
-### D.7 配置与监控
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET/POST | `/config/datasources` | 数据源配置 |
-| GET/POST | `/config/trade-interfaces` | 交易接口配置 |
-| GET/POST | `/config/ai-models` | AI模型配置 |
-| GET | `/monitor/strategies` | 策略监控摘要 |
-| GET | `/monitor/risk` | 资金风险监控数据 |
-| GET | `/monitor/interfaces` | 接口连接状态 |
-| GET | `/monitor/system` | 系统资源监控（管理员） |
-| WS | `/ws/monitor?token=xxx` | 监控实时推送 |
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/strategy/instances` | 策略实例列表 | 是 |
+| POST | `/strategy/instances` | 创建策略实例 | 是 |
+| PUT | `/strategy/instances/{id}` | 更新策略实例 | 是 |
+| DELETE | `/strategy/instances/{id}` | 删除策略实例 | 是 |
+| POST | `/strategy/instances/{id}/backtest` | 策略实例快速回测 | 是 |
 
 ---
 
-### D.8 系统管理
+### D.3c 策略组合（前缀：`/api/v1`）
 
-| 方法 | 路径 | 说明 |
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/strategy/combos` | 策略组合列表 | 是 |
+| POST | `/strategy/combos` | 创建策略组合 | 是 |
+| DELETE | `/strategy/combos/{id}` | 删除策略组合 | 是 |
+
+---
+
+### D.3d 自定义策略（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| POST | `/custom_strategy/save` | 保存自定义策略代码 | 是 |
+| POST | `/custom_strategy/{id}/verify` | 验证策略语法 | 是 |
+| POST | `/custom_strategy/{id}/deploy` | 部署策略到环境 | 是 |
+
+---
+
+### D.4 回测管理（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| POST | `/backtest/tasks` | 创建回测任务 | 是 |
+| GET | `/backtest/tasks` | 回测任务列表（按用户/实例筛选） | 是 |
+| GET | `/backtest/tasks/{task_id}` | 回测详情（含完整结果 JSON + 交易明细） | 是 |
+| DELETE | `/backtest/tasks/{task_id}` | 删除回测任务（级联删除交易明细） | 是 |
+| GET | `/backtest/tasks/{task_id}/report` | 生成回测报告 HTML | 是 |
+
+---
+
+### D.5 参数优化（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| POST | `/optimizer/run` | 执行参数优化（Optuna） | 是 |
+| GET | `/optimizer/history` | 优化历史（按品种筛选） | 是 |
+| POST | `/optimizer/portfolio` | 组合优化（最大夏普/最小波动） | 是 |
+
+---
+
+### D.6 因子研究（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/factor/list` | 因子库列表（按分类筛选） | 否 |
+| GET | `/factor/{factor_name}` | 因子详情 | 否 |
+| POST | `/factor/register` | 注册自定义因子 | 否 |
+| POST | `/factor/evaluate` | 评估因子有效性（IC/IR/分组收益） | 否 |
+| GET | `/factor/builtin/technical` | 获取内置技术因子（17个） | 否 |
+| GET | `/factor/builtin/fundamental` | 获取内置基本面因子（16个） | 否 |
+
+---
+
+### D.7 交易管理（前缀：`/api/v1`）
+
+#### D.7.1 交易模板
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/admin/trade/templates` | 交易模板列表 | 是 |
+| POST | `/admin/trade/templates` | 创建交易模板 | 是 |
+| DELETE | `/admin/trade/templates/{id}` | 删除交易模板 | 是 |
+
+#### D.7.2 账户管理
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/accounts/list` | 账户列表 | 是 |
+| POST | `/accounts/create` | 创建账户（含凭证加密） | 是 |
+
+#### D.7.3 交易计划
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/admin/trade/plans` | 交易计划列表 | 是 |
+| POST | `/admin/trade/plans` | 创建交易计划 | 是 |
+| GET | `/admin/trade/plans/{id}` | 计划详情 | 是 |
+| POST | `/admin/trade/plans/{id}/{action}` | 计划操作（start/pause/resume/stop） | 是 |
+
+#### D.7.4 交易信号
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/admin/trade/signals` | 信号列表（按状态/计划/品种筛选） | 是 |
+| POST | `/admin/trade/signals/{id}/approve` | 批准信号 | 是 |
+| POST | `/admin/trade/signals/{id}/reject` | 拒绝信号 | 是 |
+| PUT | `/admin/trade/signals/{id}` | 修改信号 | 是 |
+| POST | `/admin/trade/signals/batch-approve` | 批量批准 | 是 |
+| POST | `/admin/trade/signals/batch-reject` | 批量拒绝 | 是 |
+
+#### D.7.5 订单管理
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/orders/list` | 订单列表（OMS） | 是 |
+| POST | `/orders/create` | 手动下单 | 是 |
+| DELETE | `/orders/{order_id}` | 撤销订单 | 是 |
+
+#### D.7.6 持仓管理
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/positions/list` | 持仓列表 | 是 |
+| POST | `/positions/close` | 平仓 | 是 |
+
+#### D.7.7 成交明细
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/admin/trade/executions` | 成交明细查询（按时间/品种/方向/计划筛选） | 是 |
+
+---
+
+### D.8 风控管理（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/risk/rules` | 风控规则列表 | 是 |
+| POST | `/risk/rules` | 创建风控规则 | 是 |
+| POST | `/risk/rules/{id}/enable` | 启用风控规则 | 是 |
+| POST | `/risk/rules/{id}/disable` | 禁用风控规则 | 是 |
+| DELETE | `/risk/rules/{id}` | 删除风控规则 | 是 |
+| GET | `/risk/monitor` | 风险监控数据 | 是 |
+| GET | `/risk/circuit-breaker` | 熔断规则列表 | 是 |
+| POST | `/risk/circuit-breaker` | 创建熔断规则 | 是 |
+| POST | `/risk/circuit-breaker/{id}/reset` | 重置熔断规则 | 是 |
+
+---
+
+### D.9 投资组合与归因（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/portfolio/summary` | 投资组合摘要 | 是 |
+| GET | `/portfolio/equity` | 权益曲线（按天数） | 是 |
+| GET | `/attribution/data` | 归因分析报告 | 是 |
+
+---
+
+### D.10 报告管理（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| POST | `/report/generate` | 生成报告 | 是 |
+| GET | `/report/list` | 报告列表 | 是 |
+| GET | `/report/schedules` | 报告定时任务列表 | 是 |
+| POST | `/report/schedule` | 创建报告定时任务 | 是 |
+| DELETE | `/report/schedule/{id}` | 删除报告定时任务 | 是 |
+
+---
+
+### D.11 配置管理（前缀：`/api/v1`）
+
+#### D.11.1 数据源管理
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/config/datasources` | 数据源列表（含状态） | 是 |
+| POST | `/config/datasources/{name}/check` | 测试数据源连接 | 是 |
+| POST | `/config/datasources/{name}/enable` | 启用数据源 | 是 |
+| POST | `/config/datasources/{name}/disable` | 禁用数据源 | 是 |
+| PUT | `/config/datasources/{name}/config` | 保存数据源配置 | 是 |
+| GET | `/config/datasources/{name}/config-template` | 获取数据源配置模板 | 是 |
+
+#### D.11.2 交易接口管理
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/config/trading_interfaces` | 交易接口列表（含状态） | 是 |
+| POST | `/config/trading_interfaces/{name}/check` | 测试交易接口连接 | 是 |
+| PUT | `/config/trading_interfaces/{name}/config` | 保存交易接口配置 | 是 |
+| GET | `/config/trading_interfaces/{name}/config-template` | 获取交易接口配置模板 | 是 |
+
+#### D.11.3 交易接口配置（CRUD）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/admin/trading-interface-configs` | 交易接口配置列表 | 是 |
+| POST | `/admin/trading-interface-configs` | 创建交易接口配置 | 是 |
+| PUT | `/admin/trading-interface-configs/{id}` | 更新交易接口配置 | 是 |
+| DELETE | `/admin/trading-interface-configs/{id}` | 删除交易接口配置 | 是 |
+
+#### D.11.4 网关优先级
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/admin/gateway/priorities` | 网关优先级配置 | 是 |
+| POST | `/admin/gateway/priorities` | 保存网关优先级 | 是 |
+| GET | `/admin/gateway/routing-status` | 网关路由状态 | 是 |
+| GET | `/admin/gateway/default-priorities` | 网关默认优先级 | 是 |
+| POST | `/admin/gateway/reset-priorities` | 重置网关优先级 | 是 |
+
+#### D.11.5 第三方凭证
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/config/third_party/list` | 第三方凭证列表 | 是 |
+| POST | `/config/third_party/save` | 保存第三方凭证 | 是 |
+| DELETE | `/config/third_party/{id}` | 删除第三方凭证 | 是 |
+
+---
+
+### D.12 品种与搜索（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/symbol/list` | 品种代码列表 | 否 |
+| GET | `/symbol-search/search` | 智能品种搜索 | 否 |
+| GET | `/symbol-search/resolve` | 解析品种代码 | 否 |
+| GET | `/symbol-search/main-contract` | 查询主力合约 | 否 |
+| GET | `/symbol-search/data-sources` | 查询品种可用数据源 | 否 |
+
+---
+
+### D.13 费用计算（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/fee/calculate` | 计算交易手续费 | 是 |
+| GET | `/fee/config` | 手续费配置查询 | 是 |
+
+---
+
+### D.14 消息通知（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/notification/list` | 通知列表 | 是 |
+| POST | `/notification/read` | 标记已读 | 是 |
+
+---
+
+### D.15 策略导出（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| POST | `/export/strategy` | 导出策略配置 | 是 |
+
+---
+
+### D.16 审计日志（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/audit/logs` | 审计日志查询（分页） | 是 |
+
+---
+
+### D.17 健康检查（前缀：`/api/v1`）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/health/check` | 系统健康检查 | 否 |
+
+---
+
+### D.18 管理后台汇总（前缀：`/api/v1/admin`）
+
+管理后台 API 为前端 Vue3 提供一站式数据接口，复用 v1 业务逻辑层。除上列 `/admin/trade/*`、`/admin/trading-interface-configs`、`/admin/gateway/*` 外，还包括：
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/admin/dashboard/stats` | 仪表盘统计数据 | 是 |
+| GET | `/admin/dashboard/returns` | 仪表盘收益曲线 | 是 |
+| GET | `/admin/dashboard/allocation` | 仪表盘资产配置 | 是 |
+| GET | `/admin/market/indices` | 重要股指行情 | 是 |
+| GET | `/admin/market/data` | 行情列表（分页） | 是 |
+| POST | `/admin/market/batch-tick` | 批量实时行情 | 是 |
+| GET | `/admin/market/sectors` | 市场板块树 | 是 |
+| GET | `/admin/market/ai-analysis/{symbol}` | AI解盘分析 | 是 |
+| GET | `/admin/kline/data` | K线数据（管理端） | 是 |
+| GET | `/admin/kline/tick/{symbol}` | 品种实时Tick | 是 |
+| GET | `/admin/strategy/list` | 策略列表 | 是 |
+| POST | `/admin/strategy/{id}/{action}` | 策略操作（start/stop/pause/resume） | 是 |
+| GET | `/admin/strategy/plugins` | 策略插件 | 是 |
+| GET | `/admin/strategy/instances` | 策略实例列表 | 是 |
+| POST | `/admin/strategy/instances` | 创建策略实例 | 是 |
+| PUT | `/admin/strategy/instances/{id}` | 更新策略实例 | 是 |
+| DELETE | `/admin/strategy/instances/{id}` | 删除策略实例 | 是 |
+| GET | `/admin/strategy/combos` | 策略组合列表 | 是 |
+| POST | `/admin/strategy/combos` | 创建策略组合 | 是 |
+| DELETE | `/admin/strategy/combos/{id}` | 删除策略组合 | 是 |
+| POST | `/admin/custom-strategy/save` | 保存自定义策略 | 是 |
+| POST | `/admin/custom-strategy/{id}/verify` | 验证自定义策略 | 是 |
+| POST | `/admin/custom-strategy/{id}/deploy` | 部署自定义策略 | 是 |
+| POST | `/admin/backtest/run` | 执行回测 | 是 |
+| GET | `/admin/backtest/tasks` | 回测任务列表 | 是 |
+| POST | `/admin/optimizer/run` | 执行参数优化 | 是 |
+| GET | `/admin/optimizer/history` | 优化历史 | 是 |
+| GET | `/admin/portfolio/summary` | 投资组合摘要 | 是 |
+| GET | `/admin/portfolio/equity` | 权益曲线 | 是 |
+| GET | `/admin/attribution/data` | 归因分析 | 是 |
+| GET | `/admin/risk/rules` | 风控规则列表 | 是 |
+| POST | `/admin/risk/rules` | 创建风控规则 | 是 |
+| POST | `/admin/risk/rules/{id}/enable` | 启用风控规则 | 是 |
+| POST | `/admin/risk/rules/{id}/disable` | 禁用风控规则 | 是 |
+| DELETE | `/admin/risk/rules/{id}` | 删除风控规则 | 是 |
+| GET | `/admin/risk/monitor` | 风险监控 | 是 |
+| GET | `/admin/risk/circuit-breaker` | 熔断规则列表 | 是 |
+| POST | `/admin/risk/circuit-breaker` | 创建熔断规则 | 是 |
+| POST | `/admin/risk/circuit-breaker/{id}/reset` | 重置熔断规则 | 是 |
+| POST | `/admin/report/generate` | 生成报告 | 是 |
+| GET | `/admin/report/list` | 报告列表 | 是 |
+| GET | `/admin/report/schedules` | 定时报告列表 | 是 |
+| POST | `/admin/report/schedule` | 创建定时报告 | 是 |
+| DELETE | `/admin/report/schedule/{id}` | 删除定时报告 | 是 |
+| GET | `/admin/config/list` | 系统配置 | 是 |
+| GET | `/admin/datasource/list` | 数据源列表 | 是 |
+| POST | `/admin/datasource/{name}/check` | 测试数据源 | 是 |
+| POST | `/admin/datasource/{name}/enable` | 启用数据源 | 是 |
+| POST | `/admin/datasource/{name}/disable` | 禁用数据源 | 是 |
+| PUT | `/admin/datasource/{name}/config` | 保存数据源配置 | 是 |
+| GET | `/admin/datasource/{name}/config-template` | 数据源配置模板 | 是 |
+| GET | `/admin/trading-interface/list` | 交易接口列表 | 是 |
+| POST | `/admin/trading-interface/{name}/check` | 测试交易接口 | 是 |
+| PUT | `/admin/trading-interface/{name}/config` | 保存交易接口配置 | 是 |
+| GET | `/admin/trading-interface/{name}/config-template` | 交易接口配置模板 | 是 |
+| GET | `/admin/third-party/list` | 第三方凭证列表 | 是 |
+| POST | `/admin/third-party/save` | 保存第三方凭证 | 是 |
+| DELETE | `/admin/third-party/{id}` | 删除第三方凭证 | 是 |
+| GET | `/admin/factor/list` | 因子列表 | 是 |
+| POST | `/admin/factor/evaluate` | 评估因子 | 是 |
+| POST | `/admin/factor/register` | 注册因子 | 是 |
+| GET | `/admin/account/list` | 账户列表 | 是 |
+| GET | `/admin/order/list` | 订单列表 | 是 |
+| GET | `/admin/position/list` | 持仓列表 | 是 |
+| GET | `/admin/notification/list` | 通知列表 | 是 |
+| GET | `/admin/audit/list` | 审计日志 | 是 |
+| POST | `/admin/export` | 策略导出 | 是 |
+| GET | `/admin/ai/models/external` | 外部AI模型列表 | 是 |
+| POST | `/admin/ai/models/external` | 添加外部AI模型 | 是 |
+| DELETE | `/admin/ai/models/external/{id}` | 删除外部AI模型 | 是 |
+
+---
+
+### D.19 WebSocket 端点汇总
+
+| 协议 | 路径 | 说明 |
 |------|------|------|
-| GET/POST/PUT/DELETE | `/admin/users` | 用户CRUD |
-| GET/POST/PUT/DELETE | `/admin/roles` | 角色CRUD |
-| GET | `/admin/audit-logs` | 审计日志查询 |
+| WS | `/api/v1/ws/market/{symbol}` | 实时行情推送（10Hz），支持动态订阅/取消订阅 |
+| HTTP | `/api/v1/ws/subscriptions` | 查询当前订阅状态 |
+| HTTP | `/api/v1/ws/subscribe/{symbol}` | HTTP方式查看订阅信息（引导使用WS） |
+| HTTP | `/api/v1/ws/unsubscribe/{symbol}` | HTTP方式查看取消订阅信息 |
 
 ---
 

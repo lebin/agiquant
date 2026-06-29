@@ -91,7 +91,7 @@ async def list_accounts(
 
     # 从数据库查询（仅当前用户）
     rows = db_manager.fetch_all(text("""
-        SELECT id, name, account_type, broker, account_number, status, 
+        SELECT id, name, account_type, account_mode, broker, account_number, status, 
                balance, available, frozen, margin_used, last_connection, created_at, updated_at
         FROM funding_accounts 
         WHERE user_id = :user_id
