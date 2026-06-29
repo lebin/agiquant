@@ -92,15 +92,6 @@ class Settings(BaseSettings):
         env="STRATEGY_PLUGIN_DIR"
     )
 
-    # ==================== 内置数据源配置 ====================
-    # 历史数据仿真开关（合规模式），默认关闭
-    # true: 对历史数据进行仿真加工（无法还原原始数据，满足合规要求）
-    # false: 直接返回原始CSV数据（默认）
-    HISTORY_DATA_SIMULATION_ENABLED: bool = Field(
-        default=False,
-        env="HISTORY_DATA_SIMULATION_ENABLED"
-    )
-
     # ==================== CTP 配置 ====================
     CTP_TD_ADDRESS: str = Field(default="", env="CTP_TD_ADDRESS")
     CTP_MD_ADDRESS: str = Field(default="", env="CTP_MD_ADDRESS")

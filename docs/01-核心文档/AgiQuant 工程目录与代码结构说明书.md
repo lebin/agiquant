@@ -217,11 +217,8 @@ src/
 │   │   └── local_data/               # 本地K线数据模块
 │   │       ├── __init__.py
 │   │       ├── data_loader.py        # 本地K线加载器
-│   │       ├── data_simulator.py     # K线仿真引擎
-│   │       ├── data_generator.py     # 模拟数据生成器
 │   │       ├── data_writer.py        # CSV数据写入器
 │   │       ├── data_updater.py       # 数据更新器
-│   │       ├── realtime_simulator.py # 实时行情仿真器
 │   │       ├── kline_convert.py      # K线周期转换
 │   │       ├── kline_download.py     # K线数据下载
 │   │       ├── main_future.py        # 主力合约管理
@@ -674,7 +671,6 @@ data/
 | `DATABASE_URL` | `sqlite:///data/trading.db` | 数据库连接 |
 | `AITRADING_MASTER_KEY` | - | AES-256-GCM 主密钥 |
 | `JWT_SECRET` | - | JWT 密钥（认证） |
-| `HISTORY_DATA_SIMULATION_ENABLED` | `true` | 历史数据仿真开关 |
 | `DATA_ROOT` | `data/` | 数据存储根目录 |
 | `STRATEGY_PLUGIN_DIR` | `src/strategies` | 策略插件目录 |
 | `FASTAPI_BASE_URL` | `http://localhost:8000/api/v1` | FastAPI 服务地址 |

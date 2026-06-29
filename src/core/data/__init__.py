@@ -19,8 +19,7 @@
 
 内置数据源（builtin）：
 - 完全自包含，无任何外部依赖
-- 历史数据支持仿真加工（合规模式，默认关闭）
-- 实时行情基于最后交易日仿真生成
+- 历史K线和实时行情永不生成模拟数据
 """
 
 # ==================== 核心基础类 ====================
@@ -33,10 +32,7 @@ from .builtin_adapter import BuiltinDataSource
 
 # ==================== 本地数据模块（无第三方依赖） ====================
 from .local_data.data_loader import BuiltinDataLoader
-from .local_data.data_simulator import KLineSimulator
-from .local_data.data_generator import DataGenerator
 from .local_data.data_writer import DataWriter
-from .local_data.realtime_simulator import RealtimeSimulator
 
 # ==================== 导出列表 ====================
 __all__ = [
@@ -48,10 +44,7 @@ __all__ = [
     # 内置数据源
     'BuiltinDataSource',
     'BuiltinDataLoader',
-    'KLineSimulator',
-    'DataGenerator',
     'DataWriter',
-    'RealtimeSimulator',
 ]
 
 # ==================== 注意 ====================

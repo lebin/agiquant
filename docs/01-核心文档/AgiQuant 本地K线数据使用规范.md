@@ -287,15 +287,12 @@
 | 模块 | 文件 | 功能 |
 |------|------|------|
 | 数据加载 | `data_loader.py` | 从CSV文件加载K线数据到 DataFrame |
-| 数据生成 | `data_generator.py` | 生成模拟K线数据 |
-| 数据仿真 | `data_simulator.py` | 仿真历史行情回放 |
 | 数据写入 | `data_writer.py` | 将数据写入CSV文件 |
 | 数据更新 | `data_updater.py` | 增量更新本地K线数据 |
 | 周期转换 | `kline_convert.py` | K线周期转换（1m→1d等17种周期） |
 | K线下载 | `kline_download.py` | 从外部数据源下载K线 |
 | 主力合约 | `main_future.py` | 主力合约切换管理 |
 | 分红更新 | `equity_update.py` | 股票分红送股数据更新 |
-| 实时仿真 | `realtime_simulator.py` | 基于历史数据的实时行情仿真 |
 
 > **注意**：`simulated_adapter.py` 已重命名为 `builtin_adapter.py`，旧文件保留为 `.bak` 备份。
 

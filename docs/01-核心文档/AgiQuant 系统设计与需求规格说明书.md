@@ -617,8 +617,8 @@ class BaseDataSource(ABC):
 
 为保证系统在无任何第三方依赖时仍可运行，内置了 `BuiltinDataSource` 作为终极兜底：
 
-- **历史数据**：从本地 CSV 文件加载，支持合规仿真加工模式
-- **实时行情**：通过 `RealtimeSimulator` 的 OU 随机过程仿真生成
+- **历史数据**：从本地 CSV 文件加载
+- **实时行情**：无外部数据源时返回空行情标记，不生成模拟数据
 - **零外部依赖**：`check_health()` 始终返回 `True`
 
 ---

@@ -8,29 +8,23 @@
 
 功能：
 1. 从本地 CSV 文件加载历史 K 线数据
-2. K线仿真引擎（合规模式，默认关闭）
-3. 生成模拟数据（备用模板）
-4. 写入 CSV 数据文件
-5. 实时行情仿真（完全自包含）
-6. K线数据下载（各交易所官网 + 搜狐/腾讯）
-7. K线数据转换与标准化
-8. 除权除息数据更新
-9. 期货主力合约判断
-10. 数据更新统一调度
+2. 写入 CSV 数据文件
+3. K线数据下载（各交易所官网 + 搜狐/腾讯）
+4. K线数据转换与标准化
+5. 除权除息数据更新
+6. 期货主力合约判断
+7. 数据更新统一调度
 
 设计原则：
 - 所有功能不依赖任何第三方数据源 SDK
 - 仅使用 Python 标准库和 pandas
 - 开箱即用，无需额外配置
-- 合规模式确保数据不可逆向还原
+- 历史K线和实时行情永不生成模拟数据
 """
 
 # 原有内置数据模块
 from .data_loader import BuiltinDataLoader
-from .data_simulator import KLineSimulator
-from .data_generator import DataGenerator
 from .data_writer import DataWriter
-from .realtime_simulator import RealtimeSimulator
 
 # K线下载
 from .kline_download import (
@@ -68,10 +62,7 @@ from .data_updater import DataUpdater
 __all__ = [
     # 原有
     'BuiltinDataLoader',
-    'KLineSimulator',
-    'DataGenerator',
     'DataWriter',
-    'RealtimeSimulator',
     # 下载
     'download_kline', 'download_future_klines',
     'download_today_stock_kline', 'download_today_zs_kline',

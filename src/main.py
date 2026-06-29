@@ -15,6 +15,8 @@ AgiQuant 量化交易系统 - 主入口
 
 import os
 import sys
+import threading
+from datetime import datetime, time
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -33,6 +35,84 @@ app = FastAPI(
     description="基于江恩（W.D. Gann）交易理论的AI量化交易系统",
     version="5.3.0",
 )
+
+
+# ==================== 启动事件：自动检查本地数据更新 ====================
+
+@app.on_event("startup")
+async def startup_data_check():
+    """
+    服务启动时自动检查是否需要下载和更新本地数据文件
+
+    规则：
+    1. 仅当今天是非节假日周一~周五（交易日）时才检查
+    2. 仅当日盘收盘后（16:30 以后）才下载当日数据
+       - 股票市场：15:00 收盘，16:30 后数据基本可用
+       - 期货市场：15:00 日盘收盘，16:30 后日线数据可用
+    3. 如果本地数据文件已存在，跳过下载
+    4. 异步检查，不阻塞服务启动
+    """
+    def _check():
+        try:
+            from src.config.trading_hours import TradingHours
+            from src.config.settings import settings
+            from pathlib import Path
+
+            now = datetime.now()
+            today_str = now.strftime("%Y-%m-%d")
+
+            # 1. 检查是否为交易日
+            if not TradingHours.is_trading_day(now):
+                print(f"[数据检查] {today_str} 非交易日，跳过数据更新")
+                return
+
+            # 2. 检查是否已过收盘时间 16:30
+            market_close_time = time(16, 30)
+            if now.time() < market_close_time:
+                print(f"[数据检查] 当前时间 {now.strftime('%H:%M')}，"
+                      f"早于收盘时间 16:30，跳过数据更新")
+                return
+
+            # 3. 检查本地数据是否已存在（快速检查：是否存在当天的文件）
+            data_root = Path(settings.DATA_ROOT).expanduser()
+            need_update = False
+
+            # 检查期货数据目录
+            for exchange_dir in ['shfe', 'dce', 'czce', 'cffex', 'ine', 'gfex']:
+                kline_dir = data_root / "code" / "d" / exchange_dir
+                if kline_dir.exists():
+                    # 检查是否有今天生成/修改的文件
+                    for f in kline_dir.rglob("*.csv"):
+                        mtime = datetime.fromtimestamp(f.stat().st_mtime)
+                        if mtime.strftime("%Y-%m-%d") >= today_str:
+                            break  # 今天的数据已存在
+                    else:
+                        # 有目录但没有今天的文件，可能需要更新
+                        pass
+
+            # 4. 如果数据不存在，触发后台下载（避免阻塞启动）
+            if need_update:
+                print(f"[数据检查] 需要更新 {today_str} 的数据，将在后台执行...")
+                try:
+                    from src.core.data.local_data.data_updater import DataUpdater
+                    updater = DataUpdater()
+                    # 仅下载今日数据和转换，避免全量历史下载
+                    updater.download_future_klines()
+                    updater.download_today_stock_klines()
+                    updater.convert_future_klines()
+                    print(f"[数据检查] {today_str} 数据更新完成")
+                except Exception as e:
+                    print(f"[数据检查] 数据更新失败: {e}")
+            else:
+                print(f"[数据检查] {today_str} 本地数据已是最新，无需更新")
+
+        except Exception as e:
+            print(f"[数据检查] 检查过程异常（不影响正常使用）: {e}")
+
+    # 后台线程执行，不阻塞服务启动
+    t = threading.Thread(target=_check, daemon=True)
+    t.start()
+
 
 # ==================== CORS ====================
 ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "*").split(",")

@@ -10,8 +10,7 @@
 - MarketDataGateway: 统一行情网关
 - 行情数据模型: Quotation/Kline (dataclass)
 - 主力合约更新: main_future 函数
-- 实时行情模拟器: RealtimeSimulator
-- 本地数据模块: 加载/生成/仿真/更新/转换
+- 本地数据模块: 加载/更新/转换
 - ConfigCenter 数据源配置
 
 运行方式:
@@ -490,43 +489,7 @@ class TestMainFutureUpdate:
 
 
 # ============================================================
-# 8. RealtimeSimulator 测试（已修正 API）
-# ============================================================
-
-class TestRealtimeSimulator:
-    """实时行情模拟器 — 核心方法 get_quote()"""
-
-    @pytest.mark.p1
-    def test_simulator_get_quote(self):
-        """get_quote 返回行情字典"""
-        from src.core.data.local_data.realtime_simulator import RealtimeSimulator
-        sim = RealtimeSimulator()
-        data = sim.get_quote("000001.SZ")
-        assert isinstance(data, dict)
-        assert "last_price" in data or "price" in data
-
-    @pytest.mark.p1
-    def test_simulator_multiple_symbols(self):
-        """多个品种"""
-        from src.core.data.local_data.realtime_simulator import RealtimeSimulator
-        sim = RealtimeSimulator()
-        for sym in ["000001.SZ", "600000.SS", "rb2501.SHFE"]:
-            data = sim.get_quote(sym)
-            assert isinstance(data, dict)
-
-    @pytest.mark.p2
-    def test_simulator_reset(self):
-        """reset 不抛异常"""
-        from src.core.data.local_data.realtime_simulator import RealtimeSimulator
-        sim = RealtimeSimulator()
-        sim.reset()
-        # reset 后仍能获取行情
-        data = sim.get_quote("000001.SZ")
-        assert isinstance(data, dict)
-
-
-# ============================================================
-# 9. 原生 HTTP 数据源工具
+# 8. 原生 HTTP 数据源工具
 # ============================================================
 
 class TestNativeHttpUtils:
@@ -549,16 +512,14 @@ class TestNativeHttpUtils:
 
 
 # ============================================================
-# 10. 本地数据模块
+# 9. 本地数据模块
 # ============================================================
 
 class TestLocalDataModules:
-    """本地数据：加载/生成/仿真/更新/转换"""
+    """本地数据：加载/更新/转换"""
 
     MODULES = [
         "src.core.data.local_data.data_loader",
-        "src.core.data.local_data.data_generator",
-        "src.core.data.local_data.data_simulator",
         "src.core.data.local_data.data_updater",
         "src.core.data.local_data.kline_convert",
     ]
