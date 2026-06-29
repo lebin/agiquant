@@ -36,7 +36,7 @@ class BuiltinDataLoader:
                   end_time: Optional[str] = None,
                   fields: Optional[List[str]] = None) -> pd.DataFrame:
         """
-        加载原始数据（不进行合规加工）
+        加载原始数据
 
         此方法直接返回原始CSV数据，不进行合规加工。
         用户数据应通过 SimulatedAdapter.get_history() 获取。
