@@ -33,6 +33,7 @@ from decimal import Decimal, ROUND_HALF_UP, ROUND_DOWN
 from typing import List, Optional
 from urllib import request as urllib_request
 
+from src.core.data.local_data.kline_download import _get_last_trade_day_close_time
 from src.core.data.quotation import Quotation, ZERO, YB, WF1, _dec, _calc_rate
 from src.core.utils.logger import logger
 
@@ -113,8 +114,8 @@ def _convert_index_quotation(item: str, quote_time: Optional[datetime] = None) -
         return None
 
     q = Quotation()
-    # 优先使用搜狐返回的行情更新时间，回退到本地时间
-    q.date = quote_time or datetime.now()
+    # 优先使用搜狐返回的行情更新时间，回退到国内最后交易日收盘时间
+    q.date = quote_time or _get_last_trade_day_close_time()
     q.exchange = "idx"
     q.sec_type = "i"
     q.sec_code = d[IDX_IDX_CODE]
