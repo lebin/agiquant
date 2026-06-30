@@ -83,10 +83,95 @@ class SymbolRegistry:
         # 按交易所分类（期货用）
         self._by_exchange: Dict[str, List[str]] = {}
 
+        # 交易所→品种代码大小写约定（从文件系统自动检测，懒加载）
+        # True = 该交易所品种代码使用大写，False = 小写
+        self._futures_exchange_case_upper: Optional[Dict[str, bool]] = None
+
         self._loaded = False
 
         # 懒加载：首次调用时加载
         logger.debug("品种注册表初始化完成（懒加载模式）")
+
+    def _detect_exchange_case_convention(self) -> Dict[str, bool]:
+        """
+        自动检测各期货交易所的品种代码大小写约定。
+
+        通过检查本地数据目录中第一个子目录/文件的命名方式来判断：
+        - cffex -> IC → uppercase
+        - czce  -> AP → uppercase
+        - dce   -> a  → lowercase
+        - shfe  -> ad → lowercase
+
+        Returns:
+            {交易所大写代码: True=使用大写, False=使用小写}
+        """
+        if self._futures_exchange_case_upper is not None:
+            return self._futures_exchange_case_upper
+
+        result = {}
+        code_d_dir = self.data_root / "code" / "d"
+
+        if not code_d_dir.exists():
+            logger.debug("数据目录不存在，无法自动检测交易所大小写约定，使用默认规则")
+            # 回退默认规则（从 future_config.csv 交易所推断，CZCE/CFFEX 大写）
+            result = {'CZCE': True, 'CFFEX': True}
+            self._futures_exchange_case_upper = result
+            return result
+
+        # 交易所目录名→标准大写代码的映射
+        _EX_DIR_MAP = {
+            'shfe': 'SHFE', 'dce': 'DCE', 'czce': 'CZCE',
+            'cffex': 'CFFEX', 'ine': 'INE', 'gfex': 'GFEX',
+        }
+
+        for dir_name, ex_code in _EX_DIR_MAP.items():
+            ex_path = code_d_dir / dir_name
+            if not ex_path.exists() or not ex_path.is_dir():
+                continue
+            try:
+                # 检查第一个子目录的名称，判断是否包含大写字母
+                sub_items = sorted([p.name for p in ex_path.iterdir() if p.is_dir()])
+                if sub_items:
+                    first = sub_items[0]
+                    # 如果有任何ASCII大写字母，说明该交易所使用大写
+                    is_upper = any(c.isupper() for c in first)
+                    result[ex_code] = is_upper
+                else:
+                    # 没有子目录，无法判断，跳过
+                    pass
+            except (OSError, PermissionError):
+                pass
+
+        if not result:
+            # 完全没有检测到任何交易所，使用默认规则
+            result = {'CZCE': True, 'CFFEX': True}
+
+        self._futures_exchange_case_upper = result
+        logger.debug(f"交易所大小写约定（自动检测）: {result}")
+        return result
+
+    def _normalize_futures_code(self, code: str, exchange: str) -> str:
+        """
+        根据交易所约定标准化品种代码的大小写。
+
+        Args:
+            code: 原始品种代码（如 JM, rm, IF）
+            exchange: 交易所代码（如 DCE, CZCE, CFFEX）
+
+        Returns:
+            标准化大小写的品种代码（如 jm, RM, IF）
+        """
+        case_map = self._detect_exchange_case_convention()
+        is_upper = case_map.get(exchange, False)
+        if is_upper:
+            return code.upper()
+        else:
+            return code.lower()
+
+    def is_exchange_uppercase(self, exchange: str) -> bool:
+        """判断某交易所的品种代码是否使用大写"""
+        case_map = self._detect_exchange_case_convention()
+        return case_map.get(exchange.upper(), False)
 
     def _ensure_loaded(self):
         """确保数据已加载"""
@@ -224,11 +309,14 @@ class SymbolRegistry:
             logger.error(f"加载基金映射失败: {e}")
 
     def _load_futures(self):
-        """加载期货品种"""
+        """加载期货品种（品种代码大小写依据交易所约定自动标准化）"""
         file_path = self.base_dir / "future_config.csv"
         if not file_path.exists():
             logger.warning(f"期货配置文件不存在: {file_path}")
             return
+
+        # 提前触发大小写约定检测（基于文件系统）
+        case_map = self._detect_exchange_case_convention()
 
         try:
             with open(file_path, 'r', encoding='utf-8') as f:
@@ -236,22 +324,25 @@ class SymbolRegistry:
                 for row in reader:
                     code = row.get('品种代码', '').strip()
                     name = row.get('品种名称', '').strip()
-                    exchange = row.get('交易所代码', '').strip()
+                    exchange_raw = row.get('交易所代码', '').strip()
                     status = row.get('交易状态', 'E').strip()
 
                     if not code:
                         continue
 
-                    # 期货代码统一小写
-                    code = code.lower()
+                    exchange = exchange_raw.upper()
 
-                    full_symbol = f"{code}.{exchange.upper()}"
+                    # 根据交易所约定标准化品种代码大小写
+                    # （不从 CSV 中 Code 的大小写，而依据文件系统实际情况）
+                    code = self._normalize_futures_code(code, exchange)
+
+                    full_symbol = f"{code}.{exchange}"
 
                     info = SymbolInfo(
                         code=code,
                         name=name or code.upper(),
                         market='futures',
-                        exchange=exchange.upper(),
+                        exchange=exchange,
                         status=status,
                         full_symbol=full_symbol,
                     )
@@ -259,11 +350,10 @@ class SymbolRegistry:
                     self._full_symbols[full_symbol] = info
                     self._by_market['futures'].append(code)
 
-                    # 按交易所分类（统一大写）
-                    ex_key = exchange.upper()
-                    if ex_key not in self._by_exchange:
-                        self._by_exchange[ex_key] = []
-                    self._by_exchange[ex_key].append(code)
+                    # 按交易所分类
+                    if exchange not in self._by_exchange:
+                        self._by_exchange[exchange] = []
+                    self._by_exchange[exchange].append(code)
 
             logger.debug(f"加载期货: {len(self._by_market['futures'])} 条")
 
@@ -313,10 +403,27 @@ class SymbolRegistry:
 
     # ==================== 查询接口 ====================
 
+    def _get_symbol_ci(self, code: str) -> Optional[SymbolInfo]:
+        """
+        大小写不敏感地获取品种信息。
+
+        因为不同交易所的品种代码大小写约定不同（如 DCE 的 jm、CZCE 的 RM），
+        查找时需要忽略大小写差异。
+        """
+        result = self._symbols.get(code)
+        if result:
+            return result
+        # 回退：大小写不敏感查找
+        code_lower = code.lower()
+        for key, info in self._symbols.items():
+            if key.lower() == code_lower:
+                return info
+        return None
+
     def get_symbol(self, code: str) -> Optional[SymbolInfo]:
-        """根据代码获取品种信息"""
+        """根据代码获取品种信息（大小写不敏感）"""
         self._ensure_loaded()
-        return self._symbols.get(code)
+        return self._get_symbol_ci(code)
 
     def get_symbol_by_full(self, full_symbol: str) -> Optional[SymbolInfo]:
         """根据完整代码获取品种信息"""
@@ -374,8 +481,8 @@ class SymbolRegistry:
             result['market'] = info.market
             return result
 
-        # 2. 尝试直接匹配 code（如 jm, 000001）
-        info = self._symbols.get(symbol.lower())
+        # 2. 尝试直接匹配 code（如 jm, 000001），大小写不敏感
+        info = self._get_symbol_ci(symbol)
         if info:
             result['prod_code'] = info.code
             result['full_symbol'] = info.full_symbol
@@ -386,23 +493,30 @@ class SymbolRegistry:
 
         # 3. 解析 "品种代码+数字" 格式（期货合约代码）
         #    如 jm2609, jm09, rb2501, cf509
+        #    特殊：jm00 → 价格加权指数，不展开年份
+        #    品种代码大小写依据 registry 中存储的正确大小写（由交易所约定决定）
         match = re.match(r'^([a-zA-Z]+)(\d+)$', symbol)
         if match:
-            prod_code = match.group(1).lower()
+            prod_code_lookup = match.group(1)
             digits = match.group(2)
-            info = self._symbols.get(prod_code)
+            info = self._get_symbol_ci(prod_code_lookup)
             if info and info.market == 'futures':
-                # 缩写展开：2位数字 → 4位数字（当前年份+月份）
+                # 使用 registry 中正确大小写的品种代码
+                prod_code = info.code
                 contract_code = None
-                if len(digits) == 2:
+                if digits == "00":
+                    # 加权指数代码，保持原样不展开（使用正确大小写）
+                    contract_code = f"{prod_code}00"
+                    result['was_expanded'] = False
+                elif len(digits) == 2:
                     year_suffix = str(datetime.now().year)[2:]  # "26"
                     contract_code = f"{prod_code}{year_suffix}{digits}"
                     result['was_expanded'] = True
                 elif len(digits) == 4:
                     contract_code = f"{prod_code}{digits}"
                 else:
-                    # 非标准长度，保持原样
-                    contract_code = symbol
+                    # 非标准长度，保持原样（但品种代码用正确大小写）
+                    contract_code = f"{prod_code}{digits}"
 
                 result['prod_code'] = prod_code
                 result['contract_code'] = contract_code
@@ -413,22 +527,29 @@ class SymbolRegistry:
                 return result
 
         # 4. 解析 "品种代码+数字.交易所" 格式（如 jm09.DCE）
+        #    特殊：jm00.DCE → 价格加权指数，不展开年份
         match = re.match(r'^([a-zA-Z]+)(\d+)\.(.+)$', symbol)
         if match:
-            prod_code = match.group(1).lower()
+            prod_code_lookup = match.group(1)
             digits = match.group(2)
             exchange = match.group(3).upper()
-            info = self._symbols.get(prod_code)
+            info = self._get_symbol_ci(prod_code_lookup)
             if info and info.market == 'futures':
+                # 使用 registry 中正确大小写的品种代码
+                prod_code = info.code
                 contract_code = None
-                if len(digits) == 2:
+                if digits == "00":
+                    # 加权指数代码，保持原样不展开（使用正确大小写）
+                    contract_code = f"{prod_code}00"
+                    result['was_expanded'] = False
+                elif len(digits) == 2:
                     year_suffix = str(datetime.now().year)[2:]
                     contract_code = f"{prod_code}{year_suffix}{digits}"
                     result['was_expanded'] = True
                 elif len(digits) == 4:
                     contract_code = f"{prod_code}{digits}"
                 else:
-                    contract_code = symbol
+                    contract_code = f"{prod_code}{digits}"
                 # 如果 input exchange 和注册的不一致，优先用注册的
                 final_exchange = info.exchange
 
@@ -439,6 +560,18 @@ class SymbolRegistry:
                 result['name'] = info.name
                 result['market'] = info.market
                 return result
+
+        # 5. 尝试非期货的 case-insensitive full_symbol 匹配
+        #    （如 JM2609.DCE → 虽不匹配小写 full_symbol，但已在 path 4 处理）
+        #    此处处理非期货情况
+        info = self._full_symbols.get(symbol.lower()) if symbol.isascii() else None
+        if info:
+            result['prod_code'] = info.code
+            result['full_symbol'] = info.full_symbol
+            result['exchange'] = info.exchange
+            result['name'] = info.name
+            result['market'] = info.market
+            return result
 
         return None
 

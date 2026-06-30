@@ -27,6 +27,7 @@
     指数(历史): xtquant > akshare > builtin
 """
 
+import os
 import time
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed

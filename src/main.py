@@ -175,6 +175,11 @@ else:
         return {"message": "AgiQuant API Server", "docs": "/docs"}
 
 # ==================== 启动 ====================
-if __name__ == "__main__":
+def start():
+    """启动 AgiQuant Web 服务（setup.py console_scripts 入口点）"""
     import uvicorn
     uvicorn.run("src.main:app", host="0.0.0.0", port=8000, reload=True)
+
+
+if __name__ == "__main__":
+    start()

@@ -18,6 +18,7 @@ src/admin/static/admin
 data/code/*
 data/last/*
 data/equity/*
+data/bak/*
 
 # Python
 __pycache__/

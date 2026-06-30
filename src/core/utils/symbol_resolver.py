@@ -164,15 +164,26 @@ class SymbolResolver:
         """
         获取期货品种的主力合约代码
 
-        格式：品种代码 + 年月（如 jm2501）
+        格式：品种代码 + 年月（如 jm2501, RM2501）
+        品种代码大小写依据 SymbolRegistry 中的正确约定
         """
+        # 从 registry 获取正确大小写的品种代码
+        try:
+            from src.core.utils.symbol_registry import SymbolRegistry
+            reg = SymbolRegistry()
+            prod_code_normalized = reg._normalize_futures_code(
+                prod_code, config.get('exchange', '').upper()
+            )
+        except Exception:
+            prod_code_normalized = prod_code
+
         now = datetime.now()
         year = now.year % 100  # 26
         month = now.month
 
         # 主力合约通常是当月或下月
         # 简化处理：使用当前年月
-        main_contract = f"{prod_code.lower()}{year:02d}{month:02d}"
+        main_contract = f"{prod_code_normalized}{year:02d}{month:02d}"
         return main_contract
 
     def _rank_results(self, results: List[Dict], keyword: str) -> List[Dict]:
@@ -301,10 +312,11 @@ class SymbolResolver:
         获取品种的主力合约代码
 
         Args:
-            prod_code: 品种代码（如 jm, rb）
+            prod_code: 品种代码（如 jm, rb, RM, IF）
 
         Returns:
-            主力合约代码（如 jm2501, rb2501）
+            主力合约代码（如 jm2501, rb2501, RM2501, IF2501）
+            品种代码大小写依据 SymbolRegistry 中的正确约定
         """
         try:
             manager = self._get_futures_manager()
@@ -314,9 +326,20 @@ class SymbolResolver:
         except Exception:
             pass
 
-        # 默认返回当前年月
+        # 默认返回当前年月（大小写依据 registry 约定）
+        try:
+            from src.core.utils.symbol_registry import SymbolRegistry
+            reg = SymbolRegistry()
+            # 尝试推断交易所
+            exchange = None
+            info = reg.resolve_symbol(prod_code)
+            if info:
+                exchange = info.get('exchange', '')
+            prod_code_cased = reg._normalize_futures_code(prod_code, exchange or '')
+        except Exception:
+            prod_code_cased = prod_code
         now = datetime.now()
-        return f"{prod_code.lower()}{now.year % 100:02d}{now.month:02d}"
+        return f"{prod_code_cased}{now.year % 100:02d}{now.month:02d}"
 
     def get_available_data_sources(self, symbol: str) -> List[Dict]:
         """获取品种可用的数据源列表"""

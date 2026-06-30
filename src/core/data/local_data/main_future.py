@@ -340,11 +340,20 @@ def get_main_future_contract(exchange: str, product_code: str,
 
 def get_last_main_future_contract(exchange: str,
                                    product_code: str) -> Optional[str]:
-    """获取品种的最新主力合约"""
+    """获取品种的最新主力合约（product_code 支持大小写不敏感匹配）"""
     last_key = _get_last_map_key(exchange)
     main_json = _load_main_future_json(exchange)
     sub_map = main_json.get(last_key, {})
-    return sub_map.get(product_code)
+    # 精确匹配
+    result = sub_map.get(product_code)
+    if result:
+        return result
+    # 大小写不敏感回退
+    product_lower = product_code.lower()
+    for key, val in sub_map.items():
+        if key.lower() == product_lower:
+            return val
+    return None
 
 
 def get_last_main_future_all(exchange: str) -> List[str]:

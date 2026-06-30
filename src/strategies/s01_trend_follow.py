@@ -164,7 +164,8 @@ class TrendFollowStrategy(BaseStrategy):
     def _calc_ma(self, period: int, offset: int = 0) -> Optional[float]:
         if len(self._bars) < period + offset:
             return None
-        closes = [b.close for b in self._bars[-(period + offset):-offset]]
+        end = -offset if offset > 0 else None
+        closes = [b.close for b in self._bars[-(period + offset):end]]
         return sum(closes) / len(closes)
 
     def _calc_adx(self, period: int) -> Optional[float]:

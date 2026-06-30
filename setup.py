@@ -154,6 +154,7 @@ setup(
     entry_points={
         "console_scripts": [
             "agiquant=src.main:start",  # 安装后可用 agiquant 命令启动
+            "agiquant-cli=src.cli.main:main",  # CLI 命令行工具
         ],
     },
 
