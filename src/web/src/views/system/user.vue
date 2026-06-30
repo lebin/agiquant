@@ -113,7 +113,7 @@ const roleTagType = (role) => ({ superadmin: 'danger', admin: 'warning', trader:
 const loadUsers = async () => {
   loading.value = true
   try {
-    const res = await request.get('/auth/users', { params: { page: page.value, page_size: 20 } })
+    const res = await request.get('/admin/users', { params: { page: page.value, page_size: 20 } })
     users.value = res.data?.items || []
     total.value = res.data?.total || 0
   } catch (e) { console.error(e) }
@@ -135,9 +135,9 @@ const editUser = (row) => {
 const saveUser = async () => {
   try {
     if (isEdit.value) {
-      await request.put(`/auth/users/${form.id}`, form)
+      await request.put(`/admin/users/${form.id}`, form)
     } else {
-      await request.post('/auth/users', form)
+      await request.post('/admin/users', form)
     }
     ElMessage.success('操作成功')
     dialogVisible.value = false
@@ -150,7 +150,7 @@ const saveUser = async () => {
 const deleteUser = async (row) => {
   await ElMessageBox.confirm(`确定删除用户 ${row.username}？`, '确认')
   try {
-    await request.delete(`/auth/users/${row.id}`)
+    await request.delete(`/admin/users/${row.id}`)
     ElMessage.success('删除成功')
     loadUsers()
   } catch (e) {

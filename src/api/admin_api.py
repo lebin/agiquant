@@ -925,6 +925,103 @@ async def strategy_export(
 
 
 # ============================================================
+# 用户管理
+# ============================================================
+
+@router.get("/users")
+async def admin_user_list(
+    page: int = Query(1),
+    page_size: int = Query(20),
+    current_user: dict = Depends(get_current_user)
+):
+    """获取用户列表（需要管理员权限）"""
+    if not current_user.get("is_staff"):
+        raise HTTPException(status_code=403, detail="无权限")
+    from src.auth.service import auth_service
+    items, total = auth_service.list_users(page, page_size)
+    return {"code": 0, "data": {"items": items, "total": total}}
+
+
+@router.post("/users")
+async def admin_user_create(
+    data: dict,
+    current_user: dict = Depends(get_current_user)
+):
+    """创建用户（需要管理员权限）"""
+    if not current_user.get("is_staff"):
+        raise HTTPException(status_code=403, detail="无权限")
+    from src.auth.service import auth_service
+    username = data.get("username", "")
+    password = data.get("password", "")
+    email = data.get("email", "")
+    if not username or not password:
+        return {"code": -1, "message": "用户名和密码不能为空"}
+    existing = auth_service.get_user_by_username(username)
+    if existing:
+        return {"code": -1, "message": "用户名已存在"}
+    role = data.get("role", "viewer")
+    is_staff = role in ("admin", "superadmin")
+    is_superuser = (role == "superadmin")
+    user_obj = auth_service.create_user(username, password, email, role=role,
+                                        is_staff=is_staff, is_superuser=is_superuser)
+    return {"code": 0, "message": "用户创建成功", "data": user_obj.to_dict()}
+
+
+@router.put("/users/{user_id}")
+async def admin_user_update(
+    user_id: int,
+    data: dict,
+    current_user: dict = Depends(get_current_user)
+):
+    """更新用户信息（需要管理员权限）"""
+    if not current_user.get("is_staff"):
+        raise HTTPException(status_code=403, detail="无权限")
+    from src.auth.service import auth_service
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        updates = []
+        params = {"id": user_id}
+        for field in ["email", "role"]:
+            if field in data and data[field] is not None:
+                updates.append(f"{field} = :{field}")
+                params[field] = data[field]
+        if "is_active" in data and data["is_active"] is not None:
+            updates.append("is_active = :is_active")
+            params["is_active"] = 1 if data["is_active"] else 0
+        if "password" in data and data["password"]:
+            # 通过auth_service更新密码
+            auth_service.update_password(user_id, data["password"])
+        if updates:
+            updates.append("updated_at = datetime('now')")
+            db_manager.execute(text(
+                f"UPDATE users SET {', '.join(updates)} WHERE id = :id"
+            ), params)
+        return {"code": 0, "message": "用户已更新"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+@router.delete("/users/{user_id}")
+async def admin_user_delete(
+    user_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    """删除用户（需要管理员权限，不能删除自己）"""
+    if not current_user.get("is_staff"):
+        raise HTTPException(status_code=403, detail="无权限")
+    if int(current_user.get("user_id", 0)) == user_id:
+        return {"code": -1, "message": "不能删除自己"}
+    from src.core.storage.database import db_manager
+    from sqlalchemy import text
+    try:
+        db_manager.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+        return {"code": 0, "message": "用户已删除"}
+    except Exception as e:
+        return {"code": -1, "message": str(e)}
+
+
+# ============================================================
 # 交易信号
 # ============================================================
 
