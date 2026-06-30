@@ -40,6 +40,13 @@
 
   --sidebar-bg: #304156;
   --sidebar-active: #409EFF;
+
+  /* 响应式断点 */
+  --bp-mobile: 768px;
+  --bp-tablet: 1024px;
+  --bp-desktop: 1280px;
+  --sidebar-width: 220px;
+  --sidebar-collapsed-width: 56px;
 }
 
 /* ==================== 全局重置 ==================== */

@@ -308,7 +308,11 @@ async def backtest_run(
     data: dict, current_user: dict = Depends(get_current_user)
 ):
     from src.api.backtest_engine_api import create_backtest_task, BacktestTaskCreate
-    return await _safe_call(create_backtest_task, task=BacktestTaskCreate(**data), current_user=current_user)
+    try:
+        task = BacktestTaskCreate(**data)
+    except Exception as e:
+        return {"code": -1, "message": f"参数校验失败: {e}"}
+    return await _safe_call(create_backtest_task, task=task, current_user=current_user)
 
 
 @router.get("/backtest/tasks")
@@ -332,7 +336,11 @@ async def optimizer_run(
     data: dict, current_user: dict = Depends(get_current_user)
 ):
     from src.api.optimizer_api import run_optimization, OptimizeRequest
-    return await _safe_call(run_optimization, request=OptimizeRequest(**data), current_user=current_user)
+    try:
+        request = OptimizeRequest(**data)
+    except Exception as e:
+        return {"code": -1, "message": f"参数校验失败: {e}"}
+    return await _safe_call(run_optimization, request=request, current_user=current_user)
 
 
 @router.get("/optimizer/history")

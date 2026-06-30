@@ -77,6 +77,7 @@
           stripe
           highlight-current-row
           @row-dblclick="openKline"
+          @row-contextmenu="onRowContext"
           style="cursor: pointer; width: 100%"
           :default-sort="{ prop: 'pct', order: 'descending' }"
         >
@@ -240,15 +241,32 @@ const toggleStar = (row) => {
 }
 
 // 右键菜单
-const ctxMenu = reactive({ visible: false, x: 0, y: 0, symbol: '' })
+const ctxMenu = reactive({ visible: false, x: 0, y: 0, symbol: '', name: '' })
 const onNodeContext = (node, e) => {
-  ctxMenu.x = e.clientX; ctxMenu.y = e.clientY; ctxMenu.symbol = node.id; ctxMenu.visible = true
+  ctxMenu.x = e.clientX; ctxMenu.y = e.clientY; ctxMenu.symbol = ''; ctxMenu.name = ''; ctxMenu.visible = true
 }
-const ctxAddStar = () => { ctxMenu.visible = false; /* TBD */ }
-const ctxOpenKline = () => { ctxMenu.visible = false; /* TBD */ }
+const onRowContext = (row, column, e) => {
+  e.preventDefault()
+  ctxMenu.x = e.clientX; ctxMenu.y = e.clientY
+  ctxMenu.symbol = row.symbol || ''; ctxMenu.name = row.name || ''
+  ctxMenu.visible = true
+}
+const ctxAddStar = () => {
+  if (ctxMenu.symbol) {
+    const idx = stars.value.indexOf(ctxMenu.symbol)
+    if (idx === -1) { stars.value.push(ctxMenu.symbol) }
+    else { stars.value.splice(idx, 1) }
+    localStorage.setItem('agiquant_stars', JSON.stringify(stars.value))
+  }
+  ctxMenu.visible = false
+}
+const ctxOpenKline = () => {
+  if (ctxMenu.symbol) {
+    window.open(`/kline/${ctxMenu.symbol}${ctxMenu.name ? '?name=' + encodeURIComponent(ctxMenu.name) : ''}`, '_blank')
+  }
+  ctxMenu.visible = false
+}
 const closeCtxMenu = () => { ctxMenu.visible = false }
-onMounted(() => { document.addEventListener('click', closeCtxMenu) })
-onUnmounted(() => { document.removeEventListener('click', closeCtxMenu) })
 
 // 统计
 const upCount = computed(() => items.value.filter(i => (i._realtime?.change_pct || 0) > 0).length)
@@ -336,6 +354,8 @@ const loadData = async () => {
 }
 
 onMounted(loadData)
+onMounted(() => { document.addEventListener('click', closeCtxMenu) })
+onUnmounted(() => { document.removeEventListener('click', closeCtxMenu) })
 </script>
 
 <style scoped>

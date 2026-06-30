@@ -1,0 +1,33 @@
+{
+  "name": "agiquant-round5",
+  "leadAgentId": "489ed062d1244da1a2da2f8678d3f73a",
+  "workspacePath": "/home/liebin/dev/git/agiquant",
+  "createdAt": "2026-06-30T15:50:41.568Z",
+  "options": {
+    "workspacePath": "/home/liebin/dev/git/agiquant",
+    "isAutoTeam": false
+  },
+  "members": [
+    {
+      "memberId": "team-lead@agiquant-round5",
+      "name": "team-lead",
+      "role": "Team Lead - coordinates the team and interacts with the user"
+    },
+    {
+      "memberId": "market-rightclick-analyzer@agiquant-round5",
+      "name": "market-rightclick-analyzer",
+      "role": "Analyze market right-click menu"
+    },
+    {
+      "memberId": "test-coverage-analyzer@agiquant-round5",
+      "name": "test-coverage-analyzer",
+      "role": "Analyze test coverage gaps P16-P23"
+    },
+    {
+      "memberId": "kline-data-checker@agiquant-round5",
+      "name": "kline-data-checker",
+      "role": "Check local K-line data availability"
+    }
+  ],
+  "isAutoTeam": false
+}
