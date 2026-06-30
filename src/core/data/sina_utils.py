@@ -53,7 +53,8 @@ LAST_QUOTE_URL = "http://hq.sinajs.cn/list="
 SINA_REFERER = "https://finance.sina.com.cn/"
 SINA_FUTURES_PREFIX = "nf_"
 REQUEST_TIMEOUT = 6
-DEFAULT_SCALE = 2  # 默认价格小数位
+DEFAULT_SCALE = 2       # 默认价格小数位（股票）
+FUTURE_DEFAULT_SCALE = 1  # 期货默认价格小数位（无配置时）
 
 
 # ==================== HTTP 请求 ====================
@@ -73,13 +74,74 @@ def _req_sina(params: str) -> Optional[str]:
 
 # ==================== 解析辅助 ====================
 
-def _parse_datetime(date_s: str, time_s: str = "15:00:00") -> datetime:
-    """解析日期时间"""
+def _parse_datetime(date_s: str, time_s: str) -> datetime:
+    """解析日期时间
+
+    对应 Java: ReplaceUtil.toPureDateFormatStr(d[dtIdx] + d[tiIdx]) + DateUtil.parse(..., yyyyMMddHHmmss)
+
+    Sina API 返回格式：
+      - 非中金所: 日期 "2025-08-01" + 时间 "150000" (纯数字 HHmmss)
+      - 中金所:   日期 "2025-08-01" + 时间 "15:00:00"
+    统一去除所有非数字字符，再按 yyyyMMddHHmmss 解析
+    """
     try:
         combined = date_s.strip().replace('"', '') + time_s.strip().replace('"', '')
-        return datetime.strptime(combined, "%Y-%m-%d%H:%M:%S")
+        # 对应 Java toPureDateFormatStr: 去除所有非数字字符（- : 空格等）
+        pure = "".join(ch for ch in combined if ch.isdigit())
+        if len(pure) >= 14:
+            return datetime.strptime(pure[:14], "%Y%m%d%H%M%S")
+        elif len(pure) >= 8:
+            return datetime.strptime(pure[:8], "%Y%m%d")
+        else:
+            logger.warning(f"日期时间解析失败: {date_s!r} + {time_s!r} → {pure!r}")
+            return datetime.now()
     except Exception:
+        logger.warning(f"日期时间解析异常: {date_s!r} + {time_s!r}")
         return datetime.now()
+
+
+def get_price_scale(sec_code: str) -> int:
+    """
+    根据合约 tick_size 计算价格小数位数
+
+    对应 Java: KlineCalculateUtils.getScale(FutureTemplate)
+
+    规则（tick_size → scale）：
+        tick >= 1.0    → scale=0   (整数，如国债期货)
+        tick >= 0.1    → scale=1   (1位，如焦煤 0.5、焦炭 0.5)
+        tick >= 0.01   → scale=2   (2位，如螺纹钢 1、豆粕 1)
+        tick >= 0.001  → scale=3   (3位，如甲醇 1)
+        tick >= 0.0001 → scale=4   (4位)
+        其他           → scale=6
+
+    Args:
+        sec_code: 合约代码（如 "JM2609" 或 "jm2609.DCE"）
+
+    Returns:
+        价格小数位数
+    """
+    base_code = re.sub(r'\d+', '', sec_code.split(".")[0]).upper()
+    try:
+        from src.config.futures_config_manager import FuturesConfigManager
+        manager = FuturesConfigManager()
+        config = manager.get_config_by_code(base_code)
+        if config:
+            tick = config.get("tick_size", 1.0)
+            if tick >= 1.0:
+                return 0
+            elif tick >= 0.1:
+                return 1
+            elif tick >= 0.01:
+                return 2
+            elif tick >= 0.001:
+                return 3
+            elif tick >= 0.0001:
+                return 4
+            else:
+                return 6
+    except Exception:
+        pass
+    return FUTURE_DEFAULT_SCALE
 
 
 def _get_exchange_and_multiplier(sec_code: str) -> tuple:
@@ -92,12 +154,14 @@ def _get_exchange_and_multiplier(sec_code: str) -> tuple:
     base_code = re.sub(r'\d+', '', sec_code).upper()
     try:
         from src.config.futures_config_manager import FuturesConfigManager
-        from src.core.utils.symbol_manager import symbol_manager
         manager = FuturesConfigManager()
         config = manager.get_config_by_code(base_code)
         if config:
             exchange = config.get("exchange", "").upper()
-            exchange = symbol_manager.exchange_mapping.get(exchange, exchange).lower()
+            # 交易所缩写归一化：CFFEX→cffex, DCE→dce 等
+            from src.core.utils.symbol_manager import SymbolManager
+            sm = SymbolManager()
+            exchange = sm.exchange_mapping.get(exchange, exchange).lower()
             multiplier = manager.get_contract_multiplier(base_code)
             return exchange, multiplier
     except Exception:
@@ -119,6 +183,7 @@ def _convert_future_quotation(sec_code: str, data: str) -> Optional[Quotation]:
         
         exchange, contract_multiplier = _get_exchange_and_multiplier(sec_code)
         is_cffex = (exchange == "cffex")
+        price_scale = get_price_scale(sec_code)  # 根据 tick_size 动态计算精度
         
         if is_cffex:
             # 中金所索引
@@ -139,20 +204,20 @@ def _convert_future_quotation(sec_code: str, data: str) -> Optional[Quotation]:
             return None
         
         q = Quotation()
-        q.date = _parse_datetime(d[dt_idx], d[ti_idx] if not is_cffex else "15:00:00")
+        q.date = _parse_datetime(d[dt_idx], d[ti_idx])
         q.exchange = exchange
         q.sec_type = "f"
         q.sec_code = sec_code
         
-        # 价格
-        q.price = _dec(d[p_idx], DEFAULT_SCALE)
-        q.open = _dec(d[o_idx], DEFAULT_SCALE)
-        q.highest = _dec(d[h_idx], DEFAULT_SCALE)
-        q.lowest = _dec(d[l_idx], DEFAULT_SCALE)
-        q.close = _dec(d[c_idx], DEFAULT_SCALE)
-        q.average = _dec(d[a_idx], DEFAULT_SCALE)
-        q.pre_average = _dec(d[pa_idx], DEFAULT_SCALE)
-        q.pre_close = _dec(d[pc_idx], DEFAULT_SCALE)
+        # 价格（使用 tick_size 推导的精度，对应 Java setScale(scale, HALF_UP)）
+        q.price = _dec(d[p_idx], price_scale)
+        q.open = _dec(d[o_idx], price_scale)
+        q.highest = _dec(d[h_idx], price_scale)
+        q.lowest = _dec(d[l_idx], price_scale)
+        q.close = _dec(d[c_idx], price_scale)
+        q.average = _dec(d[a_idx], price_scale)
+        q.pre_average = _dec(d[pa_idx], price_scale)
+        q.pre_close = _dec(d[pc_idx], price_scale)
         
         # 量能
         q.holding_volume = _dec(d[hv_idx], 0)
@@ -209,8 +274,8 @@ def _convert_stock_quotation(sec_code: str, data: str) -> Optional[Quotation]:
         
         # 取名称/交易所/类型
         try:
-            from src.core.utils.symbol_manager import symbol_manager
-            info = symbol_manager.parse_symbol(sec_code)
+            from src.core.utils.symbol_manager import SymbolManager
+            info = SymbolManager().parse_symbol(sec_code)
             q.exchange = info.get("exchange", "").lower()
             q.name = info.get("name", q.name)
             if info.get("type") == "fund":
@@ -239,18 +304,46 @@ def _convert_stock_quotation(sec_code: str, data: str) -> Optional[Quotation]:
 def get_last_future_quotation(sec_codes: List[str]) -> List[Quotation]:
     """
     获取国内期货最新行情
-    
+
+    对应 Java: SinaApiUtils.getLastFutureQuotation(String[] secCodes)
+
+    兼容两种输入格式:
+    - 纯合约代码: ["AU2404", "RM2405"]
+    - 带交易所后缀: ["AU2404.SHFE", "jm2609.DCE"] （自动去除后缀）
+
     Args:
-        sec_codes: 合约代码列表，如 ["AU2404", "RM2405"]
-    
+        sec_codes: 合约代码列表
+
     Returns:
         Quotation 列表
     """
     if not sec_codes:
         return []
-    params = ",".join(f"{SINA_FUTURES_PREFIX}{c.upper()}" for c in sec_codes)
+
+    # 去除交易所后缀（如 .SHFE, .DCE）并用大写，保存映射以便恢复
+    pure_codes = []
+    code_map = {}  # uppercase_pure → original
+    for c in sec_codes:
+        if "." in c:
+            code_parts = c.split(".")
+            pure = code_parts[0].upper()
+            code_map[pure] = c
+        else:
+            pure = c.upper()
+            code_map[pure] = c
+        pure_codes.append(pure)
+
+    params = ",".join(f"{SINA_FUTURES_PREFIX}{c}" for c in pure_codes)
     js = _req_sina(params)
-    return _parse_result("f", sec_codes, js) if js else []
+    if not js:
+        return []
+
+    quotes = _parse_result("f", pure_codes, js)
+    # 恢复原始代码（含交易所后缀）
+    for q in quotes:
+        orig = code_map.get(q.sec_code.upper(), q.sec_code)
+        q.sec_code = orig
+    return quotes
 
 
 def get_last_stock_quotation(sec_codes: List[str]) -> List[Quotation]:
@@ -265,14 +358,15 @@ def get_last_stock_quotation(sec_codes: List[str]) -> List[Quotation]:
     if not sec_codes:
         return []
     
-    from src.core.utils.symbol_manager import symbol_manager
+    from src.core.utils.symbol_manager import SymbolManager
+    sm = SymbolManager()
     
     parts = []
     codes = []
     prefix_map = {"SH": "sh", "SZ": "sz", "BJ": "bj"}
     for sym in sec_codes:
         try:
-            info = symbol_manager.parse_symbol(sym)
+            info = sm.parse_symbol(sym)
             ex = info.get("exchange", "").upper()
             prefix = prefix_map.get(ex, ex.lower())
             code = info.get("code", sym)

@@ -81,9 +81,9 @@ class BuiltinDataLoader:
         file_path = self._find_data_file(symbol, frequency)
 
         if file_path and file_path.exists():
-            logger.debug(f"从本地文件加载数据: {file_path}")
+            logger.info(f"从本地文件加载数据: {file_path}")
             return self._load_from_file(file_path)
-
+    
         return pd.DataFrame()
 
     def _find_data_file(self, symbol: str, frequency: str) -> Optional[Path]:
@@ -147,8 +147,13 @@ class BuiltinDataLoader:
 
     def _parse_symbol(self, symbol: str) -> Optional[dict]:
         """解析品种代码（子目录大小写依据交易所约定自动检测，不硬编码）"""
+        # 防御：zs_ 前缀无后缀时自动补全 .IDX
+        # （如 zs_000001 → zs_000001.IDX，确保调用方未标准化时也能正常工作）
         if '.' not in symbol:
-            return None
+            if symbol.startswith('zs_'):
+                symbol = f"{symbol}.IDX"
+            else:
+                return None
 
         code, exchange = symbol.split('.')
         exchange = exchange.upper()
@@ -159,6 +164,8 @@ class BuiltinDataLoader:
             'CFFEX': 'cffex', 'INE': 'ine', 'GFEX': 'gfex',
             # 实际使用的交易所后缀
             'SSE': 'sse', 'SZSE': 'szse', 'BSE': 'bse',
+            # 指数
+            'IDX': 'idx',
         }
         exchange_dir = exchange_map.get(exchange, exchange.lower())
 
@@ -168,7 +175,10 @@ class BuiltinDataLoader:
         _STOCK_EXCHANGES = {'SH', 'SZ', 'BJ', 'SSE', 'SZSE', 'BSE'}
         # 期货类交易所（列表仅用于识别是否为期货，大小写约定由 SymbolRegistry 动态提供）
         _FUTURE_EXCHANGES = {'SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX'}
-        if exchange in _STOCK_EXCHANGES:
+        # 指数：子目录取代码前4位（如 zs_000001 → zs_0）
+        if exchange == 'IDX':
+            sub_dir = code[:4]
+        elif exchange in _STOCK_EXCHANGES:
             sub_dir = code[:3]
         elif exchange in _FUTURE_EXCHANGES:
             # 从 SymbolRegistry 获取该交易所的品种代码大小写约定（基于文件系统自动检测）

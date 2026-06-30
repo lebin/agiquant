@@ -204,8 +204,8 @@ class MarketDataGateway:
             return False, -1
 
     def _check_native_health(self, name: str) -> Tuple[bool, float]:
-        """检查原生实现的健康状态（简单 HTTP 探测）"""
-        import requests
+        """检查原生实现的健康状态（简单 HTTP 探测，使用 urllib 避免 requests 兼容问题）"""
+        from urllib import request as urllib_request
         urls = {
             "sina": ("http://hq.sinajs.cn/list=nf_AU2506", {"Referer": "https://finance.sina.com.cn/"}),
             "sohu": ("https://q.stock.sohu.com/zs/zs-2.html", {}),
@@ -217,9 +217,10 @@ class MarketDataGateway:
         url, headers = urls[name]
         try:
             t0 = time.time()
-            resp = requests.get(url, headers=headers, timeout=5)
-            latency = (time.time() - t0) * 1000
-            return resp.status_code == 200, latency
+            req = urllib_request.Request(url, headers=headers)
+            with urllib_request.urlopen(req, timeout=5) as resp:
+                latency = (time.time() - t0) * 1000
+                return resp.status == 200, latency
         except Exception:
             return False, -1
 
@@ -351,6 +352,10 @@ class MarketDataGateway:
 
             # UNKNOWN → 尝试探测
             if status in (SourceStatus.UNKNOWN, SourceStatus.DEGRADED):
+                # 原生源（sina/sohu/tencent）不健康检查，避免阻塞
+                #   实际请求带有自己的 timeout，不可用会自然失败
+                if self._is_native_source(name):
+                    return name
                 ok, _ = self.check_source_health(name)
                 with self._status_lock:
                     self._source_status[name] = SourceStatus.HEALTHY if ok else SourceStatus.UNAVAILABLE
@@ -536,11 +541,18 @@ class MarketDataGateway:
         return {q.sec_code: q.to_dict() for q in quotes}
 
     def _get_tick_via_sohu(self, symbols: List[str]) -> Dict[str, Dict]:
-        """通过搜狐接口获取指数行情"""
+        """通过搜狐接口获取指数行情（使用1分钟缓存，按需过滤）"""
         from src.core.data.sohu_utils import get_all_index_quotation
 
         quotes = get_all_index_quotation()
-        return {q.sec_code: q.to_dict() for q in quotes}
+        idx_map: Dict[str, Dict] = {q.sec_code: q.to_dict() for q in quotes}
+        result: Dict[str, Dict] = {}
+        for sym in symbols:
+            # 输入可能是 zs_000001.IDX 或 000001.IDX（被 strip_internal_prefix 处理后）
+            code = sym.split(".", 1)[0] if "." in sym else sym
+            if code in idx_map:
+                result[sym] = idx_map[code]
+        return result
 
     def _get_tick_via_tencent(self, symbols: List[str]) -> Dict[str, Dict]:
         """通过腾讯接口获取股票行情"""

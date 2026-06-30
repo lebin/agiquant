@@ -203,9 +203,14 @@ def get_last_stock_quotation(sec_codes: List[str]) -> List[Quotation]:
 
     对应 Java: TencentUtils.getLastStockQuotation(String[] secCodes)
 
+    支持多种输入格式:
+    - 带腾讯前缀: "sh600011", "sz000415", "sz159949"
+    - 带交易所后缀: "000001.SZ", "600000.SH", "000001.SZSE", "600000.SSE"
+    - 纯数字代码: "000001", "600000"（按首位数字推导交易所）
+    - 带基金前缀: "159949" → "sz159949"
+
     Args:
-        sec_codes: 证券代码列表（带交易所前缀或不带）
-                   如 ["sh600011", "sz000415", "sz159949"]
+        sec_codes: 证券代码列表
 
     Returns:
         Quotation 列表
@@ -222,25 +227,39 @@ def get_last_stock_quotation(sec_codes: List[str]) -> List[Quotation]:
         # 检测是否已有小写前缀（如 "sh600011"）
         if re.match(r'^[a-z]{2}\d', sym, re.IGNORECASE):
             parts.append(sym.lower())
-        else:
-            # 纯代码，通过 symbol_manager 获取交易所前缀
-            try:
-                from src.core.utils.symbol_manager import symbol_manager
-                info = symbol_manager.parse_symbol(sym)
-                ex = info.get("exchange", "").upper()
-                prefix = PREFIX_MAP.get(ex, "")
-                if prefix:
-                    parts.append(f"{prefix}{info.get('code', sym)}")
-                else:
-                    logger.warning(f"无法确定{sym}的交易所前缀，跳过")
-            except Exception:
-                # fallback: 按代码首位推断
-                if sym.startswith(("6", "5")):
-                    parts.append(f"sh{sym}")
-                elif sym.startswith(("0", "3", "1", "2")):
-                    parts.append(f"sz{sym}")
-                elif sym.startswith(("8", "4")):
-                    parts.append(f"bj{sym}")
+            continue
+
+        # 带交易所后缀格式: "000001.SZ", "600000.SH", "000001.SZSE"
+        if "." in sym:
+            code, ex_suffix = sym.split(".", 1)
+            ex_suffix = ex_suffix.upper()
+            # 长交易所名 → 短前缀: SZSE→SZ, SSE→SH, BSE→BJ
+            exchange_short = {"SZSE": "SZ", "SSE": "SH", "BSE": "BJ"}.get(ex_suffix, ex_suffix)
+            prefix = PREFIX_MAP.get(exchange_short, "")
+            if prefix and code:
+                parts.append(f"{prefix}{code}")
+                continue
+            # 无法映射，去掉后缀后用代码推测
+            sym = code
+
+        # 纯代码，通过 symbol_manager 获取交易所前缀
+        try:
+            from src.api.symbol_api import symbol_manager
+            info = symbol_manager.parse_symbol(sym)
+            ex = info.get("exchange", "").upper()
+            prefix = PREFIX_MAP.get(ex, "")
+            if prefix:
+                parts.append(f"{prefix}{info.get('code', sym)}")
+            else:
+                logger.warning(f"无法确定{sym}的交易所前缀，跳过")
+        except Exception:
+            # fallback: 按代码首位推断
+            if sym.startswith(("6", "5")):
+                parts.append(f"sh{sym}")
+            elif sym.startswith(("0", "3", "1", "2")):
+                parts.append(f"sz{sym}")
+            elif sym.startswith(("8", "4")):
+                parts.append(f"bj{sym}")
 
     if not parts:
         return []

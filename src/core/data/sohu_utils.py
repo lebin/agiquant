@@ -21,17 +21,17 @@
     [12] 昨收盘
 
 设计原则:
-- 不依赖第三方 SDK（仅用 requests）
+- 不依赖第三方 SDK（仅用标准库）
 - 使用共享 Quotation 数据模型
 - 一次请求获取所有指数行情
 """
 
 import re
+import time
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP, ROUND_DOWN
-from typing import List
-
-import requests
+from typing import List, Optional
+from urllib import request as urllib_request
 
 from src.core.data.quotation import Quotation, ZERO, YB, WF1, _dec, _calc_rate
 from src.core.utils.logger import logger
@@ -56,20 +56,49 @@ IDX_PRE_CLOSE = 12
 # ==================== HTTP 请求 ====================
 
 def _req_sohu() -> str:
-    """请求搜狐指数行情接口"""
+    """请求搜狐指数行情接口（urllib 实现，避免 requests 代理/连接池兼容问题）"""
     try:
-        resp = requests.get(ZS_QUOTE_URL, timeout=REQUEST_TIMEOUT)
-        if resp.status_code == 200:
-            return resp.text
-        logger.error(f"搜狐API请求失败, status={resp.status_code}")
-    except requests.RequestException as e:
+        req = urllib_request.Request(
+            ZS_QUOTE_URL, 
+            headers={
+                'User-Agent': 'Mozilla/5.0 (compatible; agiquant/1.0)',
+                'Referer': 'https://q.stock.sohu.com/',
+            }
+        )
+        with urllib_request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+            if resp.status == 200:
+                raw = resp.read()
+                # 搜狐返回 gbk 编码
+                try:
+                    return raw.decode('gbk')
+                except UnicodeDecodeError:
+                    return raw.decode('utf-8', errors='replace')
+            logger.error(f"搜狐API请求失败, status={resp.status}")
+    except Exception as e:
         logger.error(f"搜狐API请求异常: {e}")
     return ""
 
 
+# PEAK_ODIA time 正则: ['time',['2026','06','30','15','00','55']]
+_PEAK_TIME_PATTERN = re.compile(
+    r"PEAK_ODIA\(\['time',\['(\d{4})','(\d{2})','(\d{2})','(\d{2})','(\d{2})','(\d{2})'\]\]\)"
+)
+
+
+def _extract_quote_time(html: str) -> Optional[datetime]:
+    """从搜狐 HTML 中提取行情最后更新时间"""
+    m = _PEAK_TIME_PATTERN.search(html)
+    if m:
+        try:
+            return datetime(*map(int, m.groups()))
+        except ValueError:
+            pass
+    return None
+
+
 # ==================== 解析 ====================
 
-def _convert_index_quotation(item: str) -> Quotation:
+def _convert_index_quotation(item: str, quote_time: Optional[datetime] = None) -> Quotation:
     """
     解析单条指数行情数据
 
@@ -84,8 +113,8 @@ def _convert_index_quotation(item: str) -> Quotation:
         return None
 
     q = Quotation()
-    # 用最新交易日
-    q.date = datetime.now()
+    # 优先使用搜狐返回的行情更新时间，回退到本地时间
+    q.date = quote_time or datetime.now()
     q.exchange = "idx"
     q.sec_type = "i"
     q.sec_code = d[IDX_IDX_CODE]
@@ -123,20 +152,53 @@ def _convert_index_quotation(item: str) -> Quotation:
     return q
 
 
+# ==================== 缓存 (1分钟有效) ====================
+
+# 缓存: { sec_code: Quotation }
+_zs_quotation_cache: Optional[dict] = None
+_zs_cache_time: float = 0.0
+_ZS_CACHE_TTL = 60  # 秒
+
+
+def _get_cached_index_quotations() -> List[Quotation]:
+    """获取缓存的指数行情，过期自动刷新"""
+    global _zs_quotation_cache, _zs_cache_time
+    now = time.time()
+    if _zs_quotation_cache is not None and (now - _zs_cache_time) < _ZS_CACHE_TTL:
+        return list(_zs_quotation_cache.values())
+    quotes = _fetch_all_index_quotation()
+    if quotes:
+        _zs_quotation_cache = {q.sec_code: q for q in quotes}
+        _zs_cache_time = now
+    return quotes
+
+
 # ==================== 公共接口 ====================
 
 def get_all_index_quotation() -> List[Quotation]:
     """
-    获取所有指数实盘行情
+    获取所有指数实盘行情（带1分钟缓存）
 
     对应 Java: SohuUtils.getAllZsRealQuotation()
 
     Returns:
         Quotation 列表，包含上证指数、深证成指等
     """
+    return _get_cached_index_quotations()
+
+
+def _fetch_all_index_quotation() -> List[Quotation]:
+    """
+    实际请求搜狐接口获取所有指数行情（无缓存）
+
+    对应 Java: SohuUtils.getAllZsRealQuotation()
+    """
     datas = _req_sohu()
     if not datas:
         return []
+
+    # 提取行情最新更新时间（HTML 中 PEAK_ODIA time 脚本）
+    quote_time = _extract_quote_time(datas)
 
     prefix = "['indexlist',"
     prefix_len = len(prefix)
@@ -153,7 +215,7 @@ def get_all_index_quotation() -> List[Quotation]:
         results = []
         arr = datas.split("],")
         for item in arr:
-            q = _convert_index_quotation(item)
+            q = _convert_index_quotation(item, quote_time)
             if q:
                 results.append(q)
         return results

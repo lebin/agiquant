@@ -104,6 +104,7 @@ _EXCHANGE_NAME_MAP = {
     "SSE": "上交所", "SZSE": "深交所", "BSE": "北交所",
     "SHFE": "上期所", "DCE": "大商所", "CZCE": "郑商所",
     "CFFEX": "中金所", "INE": "能源中心", "GFEX": "广期所",
+    "IDX": "指数", "INDEX": "指数",
 }
 
 # 品种类型 → 中文名称
@@ -135,6 +136,8 @@ def _resolve_symbol_type(symbol: str) -> str:
                 return "futures"
             if ex in ("SH", "SZ", "BJ", "SSE", "SZSE", "BSE"):
                 return "stock"
+            if ex in ("IDX", "INDEX"):
+                return "index"
         return "unknown"
 
 
@@ -219,6 +222,13 @@ def _normalize_kline_symbol(symbol: str) -> str:
 
     # ---- 路径 A：含 . 分隔符（已有交易所或完整代码） ----
     if '.' in original:
+        # A0: 指数统一使用 .IDX 后缀，保持不变
+        #     resolve_symbol 对 zs_000001.IDX 返回 None，
+        #     但 A2 会把 code=zs_000001 解析回 full_symbol=zs_000001（无 .IDX），
+        #     导致 _parse_symbol 失败，因此必须优先保留。
+        if original.startswith('zs_'):
+            return original
+
         # A1: 尝试直接解析完整代码（如 jm2609.DCE, 600000.SH）
         result = reg.resolve_symbol(original)
         if result and result.get('contract_code'):
@@ -249,6 +259,10 @@ def _normalize_kline_symbol(symbol: str) -> str:
 
         # A3: 都解析不了，保持原样（可能是已存在的合法代码）
         return original
+
+    # ---- 路径 D：指数代码（必须在 registry 解析前，因 registry 对指数的 full_symbol 不带 .IDX） ----
+    if original.startswith('zs_'):
+        return f"{original}.IDX"
 
     # ---- 路径 B：无 . 分隔符 ----
     result = reg.resolve_symbol(original)
@@ -283,10 +297,6 @@ def _normalize_kline_symbol(symbol: str) -> str:
             return f"{original}.BJ"
         # 无法判断，默认深交所
         return f"{original}.SZ"
-
-    # ---- 路径 D：指数代码 ----
-    if original.startswith('zs_'):
-        return f"{original}.IDX"
 
     # 无法解析，返回原值
     return original

@@ -52,7 +52,8 @@ class SymbolManager:
             'CFFEX': 'cffex', 'INE': 'ine', 'GFEX': 'gfex',
         }
 
-        self.stock_exchanges = ['SH', 'SZ', 'BJ', 'HK', 'HGT', 'SGT']
+        self.stock_exchanges = ['SH', 'SZ', 'BJ', 'HK', 'HGT', 'SGT',
+                                 'SSE', 'SZSE', 'BSE']  # 长格式别名（对应 SH/SZ/BJ）
         self.futures_exchanges = ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']
 
         # 加载映射文件
@@ -174,6 +175,10 @@ class SymbolManager:
 
     def _get_symbol_type(self, code: str, exchange: str) -> str:
         """判断品种类型"""
+        # 指数交易所
+        if exchange in ('IDX', 'INDEX'):
+            return 'index'
+
         if exchange in self.futures_exchanges:
             return 'futures'
 
