@@ -78,6 +78,7 @@ class TqSdkDataSource(BaseDataSource):
         self.account_id = account_id
         self.sim_mode = sim_mode
         self.symbol_manager = SymbolManager()
+        self.auth = None
         self._api = None
         self._connected = False
 
@@ -100,8 +101,9 @@ class TqSdkDataSource(BaseDataSource):
 
         if not self.username or not self.password:
             raise ValueError("TqSdk 用户名或密码未设置")
-
+        
         try:
+            # 需要检查访问令牌是否过期，7天后过期
             auth = TqAuth(self.username, self.password)
 
             if self.sim_mode:
@@ -160,14 +162,15 @@ class TqSdkDataSource(BaseDataSource):
 
         api = None
         try:
-            auth = TqAuth(self.username, self.password)
+            # auth = TqAuth(self.username, self.password)
+            self._ensure_connected()
 
             if self.sim_mode:
-                api = TqApi(TqSim(), auth=auth)
+                api = TqApi(TqSim(), auth=self.auth)
             else:
                 if not self.account_id:
                     raise ValueError("实盘模式必须提供 account_id")
-                api = TqApi(TqAccount(self.account_id), auth=auth)
+                api = TqApi(TqAccount(self.account_id), auth=self.auth)
 
             if duration > 0:
                 # get_kline_serial 返回 TqDataFrame（DataFrame 子类）
