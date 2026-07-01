@@ -83,8 +83,8 @@
         >
           <el-table-column label="" width="40" fixed="left">
             <template #default="{ row }">
-              <span @click.stop="toggleStar(row)" class="star-btn" :class="{ starred: isStarred(row.symbol) }">
-                {{ isStarred(row.symbol) ? '★' : '☆' }}
+              <span @click.stop="toggleStar(row)" class="star-btn" :class="{ starred: isStarred(row) }">
+                {{ isStarred(row) ? '★' : '☆' }}
               </span>
             </template>
           </el-table-column>
@@ -231,30 +231,33 @@ const allColumns = [
 const visibleColumns = ref(allColumns.map(c => c.key))
 const visCol = (key) => visibleColumns.value.includes(key)
 
-// 自选
+// 自选（期货用 full_symbol 品种代码存，换月不丢）
 const stars = ref(JSON.parse(localStorage.getItem('agiquant_stars') || '[]'))
-const isStarred = (s) => stars.value.includes(s)
+const _starKey = (row) => row.full_symbol || row.symbol
+const isStarred = (row) => stars.value.includes(_starKey(row))
 const toggleStar = (row) => {
-  const idx = stars.value.indexOf(row.symbol)
-  idx === -1 ? stars.value.push(row.symbol) : stars.value.splice(idx, 1)
+  const key = _starKey(row)
+  const idx = stars.value.indexOf(key)
+  idx === -1 ? stars.value.push(key) : stars.value.splice(idx, 1)
   localStorage.setItem('agiquant_stars', JSON.stringify(stars.value))
 }
 
 // 右键菜单
-const ctxMenu = reactive({ visible: false, x: 0, y: 0, symbol: '', name: '' })
+const ctxMenu = reactive({ visible: false, x: 0, y: 0, symbol: '', full_symbol: '', name: '' })
 const onNodeContext = (node, e) => {
-  ctxMenu.x = e.clientX; ctxMenu.y = e.clientY; ctxMenu.symbol = ''; ctxMenu.name = ''; ctxMenu.visible = true
+  ctxMenu.x = e.clientX; ctxMenu.y = e.clientY; ctxMenu.symbol = ''; ctxMenu.full_symbol = ''; ctxMenu.name = ''; ctxMenu.visible = true
 }
 const onRowContext = (row, column, e) => {
   e.preventDefault()
   ctxMenu.x = e.clientX; ctxMenu.y = e.clientY
-  ctxMenu.symbol = row.symbol || ''; ctxMenu.name = row.name || ''
+  ctxMenu.symbol = row.symbol || ''; ctxMenu.full_symbol = row.full_symbol || ''; ctxMenu.name = row.name || ''
   ctxMenu.visible = true
 }
 const ctxAddStar = () => {
-  if (ctxMenu.symbol) {
-    const idx = stars.value.indexOf(ctxMenu.symbol)
-    if (idx === -1) { stars.value.push(ctxMenu.symbol) }
+  const key = ctxMenu.full_symbol || ctxMenu.symbol
+  if (key) {
+    const idx = stars.value.indexOf(key)
+    if (idx === -1) { stars.value.push(key) }
     else { stars.value.splice(idx, 1) }
     localStorage.setItem('agiquant_stars', JSON.stringify(stars.value))
   }

@@ -48,6 +48,19 @@ SUPPORTED_PERIODS = [f.value for f in Frequency]
 # 日线及以上频率（可聚合的基础周期）
 _DAILY_AND_ABOVE = {"1d", "1w", "1M", "3M", "1Y"}
 
+# 数据源直接支持的分钟/小时频率（无需聚合，直接获取）
+_DIRECT_FREQUENCIES = {"1m", "5m", "15m", "30m", "60m", "1h", "1d"}
+
+# 需要从更细粒度聚合的频率 → 最近可用基础频率
+_FREQ_AGGREGATION_BASE = {
+    "3m": "1m",
+    "45m": "15m",
+    "2h": "1h",
+    "4h": "1h",
+    "6h": "1h",
+    "12h": "1h",
+}
+
 
 # ============================================================
 # API 接口
@@ -100,9 +113,12 @@ async def get_kline_data_api(
         if target_freq.priority() >= Frequency.DAY_1.priority():
             # 日线及以上 → 获取日线数据，再聚合
             base_period = "1d"
+        elif period in _DIRECT_FREQUENCIES:
+            # 数据源直接支持（5m/15m/30m/1h 等）→ 直接获取，无需聚合
+            base_period = period
         else:
-            # 分钟/小时级 → 获取1分钟数据后聚合
-            base_period = "1m"
+            # 需要聚合的频率（3m/45m/2h/4h 等）→ 用最近可用基础频率获取后聚合
+            base_period = _FREQ_AGGREGATION_BASE.get(period, "1m")
 
         # 4. 通过 market_service 获取基础数据
         df = get_kline_data(
@@ -111,6 +127,15 @@ async def get_kline_data_api(
             start=start_date,
             end=end_date,
         )
+
+        # 如果基础频率无数据且不是目标频率本身，尝试直接用目标频率获取
+        if df.empty and base_period != period and period in _DIRECT_FREQUENCIES:
+            df = get_kline_data(
+                symbol=normalized,
+                frequency=period,
+                start=start_date,
+                end=end_date,
+            )
 
         if df.empty:
             return {
@@ -126,7 +151,7 @@ async def get_kline_data_api(
             generator = BarGenerator()
             bars = generator.generate(df, normalized, target_freq)
             data = []
-            for bar in bars[:limit]:
+            for bar in bars[-limit:]:  # 取最新的 limit 条
                 data.append({
                     "timestamp": bar.datetime.isoformat(),
                     "open": bar.open,
@@ -149,7 +174,7 @@ async def get_kline_data_api(
                     "volume": float(row.get('volume', 0)),
                     "amount": float(row.get('amount', 0))
                 })
-            data = data[:limit]
+            data = data[-limit:]  # 取最新的 limit 条
 
         return {
             "symbol": symbol,

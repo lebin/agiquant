@@ -152,7 +152,7 @@ async def market_data(
         if "symbol" not in item:
             item["symbol"] = item.get("full_symbol", item.get("code", ""))
 
-    # 期货品种附加主力合约代码
+    # 期货品种：查询主力合约，并用主力合约代码覆盖 symbol
     if market == "futures" and items:
         try:
             from src.core.data.local_data.main_future import get_last_main_future_contract
@@ -163,7 +163,10 @@ async def market_data(
                     continue
                 contract = get_last_main_future_contract(exchange.lower(), product_code)
                 if contract:
-                    item["main_contract"] = f"{contract}.{exchange}"
+                    main_contract = f"{contract}.{exchange}"
+                    item["main_contract"] = main_contract
+                    # 用主力合约覆盖 symbol，full_symbol 保留品种代码供自选等功能使用
+                    item["symbol"] = main_contract
         except Exception as e:
             logger.warning(f"附加期货主力合约信息失败: {e}")
 
