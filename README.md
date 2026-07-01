@@ -14,7 +14,7 @@
 | 项目名称 | AgiQuant（吉宽） |
 | 当前版本 | V5.3.0 |
 | 核心策略 | 江恩形态识别 + 动能衰竭 + 严格风控 |
-| 开发语言 | Python 3.12 (后端) + Vue 3/TypeScript (前端) |
+| 开发语言 | Python 3.12 (后端) + Vue 3/Element Plus (前端) |
 | 适用市场 | 中国A股、国内期货、港股、美股、加密货币 |
 
 
@@ -22,20 +22,20 @@
 
 ### 📊 行情与数据
 - **17种K线周期**：Tick、1m、3m、5m、15m、30m、45m、1h、2h、4h、6h、12h、1d、1w、1M、3M、1Y
-- **实时行情推送**：WebSocket 10Hz推送，按需订阅机制
-- **13个数据源**：内置数据源（开箱即用）、TqSdk、miniQMT、MyQuant（掘金量化 token 认证）、JoinQuant、RiceQuant、Tushare、TickFlow、老虎、富途、盈透、宽睿OES、AKShare
+- **实时行情推送**：WebSocket 推送，按需订阅机制
+- **13个数据源适配器**：内置数据源（开箱即用）、TqSdk、miniQMT、MyQuant（掘金量化）、JoinQuant、RiceQuant、Tushare、TickFlow、老虎、富途、盈透、宽睿OES、AKShare
 - **多市场覆盖**：期货/A股/港股/美股/基金/指数/加密货币
-- **品种搜索**：按代码/名称/合约实时搜索
+- **智能品种搜索**：支持期货品种代码→主力合约自动转换、合约代码缩写展开
 - **自选股管理**：添加/删除/持久化存储
-- **市场分类**：期货（按交易所分组）/股票/基金/指数
+- **本地K线数据管理**：支持自动下载、智能更新（交易日按早间/晚间策略增量、强制全量）
 
 ### 📈 策略体系
 - **20个核心量化策略**：趋势跟随、趋势反转、双底、突破、顶部/底部反转、衰竭缺口、50%回调、成交量确认、单底、三底、百分比买卖、三星期规则、5/7点规则、新高/新低追市、最安全买卖点、快速市场价位、江恩时间周期、江恩角度线、波动法则/共振
-- **在线策略开发工坊**：基于 Monaco Editor（VS Code同款），支持在线编写、验证、保存、部署自定义策略
+- **在线策略开发工坊**：基于 Monaco Editor（VS Code 同款），支持在线编写、调试、保存、部署自定义策略
 - **多策略组合运行**：并行模式/投票模式/主从模式/分层组合
 - **策略热部署**：无需重启服务，代码即时生效
 - **策略导出**：支持导出为 JSON/Backtrader/vnpy/miniQMT 兼容格式
-- **策略模板库**：基于20个内置策略快速创建
+- **策略模板库**：基于20个内置策略快速创建实例
 
 ### 🔬 因子与指标库
 - **33个内置因子**：技术面17个（RSI/MACD/BOLL/KDJ/ADX/ATR/CCI/DMI/TRIX/PSY/MOMENTUM/MFI/OBV/VOL_RATIO/BB_WIDTH/Aroon/BIAS）+ 基本面16个（PE/PB/ROE/ROA/成长/规模等）
@@ -60,7 +60,7 @@
 - **风控日志**：全追溯
 
 ### 💹 交易执行
-- **8个交易执行器**：TqSdk、CTP（标准版/穿透式测试版/Mini）、miniQXT、MyQuant、老虎、富途、盈透、宽睿OES
+- **8个交易执行器**：TqSdk、CTP（标准版/穿透式测试版/Mini）、miniQMT、MyQuant、老虎、富途、盈透、宽睿OES
 - **订单管理**：创建/撤单/查询/详情
 - **订单幂等性保障**：防重复下单
 - **订单超时监控**：自动撤单重发
@@ -95,10 +95,10 @@
 - **审计日志**：全操作追溯
 
 ### 📱 多端支持
-- **Web控制台**：Vue 3 + TypeScript + Element Plus
+- **Web控制台**：Vue 3 + Element Plus，35个功能页面
+- **命令行工具**：agiquant（服务管理）+ agiquant-cli（行情/K线/回测查询）
 - **移动端H5**：响应式设计，自适应手机/平板
-- **uni-app**：App/小程序跨端框架
-- **PWA**：离线缓存支持
+- **uni-app**：App/小程序跨端框架（预留）
 
 
 ## 🏗️ 系统架构
@@ -109,7 +109,7 @@
 │  Web控制台  │  手机App  │  小程序(H5/微信/抖音/支付宝/飞书)                 │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                          接入层                                             │
-│  REST API (FastAPI 80+接口)  │  WebSocket  │  统一认证(JWT+HttpOnly Cookie) │
+│  REST API (FastAPI 250+接口)  │  WebSocket  │  统一认证(JWT+HttpOnly Cookie)│
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                          业务层                                             │
 │  策略层(20内置+自定义) │ 执行层(8执行器) │ 风控层(6规则+4级熔断)           │
@@ -130,37 +130,58 @@
 ```
 agiquant/
 ├── src/                        # 源码根目录
-│   ├── api/                    # API 接口层（26个文件）
-│   ├── core/                   # 核心业务逻辑
-│   │   ├── data/               # 数据源层（13个适配器 + 内置数据）
+│   ├── api/                    # API 接口层（31个模块，250+端点）
+│   ├── core/                   # 核心业务逻辑（14个子模块）
+│   │   ├── data/               # 数据源层（13个适配器 + 本地K线管理）
 │   │   ├── backtest/           # 回测层（双引擎 + 组合回测）
 │   │   ├── strategy/           # 策略引擎（组合运行 + 热加载）
 │   │   ├── execution/          # 交易执行层（8个执行器）
 │   │   ├── analysis/           # 分析层（归因/Brinson/风险指标）
 │   │   ├── optimizer/          # 优化层（Optuna + 组合优化）
 │   │   ├── ai/                 # AI层（sklearn/LSTM/Kronos）
-│   │   ├── factors/            # ★ 因子层（33个因子 + 评估）
-│   │   ├── notification/       # ★ 通知层（7个渠道）
-│   │   ├── sandbox/            # ★ 沙箱层（Docker隔离）
+│   │   ├── factors/            # 因子层（33个因子 + 评估）
+│   │   ├── notification/       # 通知层（7个渠道）
+│   │   ├── sandbox/            # 沙箱层（Docker隔离）
 │   │   ├── models/             # 数据模型
 │   │   ├── storage/            # 存储层（ORM 15+表）
 │   │   ├── account/            # 账户管理
 │   │   ├── security/           # 安全模块（AES-256-GCM）
 │   │   └── utils/              # 工具函数
-│   ├── strategies/             # ★ 策略实现（20个策略 + 自定义目录）
-│   ├── model/                  # ★ Kronos AI模型
+│   ├── strategies/             # 策略实现（20个策略 + 自定义目录）
+│   ├── model/                  # Kronos AI模型
+│   ├── cli/                    # 命令行工具
 │   ├── config/                 # 配置层
-│   ├── web/                    # ★ Vue3 前端（20+页面）
-│   ├── uni_app/                # uni-app 移动端
-│   └── main.py                 # 应用入口
+│   ├── web/                    # Vue3 前端（35个页面）
+│   ├── uni_app/                # uni-app 移动端（预留）
+│   └── main.py                 # FastAPI 应用入口
 ├── test/                       # 测试目录
-├── sh/                         # 脚本目录（10个）
-├── docs/                       # 文档目录（29个）
-├── db/                         # 数据库脚本
+├── sh/                         # 脚本目录
+│   ├── agiquant.sh             # 服务管理 + K线数据同步
+│   ├── agiquant-cli.sh         # 命令行查询工具
+│   ├── init_db.py              # 数据库初始化
+│   ├── run_all_tests.sh        # 全量测试运行
+│   └── sync_futures_config.sh  # 期货配置同步
+├── tools/                      # 工具脚本
+│   ├── fix_and_retrade.py      # 异常修复与补单
+│   ├── monitor_sim_trading.py  # 模拟交易监控
+│   ├── run_sim_trading.py      # 模拟交易运行
+│   └── setup_sim_trading.py    # 模拟交易配置
+├── docs/                       # 文档目录
+│   ├── 01-核心文档/            # 系统设计/需求/API/规则/规范
+│   ├── 02-开发测试/            # 开发环境/测试指南
+│   ├── 03-部署运维/            # 部署/运维/配置
+│   └── 04-交接辅助/            # 交接清单/已知问题
 ├── data/                       # 运行时数据
+│   ├── code/d/                 # 标准化K线CSV（按交易所/品种）
+│   ├── original/new/d/         # 原始下载数据
+│   ├── last/                   # 状态追踪（下载/转换日期）
+│   ├── base/                   # 品种代码映射
+│   ├── main/                   # 主力合约映射
+│   └── equity/                 # 除权除息数据
+├── db/                         # 数据库脚本
+├── setup.py                    # 安装配置
 ├── requirements.txt            # 依赖清单
-├── .env.example                # 环境变量模板
-└── README.md                   # 本文件
+└── .env.example                # 环境变量模板
 ```
 
 
@@ -177,53 +198,95 @@ agiquant/
 | Node.js | 16+ | 18+ |
 | 操作系统 | Linux/macOS/Windows | Ubuntu 22.04+ |
 
-### 一键启动（推荐）
+### 一键安装启动（推荐）
 
 ```bash
 # 1. 克隆仓库
-git clone <repository_url> agiquant
+git clone https://gitee.com/liebin/agiquant.git
 cd agiquant
 
-# 2. 一键启动所有服务
-./sh/manage.sh start
-```
-
-### 手动安装
-
-```bash
-# 1. 后端安装
+# 2. 安装后端依赖
 python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
+source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 # 编辑 .env，配置 AITRADING_MASTER_KEY
 
-# 2. 数据库初始化
+# 3. 初始化数据库
 python sh/init_db.py
 
-# 3. 前端安装
+# 4. 安装前端依赖并构建
 cd src/web
 npm install --registry=https://registry.npmmirror.com
+npm run build
+cd ../..
 
-# 4. 启动服务（后台运行）
-./sh/manage.sh start
+# 5. 启动服务
+./sh/agiquant.sh start
 ```
 
 ### 访问控制台
 
 | 服务 | 地址 |
 |------|------|
-| 前端控制台 | http://localhost:3000 |
-| 后端API | http://localhost:8000 |
+| 前端控制台 | http://localhost:8000 |
 | API文档 | http://localhost:8000/docs |
 
 **默认账号**：admin / 123456
 
 
+## 🔧 服务管理
+
+### 后端服务管理
+
+```bash
+./sh/agiquant.sh start           # 启动服务
+./sh/agiquant.sh stop            # 停止服务
+./sh/agiquant.sh restart         # 重启服务
+./sh/agiquant.sh status          # 查看状态
+./sh/agiquant.sh logs            # 查看日志
+./sh/agiquant.sh logs -n 100     # 查看最近100行日志
+./sh/agiquant.sh info            # 服务信息
+```
+
+### K线数据同步
+
+```bash
+./sh/agiquant.sh kline           # 智能按需更新（自动识别早间/晚间/全量）
+./sh/agiquant.sh kline --force   # 强制全量更新
+./sh/agiquant.sh kline --check   # 仅检查数据状态
+```
+
+### CLI 命令行工具
+
+```bash
+# 行情查询
+./sh/agiquant-cli.sh quote rb    # 查询螺纹钢实时行情
+./sh/agiquant-cli.sh quote jm    # 查询焦煤实时行情
+
+# K线查询
+./sh/agiquant-cli.sh kline rb 1d 100   # 螺纹钢日线最近100条
+./sh/agiquant-cli.sh kline jm 15m 50   # 焦煤15分钟线最近50条
+
+# 品种搜索
+./sh/agiquant-cli.sh search 螺纹    # 搜索品种
+```
+
+### 工具脚本
+
+```bash
+# 模拟交易
+python tools/setup_sim_trading.py    # 配置模拟交易
+python tools/run_sim_trading.py       # 启动模拟交易
+python tools/monitor_sim_trading.py   # 监控模拟交易
+python tools/fix_and_retrade.py       # 异常修复与补单
+```
+
+
 ## 📊 核心策略列表（20个江恩策略）
 
-| 策略编号 | 策略名称 | 类型 | 触发频率 | 适用市场 |
-|----------|----------|------|----------|----------|
+| 编号 | 策略名称 | 类型 | 触发频率 | 适用市场 |
+|------|----------|------|----------|----------|
 | S01 | TrendFollowStrategy | 趋势跟随 | 每日检查 | 期货、股票 |
 | S02 | TrendReversalStrategy | 趋势反转 | 每日检查 | 期货、股票 |
 | S03 | DoubleBottomStrategy | 双底交易 | 每日检查 | 期货、股票 |
@@ -246,50 +309,45 @@ npm install --registry=https://registry.npmmirror.com
 | S20 | ResonanceStrategy | 波动法则/共振 | 每日检查 | 期货、股票 |
 
 
-## 🔧 服务管理
+## 🖥️ 前端功能页面
 
-### 统一管理脚本（推荐）
-
-```bash
-# 启动所有服务
-./sh/manage.sh start
-
-# 停止所有服务
-./sh/manage.sh stop
-
-# 重启服务
-./sh/manage.sh restart [backend|frontend|all]
-
-# 查看状态
-./sh/manage.sh status [backend|frontend|all]
-
-# 查看日志
-./sh/manage.sh logs [行数] [backend|frontend|all]
-
-# 构建前端
-./sh/manage.sh build frontend
-
-# 安装前端依赖
-./sh/manage.sh install frontend
-```
-
-### 后端独立管理
-
-```bash
-./sh/agiquant.sh start|stop|restart|status|logs|info
-```
-
-### 前端独立管理
-
-```bash
-./sh/web.sh start|stop|restart|status|logs|build|install
-```
-
-### 功能验证
-
-```bash
-./sh/verify.sh
-```
+| 分类 | 页面 | 说明 |
+|------|------|------|
+| 仪表盘 | 仪表盘 | 系统概览/总资产/收益曲线 |
+| 行情数据 | 行情中心 | 多市场实时行情/自选股 |
+| | K线图表 | ECharts蜡烛图+17种周期+技术指标+AI解盘 |
+| | AI分析 | AI驱动的行情分析 |
+| | AI预测 | Kronos模型价格预测 |
+| 策略管理 | 策略模板 | 20个内置策略浏览/启动/停止 |
+| | 策略开发 | Monaco Editor在线编码/调试/部署 |
+| | 策略实例 | 策略实例管理/参数配置 |
+| | 策略组合 | 多策略组合配置/运行 |
+| | 回测分析 | 双引擎回测/结果可视化 |
+| | 参数优化 | Optuna贝叶斯优化/网格搜索 |
+| 交易管理 | 交易模板 | 交易策略模板管理 |
+| | 交易计划 | 计划创建/执行/跟踪 |
+| | 交易信号 | 实时信号推送/确认 |
+| | 成交明细 | 订单成交记录查询 |
+| | 持仓管理 | 持仓明细/盈亏统计 |
+| | 账户管理 | 交易账户配置/连接 |
+| 报告管理 | 账户绩效 | 账户级绩效分析/归因 |
+| | 账户报告 | 单账户详细报告 |
+| | 计划绩效 | 计划级绩效跟踪 |
+| | 计划报告 | 单计划详细报告 |
+| 配置管理 | 数据源管理 | 13个数据源配置/启用 |
+| | 交易接口管理 | 8个执行器配置/连接 |
+| | 交易接口配置 | 执行器参数详情 |
+| | 第三方凭证 | 各平台API凭证管理 |
+| | 因子库管理 | 33个因子配置/评估 |
+| | AI模型管理 | sklearn/LSTM/Kronos配置 |
+| 监控中心 | 消息中心 | 通知消息管理 |
+| | 策略监控 | 策略运行状态实时监控 |
+| | 资金监控 | 资金/保证金监控 |
+| | 接口监控 | API接口调用监控 |
+| | 系统监控 | 系统资源/性能监控 |
+| 系统管理 | 用户管理 | 用户CRUD/角色分配 |
+| | 角色权限 | RBAC角色/60+权限点 |
+| | 审计日志 | 全操作追溯审计 |
 
 
 ## 📚 文档
@@ -298,15 +356,11 @@ npm install --registry=https://registry.npmmirror.com
 
 | 目录 | 文档 |
 |------|------|
-| 项目概览 | 项目名称说明 |
-| 技术架构 | 系统架构说明书、工程目录与文件结构说明书、技术选型说明、数据库设计说明书、API设计规范 |
-| 业务逻辑 | 交易规则白皮书、量化策略开发规范、策略编写说明、本地K线数据使用规范、数据字典 |
-| 部署运维 | 安装与使用说明书、配置参数说明文档、部署指南、运维手册、故障排查手册 |
-| API文档 | API文档、WebSocket接口文档、错误码对照表 |
-| 开发指南 | 开发环境搭建指南、代码规范、Git工作流、测试指南、新增数据源指南、新增交易接口指南、新增策略插件指南 |
-| 数据库 | 数据库ER图、表结构说明、数据迁移指南 |
-| 数据文件 | 映射文件字段说明 |
-| 交接辅助 | 交接清单、项目联系人、已知问题清单、下一步工作计划 |
+| 01-核心文档 | 系统设计说明书、需求规格、API接口文档、交易规则白皮书、工程目录结构、K线数据规范、前端功能设计 |
+| 02-开发测试 | 开发环境搭建、代码规范、Git工作流、测试指南、新增数据源/交易接口/策略插件指南 |
+| 03-部署运维 | 安装与使用说明、配置参数说明、部署指南、运维手册、故障排查 |
+| 04-交接辅助 | 交接清单、项目联系人、已知问题清单、下一步工作计划 |
+| 根目录 | 测试用例说明书-前端全功能、行情中心-K线图表-数据源配置、通用前后端开发规范 |
 
 
 ## 🤝 参与贡献
@@ -315,8 +369,6 @@ npm install --registry=https://registry.npmmirror.com
 2. 新建 `feat_xxx` 分支
 3. 提交代码
 4. 新建 Pull Request
-
-详细规范请参考 `docs/06-开发指南/Git工作流.md` 和 `docs/06-开发指南/代码规范.md`。
 
 
 ## 📄 许可证
@@ -339,7 +391,7 @@ npm install --registry=https://registry.npmmirror.com
 
 - 🤖 **AI 客服系统开发**：智能问答、自动回复、多渠道接入
 - 🧠 **大模型应用开发**：模型微调、Prompt 工程、RAG 系统
-- 💻 **软件开发**：Java&Python 后端、量化系统、数据处理
+- 💻 **软件开发**：Java & Python 后端、量化系统、数据处理
 - 📈 **量化策略开发**：因子挖掘、回测系统、实盘对接
 - 🔧 **定制化开发**：根据需求定制 AI 量化解决方案
 

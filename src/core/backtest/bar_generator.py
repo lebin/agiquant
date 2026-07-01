@@ -128,14 +128,22 @@ class BarGenerator:
         return bars
 
     def resample(self, df: pd.DataFrame, target_frequency: str) -> pd.DataFrame:
-        """将数据重采样到目标周期"""
+        """将数据重采样到目标周期（只聚合存在的列，防止KeyError）"""
         target_freq = Frequency(target_frequency)
-        return df.resample(target_freq.to_pandas_offset()).agg({
+        agg_rules = {
             'open': 'first',
             'high': 'max',
             'low': 'min',
             'close': 'last',
             'volume': 'sum',
-            'amount': 'sum',
-            'open_interest': 'last'
-        }).dropna()
+        }
+        # 仅当列存在时才加入聚合规则
+        if 'amount' in df.columns:
+            agg_rules['amount'] = 'sum'
+        if 'open_interest' in df.columns:
+            agg_rules['open_interest'] = 'last'
+        if 'turnover_rate' in df.columns:
+            agg_rules['turnover_rate'] = 'last'
+        if '仓差' in df.columns:
+            agg_rules['仓差'] = 'last'
+        return df.resample(target_freq.to_pandas_offset()).agg(agg_rules).dropna()

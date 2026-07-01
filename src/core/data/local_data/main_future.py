@@ -122,10 +122,16 @@ def get_product_code(code: str) -> str:
 
 
 def _is_future_index(code: str) -> bool:
-    """是否期货指数合约（00结尾）"""
+    """是否期货指数合约（00结尾）
+
+    仅对期货合约代码（数字部分<=4位，如jm00、rb00）生效，
+    排除6位数字的股票代码（如600000）。
+    """
     nums = re.findall(r"\d+", code)
     if nums:
-        return nums[0].endswith("00")
+        num = nums[0]
+        # 期货合约数字部分为2-4位，股票代码为6位
+        return len(num) <= 4 and num.endswith("00")
     return False
 
 

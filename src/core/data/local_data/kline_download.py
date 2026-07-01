@@ -823,7 +823,7 @@ def _get_last_update_date(exchange: str) -> Optional[str]:
                                 latest_date = date_str
                 except Exception:
                     pass
-        break  # 只检查第一层
+        # 不 break，遍历所有年份子目录以获取最新日期
 
     return latest_date
 
