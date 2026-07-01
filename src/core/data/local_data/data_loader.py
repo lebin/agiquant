@@ -103,9 +103,11 @@ class BuiltinDataLoader:
         sub_dir = parsed['sub_dir']
         code = parsed['code']
 
-        # 频率映射到文件名后缀
+        # 频率映射到文件名后缀（仅日线/小时/分钟有本地文件）
         freq_suffix_map = {'1d': 'd', '1h': 'h', '1m': 'm'}
-        suffix = freq_suffix_map.get(frequency, 'd')
+        suffix = freq_suffix_map.get(frequency)
+        if suffix is None:
+            return None  # 不支持的频率，不默默回退到日线
 
         # 在子目录中查找匹配的文件（大小写不敏感）
         base_dir = self.data_root / "code" / "d" / exchange

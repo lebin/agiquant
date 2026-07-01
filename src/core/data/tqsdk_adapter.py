@@ -7,8 +7,8 @@
 TqSdk 数据源适配器（期货）
 
 功能：
-1. 获取历史 K 线数据（期货）
-2. 获取实时行情（期货）
+1. 获取历史 K 线数据（期货）—— 每次请求独立创建/关闭 TqApi
+2. 获取实时行情（期货）—— 持久连接
 3. 健康检查与重连
 
 依赖：
@@ -18,7 +18,8 @@ TqSdk 数据源适配器（期货）
     username + password（支持模拟盘和实盘）
 
 设计原则：
-- 懒加载：仅在首次调用时初始化
+- 历史数据：每次请求创建新 TqApi，用完即关（参考 temp/download_futures.py）
+- 实时行情：持久连接，懒加载认证
 - 启动时不做任何认证
 """
 
@@ -39,6 +40,23 @@ except ImportError:
     TqAccount = None
     _TQSDK_AVAILABLE = False
     logger.debug("TqSdk 不可用，请安装: pip install tqsdk")
+
+# ==================== 频率 → duration_seconds 映射 ====================
+# tqsdk get_kline_serial 要求的 duration_seconds 参数
+# 参考: skills/tqsdk-trading-and-data/references/market-data.md
+_FREQ_DURATION_MAP = {
+    'tick': 0,
+    '1m':   60,
+    '5m':   300,
+    '15m':  900,
+    '30m':  1800,
+    '1h':   3600,
+    '2h':   7200,
+    '4h':   14400,
+    '8h':   28800,
+    '12h':  43200,
+    '1d':   86400,
+}
 
 
 class TqSdkDataSource(BaseDataSource):
@@ -103,56 +121,94 @@ class TqSdkDataSource(BaseDataSource):
     def get_history(self, symbol: str, frequency: str = "1d",
                    start_time: Optional[str] = None,
                    end_time: Optional[str] = None,
-                   fields: Optional[List[str]] = None) -> pd.DataFrame:
-        """获取历史数据"""
-        self._ensure_connected()
+                   fields: Optional[List[str]] = None,
+                   data_length: int = 3600) -> pd.DataFrame:
+        """
+        获取历史K线数据（期货）。
 
+        每次请求独立创建 TqApi，用完即关。
+        参考实现: temp/download_futures.py
+
+        Args:
+            symbol: 标准化品种代码（如 jm2609.DCE）
+            frequency: K线周期（1m/5m/15m/30m/1h/2h/4h/8h/12h/1d/tick）
+            start_time: 开始时间（暂未使用，tqsdk 通过 data_length 控制）
+            end_time: 结束时间（暂未使用）
+            fields: 返回字段列表
+            data_length: 获取的K线根数，默认 3600
+        """
+        if not _TQSDK_AVAILABLE:
+            raise RuntimeError("TqSdk 未安装，请执行: pip install tqsdk")
+
+        if not self.username or not self.password:
+            raise ValueError("TqSdk 用户名或密码未设置")
+
+        # 频率 → duration_seconds
+        duration = _FREQ_DURATION_MAP.get(frequency)
+        if duration is None:
+            logger.warning(f"TqSdk 不支持的频率: {frequency}")
+            return pd.DataFrame()
+
+        # 符号转换：jm2609.DCE → DCE.jm2609（大写交易所.合约代码）
+        if symbol.startswith("KQ."):
+            tqsdk_symbol = symbol
+        elif '.' in symbol:
+            code, exchange = symbol.split('.', 1)
+            tqsdk_symbol = f"{exchange.upper()}.{code}"
+        else:
+            tqsdk_symbol = symbol
+
+        api = None
         try:
-            # 如果已经是 TQSdk 格式（如 KQ.m@SHFE.rb），直接使用
-            if symbol.startswith("KQ."):
-                tqsdk_symbol = symbol
+            auth = TqAuth(self.username, self.password)
+
+            if self.sim_mode:
+                api = TqApi(TqSim(), auth=auth)
             else:
-                tqsdk_symbol = self.symbol_manager.to_tqsdk(symbol)
+                if not self.account_id:
+                    raise ValueError("实盘模式必须提供 account_id")
+                api = TqApi(TqAccount(self.account_id), auth=auth)
 
-            freq_map = {'1d': 86400, '1h': 3600, '1m': 60, 'tick': 0}
-            duration = freq_map.get(frequency, 86400)
-
-            import time
             if duration > 0:
-                # TQSdk v3 API: get_kline_serial 获取K线序列
-                # 返回 TqDataFrame (pandas DataFrame 子类)
-                klines = self._api.get_kline_serial(
+                # get_kline_serial 返回 TqDataFrame（DataFrame 子类）
+                klines = api.get_kline_serial(
                     tqsdk_symbol,
                     duration_seconds=duration,
-                    data_length=200
+                    data_length=data_length,
                 )
-                # 等待K线数据就绪
-                self._api.wait_update(deadline=time.time() + 5)
-                # TqDataFrame 是 DataFrame 子类，直接转标准 DataFrame
-                df = pd.DataFrame(klines) if klines is not None else pd.DataFrame()
+                df = klines.copy()
             else:
                 # tick 数据
-                ticks = self._api.get_tick_serial(tqsdk_symbol, data_length=200)
-                self._api.wait_update(deadline=time.time() + 5)
-                df = pd.DataFrame(ticks) if ticks is not None else pd.DataFrame()
+                ticks = api.get_tick_serial(tqsdk_symbol, data_length=data_length)
+                df = ticks.copy()
 
             if df.empty:
-                logger.warning(f"TqSdk 未获取到数据: {symbol}，回退到内置数据源")
-                return self._fallback_to_builtin(symbol, frequency, start_time, end_time, fields)
+                logger.warning(f"TqSdk 未获取到数据: {symbol} ({frequency})")
+                return pd.DataFrame()
 
-            # TQSdk 返回的列名映射
+            # 过滤掉成交量为 0 的K线（未开市或无效数据）
+            if 'volume' in df.columns:
+                df = df[df['volume'] > 0]
+
+            if df.empty:
+                logger.warning(f"TqSdk {symbol} ({frequency}) 无有效成交量数据")
+                return pd.DataFrame()
+
+            # 时间转换：tqsdk 返回 UTC 纳秒时间戳，转为北京时间
+            df['datetime'] = pd.to_datetime(df['datetime'], unit='ns')
+            if df['datetime'].dt.tz is None:
+                df['datetime'] = df['datetime'] + pd.Timedelta(hours=8)
+
+            # 列名映射：统一为标准命名
             col_mapping = {
                 'open_oi': 'open_interest',
                 'close_oi': 'close_interest',
             }
             df.rename(columns={k: v for k, v in col_mapping.items() if k in df.columns}, inplace=True)
 
-            # 确保 datetime 索引
-            if 'datetime' in df.columns:
-                df['datetime'] = pd.to_datetime(df['datetime'])
-                df.set_index('datetime', inplace=True)
-            else:
-                df.index = pd.to_datetime(df.index)
+            # 设置 datetime 为索引
+            df.set_index('datetime', inplace=True)
+            df.index.name = 'datetime'
 
             if fields:
                 df = df[[f for f in fields if f in df.columns]]
@@ -160,20 +216,14 @@ class TqSdkDataSource(BaseDataSource):
             return df
 
         except Exception as e:
-            logger.warning(f"TqSdk 获取历史数据失败: {e}，回退到内置数据源")
-            return self._fallback_to_builtin(symbol, frequency, start_time, end_time, fields)
-
-    def _fallback_to_builtin(self, symbol: str, frequency: str,
-                              start_time: Optional[str], end_time: Optional[str],
-                              fields: Optional[List[str]]) -> pd.DataFrame:
-        """回退到内置数据源"""
-        try:
-            from src.core.data.builtin_adapter import BuiltinDataSource
-            builtin = BuiltinDataSource()
-            return builtin.get_history(symbol, frequency, start_time, end_time, fields)
-        except Exception as e:
-            logger.error(f"内置数据源也失败: {e}")
+            logger.warning(f"TqSdk 获取历史数据失败 {symbol} ({frequency}): {e}")
             return pd.DataFrame()
+        finally:
+            if api:
+                try:
+                    api.close()
+                except Exception:
+                    pass
 
     def get_full_tick(self, symbols: List[str]) -> Dict:
         """获取实时行情"""

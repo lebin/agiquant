@@ -109,34 +109,9 @@ async def dashboard_allocation(current_user: dict = Depends(get_current_user)):
 
 @router.get("/market/indices")
 async def market_indices(current_user: dict = Depends(get_current_user)):
-    from src.core.data.data_source_factory import data_source_factory
-    DEFAULT_INDICES = [
-        ("zs_000001", "上证指数"), ("zs_399001", "深证成指"),
-        ("zs_399006", "创业板指"), ("zs_000300", "沪深300"),
-        ("zs_000016", "上证50"), ("zs_000905", "中证500"),
-        ("zs_000852", "中证1000"),
-    ]
-    items = []
-    for code, name in DEFAULT_INDICES:
-        item = {"symbol": code, "name": name, "exchange": "INDEX", "market": "index"}
-        try:
-            ds = data_source_factory.get_data_source(code)
-            tick = ds.get_full_tick([code])
-            if tick and code in tick and tick[code] is not None:
-                q = tick[code]
-                prev = q.get('prev_close', q.get('close', 1))
-                last = q.get('last_price', 0)
-                chg = last - prev
-                item["_realtime"] = {
-                    "price": round(last, 2), "open": round(q.get('open', 0), 2),
-                    "high": round(q.get('high', 0), 2), "low": round(q.get('low', 0), 2),
-                    "prev_close": round(prev, 2), "change": round(chg, 2),
-                    "change_pct": round((chg / prev * 100) if prev else 0, 2),
-                    "volume": q.get('volume', 0), "amount": q.get('amount', 0),
-                }
-        except Exception:
-            pass
-        items.append(item)
+    """获取默认指数列表+实时行情（通过 market_service 复用 CLI 行情逻辑）"""
+    from src.core.market_service import get_index_quotes
+    items = get_index_quotes()
     return {"code": 0, "data": {"items": items, "total": len(items)}}
 
 
@@ -145,30 +120,12 @@ async def market_batch_tick(
     data: dict,
     current_user: dict = Depends(get_current_user)
 ):
-    from src.core.data.data_source_factory import data_source_factory
+    """批量获取实时行情（通过 market_service 复用 CLI 行情逻辑）"""
+    from src.core.market_service import get_batch_tick
     symbols = data.get("symbols", [])
-    quotes = {}
-    for symbol in symbols:
-        try:
-            ds = data_source_factory.get_data_source(symbol)
-            tick = ds.get_full_tick([symbol])
-            if tick and symbol in tick and tick[symbol] is not None:
-                q = tick[symbol]
-                prev = q.get('prev_close', q.get('close', 1))
-                last = q.get('last_price', 0)
-                chg = last - prev
-                quotes[symbol] = {
-                    "symbol": symbol, "price": round(last, 2),
-                    "open": round(q.get('open', 0), 2),
-                    "high": round(q.get('high', 0), 2),
-                    "low": round(q.get('low', 0), 2),
-                    "prev_close": round(prev, 2),
-                    "change": round(chg, 2),
-                    "change_pct": round((chg / prev * 100) if prev else 0, 2),
-                    "volume": q.get('volume', 0), "amount": q.get('amount', 0),
-                }
-        except Exception:
-            pass
+    if not symbols:
+        return {"code": 0, "data": {}}
+    quotes = get_batch_tick(symbols)
     return {"code": 0, "data": quotes}
 
 
@@ -195,6 +152,21 @@ async def market_data(
         if "symbol" not in item:
             item["symbol"] = item.get("full_symbol", item.get("code", ""))
 
+    # 期货品种附加主力合约代码
+    if market == "futures" and items:
+        try:
+            from src.core.data.local_data.main_future import get_last_main_future_contract
+            for item in items:
+                product_code = item.get("code", "")
+                exchange = item.get("exchange", "")
+                if not product_code or not exchange:
+                    continue
+                contract = get_last_main_future_contract(exchange.lower(), product_code)
+                if contract:
+                    item["main_contract"] = f"{contract}.{exchange}"
+        except Exception as e:
+            logger.warning(f"附加期货主力合约信息失败: {e}")
+
     return {
         "code": 0,
         "data": {
@@ -218,15 +190,17 @@ async def kline_data(
     limit: int = Query(300, ge=1, le=2000),
     current_user: dict = Depends(get_current_user)
 ):
-    from src.api.market_api import get_kline_data
-    return await _safe_call(get_kline_data, symbol=symbol, period=period, limit=limit,
+    """K线数据查询（复用 market_api.get_kline_data_api）"""
+    from src.api.market_api import get_kline_data_api
+    return await _safe_call(get_kline_data_api, symbol=symbol, period=period, limit=limit,
                            start_date=None, end_date=None)
 
 
 @router.get("/kline/tick/{symbol}")
 async def kline_tick(symbol: str, current_user: dict = Depends(get_current_user)):
-    from src.api.market_api import get_tick_data
-    return await _safe_call(get_tick_data, symbol=symbol)
+    """K线Tick数据（复用 market_api.get_tick_data_api）"""
+    from src.api.market_api import get_tick_data_api
+    return await _safe_call(get_tick_data_api, symbol=symbol)
 
 
 # ============================================================

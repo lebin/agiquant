@@ -78,16 +78,26 @@ class TickFlowDataSource(BaseDataSource):
     def get_history(self, symbol: str, frequency: str = "1d",
                    start_time: Optional[str] = None,
                    end_time: Optional[str] = None,
-                   fields: Optional[List[str]] = None) -> pd.DataFrame:
-        """获取历史 K 线数据（免费模式也支持）"""
+                   fields: Optional[List[str]] = None,
+                   count: int = 10000) -> pd.DataFrame:
+        """
+        获取历史 K 线数据（免费模式也支持）。
+
+        Args:
+            symbol: 标准化品种代码（如 600000.SH, 000001.SZ）
+            frequency: K线周期（1d/1h/30m/5m/1m 等）
+            start_time: 开始时间
+            end_time: 结束时间
+            fields: 返回字段列表
+            count: 获取K线根数，默认 10000
+        """
         self._ensure_connected()
 
         try:
-            # 使用正确的 API 方法 klines.get
             data = self._client.klines.get(
                 symbol=symbol,
                 period=frequency,
-                count=500,
+                count=count,
                 as_dataframe=True
             )
 
@@ -101,13 +111,29 @@ class TickFlowDataSource(BaseDataSource):
             else:
                 df = pd.DataFrame(data)
 
-            # 确保有正确的列名
+            # ---- 列名标准化 ----
             if 'datetime' not in df.columns and 'time' in df.columns:
                 df.rename(columns={"time": "datetime"}, inplace=True)
 
+            # ---- 时间处理：TickFlow 返回 UTC 毫秒时间戳，转北京时间 ----
+            if 'timestamp' in df.columns and 'datetime' not in df.columns:
+                df['datetime'] = pd.to_datetime(df['timestamp'], unit='ms') + pd.Timedelta(hours=8)
+            elif 'datetime' in df.columns:
+                # 如果已经有 datetime，确保是正确的 datetime 类型
+                df['datetime'] = pd.to_datetime(df['datetime'])
+
+            # ---- 补充缺失的 amount 列 ----
+            if 'amount' not in df.columns and 'volume' in df.columns and 'close' in df.columns:
+                df['amount'] = df['volume'] * df['close']
+
+            # ---- 设置 datetime 为索引 ----
             if 'datetime' in df.columns:
-                df["datetime"] = pd.to_datetime(df["datetime"])
-                df.set_index("datetime", inplace=True)
+                df.set_index('datetime', inplace=True)
+                df.index.name = 'datetime'
+
+            # ---- 按日期排序 ----
+            if not df.empty:
+                df = df.sort_index()
 
             if fields:
                 df = df[[f for f in fields if f in df.columns]]

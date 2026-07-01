@@ -37,11 +37,13 @@
 - 通过 futures_config_manager 获取合约乘数
 """
 
+import json
 import re
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Dict, List, Optional
 
+import pandas as pd
 import requests
 
 from src.core.data.quotation import Quotation, ZERO, YB, WF1, _calc_rate, _dec
@@ -419,3 +421,135 @@ def get_futures_quote_str(sec_code_str: str) -> List[Quotation]:
 def get_stock_quote_str(sec_code_str: str) -> List[Quotation]:
     """逗号分隔字符串批量获取股票行情"""
     return get_last_stock_quotation([c.strip() for c in sec_code_str.split(",") if c.strip()])
+
+
+# ==================== K线数据 ====================
+
+KLINE_URL = (
+    "https://money.finance.sina.com.cn/quotes_service/api/"
+    "json_v2.php/CN_MarketData.getKLineData"
+)
+
+# 频率 → scale 参数映射（新浪K线接口）
+_FREQ_TO_SCALE = {
+    "1m": 1, "5m": 5, "15m": 15, "30m": 30,
+    "1h": 60, "60m": 60,
+    "1d": 240,
+}
+
+
+def _symbol_to_sina_kline(symbol: str) -> Optional[str]:
+    """
+    将标准化 symbol 转为新浪K线查询格式。
+
+    Examples:
+        000001.SZ → sz000001
+        600000.SH → sh600000
+        zs_000001.IDX → sh000001
+    """
+    if "." not in symbol:
+        return None
+    code, exchange = symbol.split(".", 1)
+    exchange = exchange.upper()
+
+    # 指数：根据代码前缀确定市场
+    if exchange in ("IDX", "INDEX"):
+        pure_code = code.replace('zs_', '')
+        if pure_code.startswith("39"):
+            return f"sz{pure_code}"
+        elif pure_code.startswith("89"):
+            return f"bj{pure_code}"
+        else:
+            # 00 开头及默认走上海
+            return f"sh{pure_code}"
+
+    # 股票/基金
+    if exchange in ("SZSE", "SZ"):
+        return f"sz{code}"
+    elif exchange in ("SSE", "SH"):
+        return f"sh{code}"
+    elif exchange in ("BSE", "BJ"):
+        return f"bj{code}"
+
+    return None
+
+
+def _req_sina_kline(symbol: str, scale: int, datalen: int = 10000) -> Optional[list]:
+    """请求新浪K线接口，返回JSON解析后的列表（失败返回None）"""
+    url = f"{KLINE_URL}?symbol={symbol}&scale={scale}&ma=no&datalen={datalen}"
+    try:
+        resp = requests.get(
+            url, headers={"Referer": SINA_REFERER}, timeout=REQUEST_TIMEOUT
+        )
+        if resp.status_code == 200:
+            text = resp.text
+            if not text or text.startswith("null") or text.startswith("None"):
+                return None
+            return json.loads(text)
+        logger.warning(
+            f"新浪K线请求失败: status={resp.status_code}, symbol={symbol}"
+        )
+    except requests.RequestException as e:
+        logger.warning(f"新浪K线请求异常: symbol={symbol}, {e}")
+    except json.JSONDecodeError as e:
+        logger.warning(f"新浪K线JSON解析失败: symbol={symbol}, {e}")
+    return None
+
+
+def get_kline(symbol: str, frequency: str = "1d",
+              data_length: int = 10000) -> pd.DataFrame:
+    """
+    通过新浪接口获取K线数据。
+
+    Args:
+        symbol: 标准化品种代码（如 000001.SZ, 600000.SH, zs_000001.IDX）
+        frequency: K线周期（1d / 1h / 30m / 5m / 1m）
+        data_length: 获取K线根数，默认 10000
+
+    Returns:
+        pd.DataFrame，datetime 为索引，列: open, high, low, close, volume, amount
+    """
+    sina_symbol = _symbol_to_sina_kline(symbol)
+    if not sina_symbol:
+        logger.warning(f"新浪K线不支持该品种格式: {symbol}")
+        return pd.DataFrame()
+
+    scale = _FREQ_TO_SCALE.get(frequency)
+    if scale is None:
+        logger.warning(f"新浪K线不支持的频率: {frequency}")
+        return pd.DataFrame()
+
+    raw = _req_sina_kline(sina_symbol, scale, data_length)
+    if not raw:
+        return pd.DataFrame()
+
+    try:
+        df = pd.DataFrame(raw)
+        # Sina 字段: day, open, high, low, close, volume
+        df.rename(columns={"day": "datetime"}, inplace=True)
+        df["datetime"] = pd.to_datetime(df["datetime"])
+        df.set_index("datetime", inplace=True)
+        df.index.name = "datetime"
+
+        # 数值转换
+        for col in ["open", "high", "low", "close"]:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+        if "volume" in df.columns:
+            df["volume"] = pd.to_numeric(df["volume"], errors="coerce")
+
+        # 补充 amount
+        if ("amount" not in df.columns
+                and "volume" in df.columns
+                and "close" in df.columns):
+            df["amount"] = df["volume"] * df["close"]
+
+        # 过滤成交量为 0 的无效K线
+        if "volume" in df.columns:
+            df = df[df["volume"] > 0]
+
+        df = df.sort_index()
+        return df
+    except Exception as e:
+        logger.warning(f"新浪K线数据解析失败 {symbol}: {e}")
+        return pd.DataFrame()

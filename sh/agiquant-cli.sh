@@ -119,6 +119,7 @@ cmd_kline() {
     check_python || exit 1
 
     local symbol=""
+    local symbols=""
     local frequency="1d"
     local start_date=""
     local end_date=""
@@ -329,6 +330,8 @@ cmd_kline() {
         case "$1" in
             -s|--symbol)
                 symbol="$2"; shift 2 ;;
+            --symbols)
+                symbols="$2"; shift 2 ;;
             -f|--frequency)
                 frequency="$2"; shift 2 ;;
             --start)
@@ -364,15 +367,20 @@ cmd_kline() {
         symbol=$(_guess_exchange "$symbol")
     fi
 
-    if [ -z "$symbol" ]; then
-        error "请指定品种代码"
+    if [ -z "$symbol" ] && [ -z "$symbols" ]; then
+        error "请指定品种代码（-s / --symbol 或 --symbols）"
         echo ""
         show_kline_help
         return 1
     fi
 
     # 构建命令
-    local cmd_args=("kline" "-s" "$symbol")
+    local cmd_args=("kline")
+    if [ -n "$symbols" ]; then
+        cmd_args+=("--symbols" "$symbols")
+    elif [ -n "$symbol" ]; then
+        cmd_args+=("-s" "$symbol")
+    fi
     [ -n "$frequency" ]  && cmd_args+=("-f" "$frequency")
     [ -n "$start_date" ]  && cmd_args+=("--start" "$start_date")
     [ -n "$end_date" ]    && cmd_args+=("--end" "$end_date")
@@ -402,7 +410,9 @@ show_kline_help() {
     echo ""
     echo "选项:"
     echo "  -s, --symbol CODE     完整品种代码（如 rb00.SHFE）"
-    echo "  -f, --frequency FREQ  K线周期: 1d(日) 1h(时) 1m/5m/15m/30m(分)"
+    echo "  --symbols S1,S2,...   批量查询多个品种（逗号分隔）"
+    echo "  -f, --frequency FREQ  K线周期: 1d/1w/1M/3M/1Y(日周月季年)"
+    echo "                         1m/5m/15m/30m/1h/4h/8h/12h(分时级)"
     echo "  --start DATE          开始日期，如 2026-01-01"
     echo "  --end DATE            结束日期"
     echo "  -n, --limit N         显示最近N条"
@@ -411,14 +421,19 @@ show_kline_help() {
     echo "  --tail N              仅显示后N行"
     echo "  --fields FLDS         指定输出字段（逗号分隔）"
     echo ""
+    echo "数据源说明:"
+    echo "  日线/周线/月线  → 本地CSV数据（快速）"
+    echo "  分钟线/小时线  → 期货: tqsdk → akshare  股票/ETF: akshare"
+    echo ""
     echo "示例:"
     echo "  $0 kline rb -n 10                        # 螺纹钢最近10条日K线"
-    echo "  $0 kline jm09 -n 5                       # 焦煤09合约最近5条（自动补全交易所）"
+    echo "  $0 kline jm09 -n 5                       # 焦煤09合约最近5条"
     echo "  $0 kline au00 -f 1h --limit 20           # 沪金最近20条1小时K线"
     echo "  $0 kline -s 000001.SZ --start 2026-06-01 # 平安银行6月K线"
     echo "  $0 kline maotai -n 5 --format json       # 贵州茅台JSON输出"
     echo "  $0 kline rb -n 5 --fields close,volume   # 指定输出字段"
     echo "  $0 kline -s IF00.CFFEX -f 15m --tail 10  # 股指15分钟线尾10条"
+    echo "  $0 kline --symbols 000001.SZ,600000.SH -n 5  # 批量查询多品种"
 }
 
 # ==================== 实时行情查询 ====================
@@ -494,6 +509,77 @@ show_quote_help() {
     echo "  $0 quote metals                         # 贵金属行情"
     echo "  $0 quote blacks --format json           # 黑色系JSON"
     echo "  $0 quote -s AU00.SHFE,rb00.SHFE,IF00.CFFEX  # 多品种"
+}
+
+# ==================== 分时图查询 ====================
+
+cmd_intraday() {
+    check_python || exit 1
+
+    local symbol=""
+    local period="1"
+    local format="table"
+    local limit=""
+
+    # 解析参数
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -s|--symbol)
+                symbol="$2"; shift 2 ;;
+            -p|--period)
+                period="$2"; shift 2 ;;
+            --format)
+                format="$2"; shift 2 ;;
+            -n|--limit)
+                limit="$2"; shift 2 ;;
+            -h|--help)
+                show_intraday_help
+                return 0 ;;
+            *)
+                if [ -z "$symbol" ] && [[ ! "$1" =~ ^- ]]; then
+                    symbol="$1"
+                else
+                    warn "未知参数: $1"
+                fi
+                shift ;;
+        esac
+    done
+
+    if [ -z "$symbol" ]; then
+        error "请指定品种代码"
+        echo ""
+        show_intraday_help
+        return 1
+    fi
+
+    # 智能补全交易所后缀
+    if [[ ! "$symbol" =~ \. ]]; then
+        symbol=$(_guess_exchange "$symbol")
+    fi
+
+    local cmd_args=("intraday" "-s" "$symbol" "-p" "$period")
+    [ -n "$format" ] && cmd_args+=("--format" "$format")
+    [ -n "$limit" ]  && cmd_args+=("-n" "$limit")
+
+    _run_cli "${cmd_args[@]}"
+}
+
+show_intraday_help() {
+    echo "用法: $0 intraday <品种代码> [选项]"
+    echo ""
+    echo "分时图数据查询，通过 akshare stock_zh_a_minute 接口获取。"
+    echo "支持股票/ETF 品种，期货暂不支持。"
+    echo ""
+    echo "选项:"
+    echo "  -s, --symbol CODE   品种代码"
+    echo "  -p, --period MIN    分时周期（分钟），默认1"
+    echo "  -n, --limit N       显示最近N条"
+    echo "  --format FORMAT     输出格式: table/json"
+    echo ""
+    echo "示例:"
+    echo "  $0 intraday 000001.SZ               # 平安银行1分钟分时图"
+    echo "  $0 intraday 000001.SZ -p 5          # 平安银行5分钟分时图"
+    echo "  $0 intraday 600519.SH --format json # 贵州茅台JSON输出"
 }
 
 # ==================== 策略回测 ====================
@@ -685,20 +771,46 @@ show_main_help() {
     echo "用法: $0 <命令> [选项]"
     echo ""
     echo -e "${CYAN}可用命令:${NC}"
-    echo "  kline         K线历史数据查询（本地CSV，支持预设品种名）"
-    echo "  quote         实时行情查询（新浪/腾讯）"
+    echo "  kline         K线历史数据查询（日/周/月/季/年/分钟/小时，支持批量代码）"
+    echo "  intraday      日内分时图数据查询（akshare 分钟级 OHLCV，股票/ETF）"
+    echo "  quote         实时行情查询（tqsdk / akshare / 新浪财经）"
     echo "  backtest      内置策略回测分析"
     echo "  recent        快速查看近期K线（便捷命令）"
     echo "  quick         一键查看主流品种行情（便捷命令）"
     echo ""
+    echo -e "${CYAN}K线频率支持:${NC}"
+    echo "  日线以上: 1d(日) 1w(周) 1M(月) 3M(季) 1Y(年)"
+    echo "  日内:    1m 5m 15m 30m 1h 4h 8h 12h"
+    echo ""
     echo -e "${CYAN}快速上手:${NC}"
-    echo "  $0 kline rb -n 10                     # 查询螺纹钢最近10条日线"
-    echo "  $0 kline pingan --start 2026-06-01    # 平安银行6月K线"
-    echo "  $0 quote metals                        # 贵金属行情"
-    echo "  $0 backtest --list                     # 查看内置策略"
+    echo "  # K线查询"
+    echo "  $0 kline rb -n 10                                # 螺纹钢日线"
+    echo "  $0 kline --symbols 000001.SZ,600000.SH -n 5      # 批量股票K线"
+    echo "  $0 kline au00 -f 1h --limit 20                   # 沪金1小时线"
+    echo "  $0 kline IF00.CFFEX -f 15m --tail 10             # 股指15分钟线"
+    echo "  $0 kline maotai -n 5 --format json               # JSON输出"
+    echo ""
+    echo "  # 分时图"
+    echo "  $0 intraday 000001.SZ                             # 平安银行1分钟分时"
+    echo "  $0 intraday 000001.SZ -p 5 -n 10                 # 5分钟分时图"
+    echo ""
+    echo "  # 实时行情"
+    echo "  $0 quote metals                                   # 贵金属行情"
+    echo "  $0 quote hs300                                    # 沪深300成分股"
+    echo ""
+    echo "  # 回测分析"
+    echo "  $0 backtest --list                                # 查看内置策略"
     echo "  $0 backtest --strategy s01 -s rb00.SHFE --start 2026-06-01"
-    echo "  $0 recent au 20                        # 沪金最近20条日线"
-    echo "  $0 quick futures                       # 期货行情一览"
+    echo ""
+    echo "  # 便捷命令"
+    echo "  $0 recent au 20                                   # 沪金最近20条"
+    echo "  $0 quick futures                                  # 期货行情一览"
+    echo ""
+    echo -e "${CYAN}数据路由:${NC}"
+    echo "  日/周/月/季/年 → 本地 CSV                   （快速，离线可用）"
+    echo "  分钟/小时(期货) → tqsdk → akshare 逐级回退"
+    echo "  分钟/小时(股票) → akshare"
+    echo "  分时图          → akshare stock_zh_a_minute"
     echo ""
     echo "使用 '$0 <命令> --help' 查看各命令详细帮助"
     echo ""
@@ -717,6 +829,12 @@ case "${1:-}" in
     quote)
         shift
         cmd_quote "$@"
+        ;;
+
+    # ---- 分时图 ----
+    intraday)
+        shift
+        cmd_intraday "$@"
         ;;
 
     # ---- 策略回测 ----

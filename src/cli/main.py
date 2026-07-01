@@ -8,13 +8,16 @@ AgiQuant CLI 命令行工具入口
 
 用法:
     python -m src.cli kline --symbol rb2510.SHFE --start 2025-01-01
+    python -m src.cli kline --symbols 000001.SZ,600000.SH --frequency 1d -n 5
+    python -m src.cli kline --symbol 000001.SZ --frequency 5m
+    python -m src.cli intraday --symbol 000001.SZ
     python -m src.cli quote --symbols AU2506.SHFE,rb2510.SHFE
     python -m src.cli backtest --strategy s01_trend_follow --symbol rb2510.SHFE
     python -m src.cli backtest --list
 
 设计原则：
 - 不依赖 Web 服务（FastAPI/uvicorn），纯 CLI 独立运行
-- K线数据仅从本地CSV文件加载，不使用虚假数据
+- 日线K线数据从本地CSV文件加载，其他频率通过外部接口获取
 - 策略回测使用项目自带的回测引擎
 """
 
@@ -35,6 +38,15 @@ def _setup_env():
         sys.path.insert(0, project_root)
 
 
+# 所有可用的 K 线周期
+ALL_FREQUENCIES = ["1m", "3m", "5m", "15m", "30m", "45m",
+                   "1h", "2h", "4h", "6h", "12h",
+                   "1d", "1w", "1M"]
+
+# 分时图可用的周期
+INTRADAY_PERIODS = ["1", "5", "15", "30", "60"]
+
+
 def main():
     """CLI 主入口"""
     _setup_env()
@@ -46,9 +58,11 @@ def main():
         epilog="""
 使用示例:
   agiquant kline --symbol rb2510.SHFE -n 10             查询最近10条日K线
-  agiquant kline --symbol 000001.SZ --start 20250101     查询指定日期范围K线（yyyyMMdd）
-  agiquant kline --symbol jm09 --start 2025-06-01         查询指定日期范围K线（yyyy-MM-dd）
-  agiquant quote --symbols AU2506.SHFE,rb2510.SHFE       查询多品种实时行情
+  agiquant kline --symbols 000001.SZ,600000.SH -n 5     批量查询多品种日K线
+  agiquant kline --symbol 000001.SZ --frequency 5m      查询5分钟K线（通过外部接口）
+  agiquant intraday --symbol 000001.SZ                   查询分时图行情数据
+  agiquant intraday --symbol 000001.SZ --period 5       查询5分钟频分时图
+  agiquant quote --symbols AU2506.SHFE,rb2510.SHFE     查询多品种实时行情
   agiquant backtest --list                               列出所有内置策略
   agiquant backtest --strategy s01_trend_follow          运行策略回测
            --symbol rb2510.SHFE --capital 500000
@@ -57,20 +71,27 @@ def main():
     subparsers = parser.add_subparsers(dest="command", help="可用子命令")
 
     # ==================== K线数据查询 ====================
-    kline_p = subparsers.add_parser("kline", help="K线历史数据查询（本地CSV）",
+    kline_p = subparsers.add_parser("kline", help="K线历史数据查询（本地日线/外部分钟线）",
                                      formatter_class=argparse.RawDescriptionHelpFormatter,
-                                     epilog="示例:\n  agiquant kline --symbol rb2510.SHFE -n 5\n  agiquant kline --symbol 000001.SZ --start 20250101\n  agiquant kline --symbol 000001.SZ --start 2025-06-01 --format json")
-    kline_p.add_argument("--symbol", "-s", required=True, metavar="CODE",
-                         help="品种代码，如 rb2510.SHFE、000001.SZ、IF2506.CFFEX")
+                                     epilog="示例:\n  agiquant kline --symbol rb2510.SHFE -n 5\n  agiquant kline --symbols 000001.SZ,600000.SH -n 5\n  agiquant kline --symbol 000001.SZ --frequency 5m -n 10\n  agiquant kline --symbol 000001.SZ --start 2025-01-01 --format json")
+
+    # --symbol 和 --symbols 互斥组
+    sym_group = kline_p.add_mutually_exclusive_group(required=True)
+    sym_group.add_argument("--symbol", "-s", metavar="CODE",
+                           help="单品种代码，如 rb2510.SHFE、000001.SZ、IF2506.CFFEX")
+    sym_group.add_argument("--symbols", metavar="S1,S2,...",
+                           help="批量品种代码，逗号分隔，如 000001.SZ,600000.SH,rb2510.SHFE")
+
     kline_p.add_argument("--frequency", "-f", default="1d", metavar="FREQ",
-                         choices=["1d", "1w", "1h", "1m", "5m", "15m", "30m"],
-                         help="K线周期（默认 1d）")
+                         choices=ALL_FREQUENCIES,
+                         help="K线周期（默认 1d）。日线走本地CSV，分钟/小时线走外部接口")
     kline_p.add_argument("--start", metavar="DATE",
                         help="开始日期。支持多种格式: yyyyMMdd(默认), "
                              "yyyy-MM-dd, yyyy/MM/dd, yyyy.MM.dd, yyyyMMddHHMMSS 等")
     kline_p.add_argument("--end", metavar="DATE",
                          help="结束日期，格式同 --start")
-    kline_p.add_argument("--limit", "-n", type=int, metavar="N", help="限制显示行数（取最近N条）")
+    kline_p.add_argument("--limit", "-n", type=int, metavar="N",
+                         help="限制显示行数（取最近N条）")
     kline_p.add_argument("--format", choices=["table", "json", "csv"], default="table",
                          help="输出格式（默认 table）")
     kline_p.add_argument("--head", type=int, metavar="N", help="仅显示前N行")
@@ -78,6 +99,20 @@ def main():
     kline_p.add_argument("--fields", metavar="FLDS",
                          help="指定输出字段，逗号分隔。可用: datetime,open,high,low,close,"
                               "volume,amount,open_interest,turnover_rate,change_rate等")
+
+    # ==================== 分时图数据查询 ====================
+    intraday_p = subparsers.add_parser("intraday", help="分时图行情数据查询（通过 akshare）",
+                                        formatter_class=argparse.RawDescriptionHelpFormatter,
+                                        epilog="示例:\n  agiquant intraday --symbol 000001.SZ\n  agiquant intraday --symbol 000001.SZ --period 5\n  agiquant intraday --symbol sh600519 --format json")
+    intraday_p.add_argument("--symbol", "-s", required=True, metavar="CODE",
+                            help="品种代码，如 000001.SZ、sh600519、600000.SH")
+    intraday_p.add_argument("--period", "-p", default="1", metavar="PERIOD",
+                            choices=INTRADAY_PERIODS,
+                            help="分时周期（默认 1 分钟），支持 1/5/15/30/60")
+    intraday_p.add_argument("--format", choices=["table", "json"], default="table",
+                            help="输出格式（默认 table）")
+    intraday_p.add_argument("--limit", "-n", type=int, metavar="N",
+                            help="限制显示行数（取最后N条）")
 
     # ==================== 实时行情查询 ====================
     quote_p = subparsers.add_parser("quote", help="实时行情查询（新浪/腾讯）",
@@ -119,6 +154,9 @@ def main():
     if args.command == "kline":
         from src.cli.commands.kline import cmd_kline
         cmd_kline(args)
+    elif args.command == "intraday":
+        from src.cli.commands.kline import cmd_intraday
+        cmd_intraday(args)
     elif args.command == "quote":
         from src.cli.commands.quote import cmd_quote
         cmd_quote(args)

@@ -7,14 +7,13 @@
 行情数据 API
 
 功能：
-1. K线数据查询（支持17种周期）
+1. K线数据查询（支持17种周期，智能路由本地/外部数据源）
 2. 实时行情查询（Tick数据）
-3. 分时图数据查询
-4. 技术指标计算（可选）
+3. 分时图数据查询（通过 akshare）
 
 设计原则：
-- 使用数据源工厂获取数据源（懒加载）
-- 支持所有注册的数据源
+- 通过 market_service 共享服务层获取行情数据（复用 CLI 逻辑）
+- 智能路由：日线走本地 CSV，其他频率走外部接口（tqsdk/akshare）
 - 返回格式统一
 
 支持的K线周期（17种）：
@@ -26,9 +25,14 @@
 
 from fastapi import APIRouter, Query, HTTPException
 from typing import Optional, List
-from datetime import datetime, timedelta
-import random
-from src.core.data.data_source_factory import data_source_factory
+import pandas as pd
+from src.core.market_service import (
+    get_kline_data,
+    get_batch_tick,
+    get_intraday_dict,
+    get_tick_data,
+    normalize_kline_symbol,
+)
 from src.core.utils.logger import logger
 from src.core.utils.constants import Frequency
 
@@ -41,13 +45,16 @@ router = APIRouter()
 
 SUPPORTED_PERIODS = [f.value for f in Frequency]
 
+# 日线及以上频率（可聚合的基础周期）
+_DAILY_AND_ABOVE = {"1d", "1w", "1M", "3M", "1Y"}
+
 
 # ============================================================
 # API 接口
 # ============================================================
 
 @router.get("/kline/{symbol}")
-async def get_kline_data(
+async def get_kline_data_api(
     symbol: str,
     period: str = Query("1d", description=f"K线周期: {', '.join(SUPPORTED_PERIODS)}"),
     start_date: Optional[str] = Query(None, description="开始日期 YYYY-MM-DD"),
@@ -63,10 +70,11 @@ async def get_kline_data(
     - 小时: 1h, 2h, 4h, 6h, 12h
     - 日/周/月/季/年: 1d, 1w, 1M, 3M, 1Y
 
-    数据来源：
-    1. 优先使用配置的数据源（模拟数据源/第三方数据源）
-    2. 模拟数据源支持全部周期（自动聚合或生成）
-    3. 第三方数据源根据实际支持情况返回
+    数据来源（智能路由）：
+    - 日线(1d): 优先本地 CSV → 回退 akshare
+    - 周/月/季/年(1w/1M/3M/1Y): 优先本地 1d 聚合 → 回退 akshare
+    - 期货分钟线: tqsdk → akshare 逐级回退
+    - 股票/基金/指数分钟线: akshare
 
     Returns:
         {
@@ -84,25 +92,24 @@ async def get_kline_data(
                 f"不支持的周期: {period}，支持: {', '.join(SUPPORTED_PERIODS)}"
             )
 
-        # 2. 获取数据源（懒加载）
-        data_source = data_source_factory.get_data_source(symbol)
+        # 2. 标准化品种代码
+        normalized = normalize_kline_symbol(symbol)
 
         # 3. 确定基础周期（用于聚合）
-        # 日线及以上 → 直接获取日线数据
-        # 分钟级/小时级 → 获取1分钟数据后聚合
         target_freq = Frequency(period)
         if target_freq.priority() >= Frequency.DAY_1.priority():
+            # 日线及以上 → 获取日线数据，再聚合
             base_period = "1d"
         else:
+            # 分钟/小时级 → 获取1分钟数据后聚合
             base_period = "1m"
 
-        # 4. 获取历史数据
-        df = data_source.get_history(
-            symbol=symbol,
+        # 4. 通过 market_service 获取基础数据
+        df = get_kline_data(
+            symbol=normalized,
             frequency=base_period,
-            start_time=start_date,
-            end_time=end_date,
-            fields=['open', 'high', 'low', 'close', 'volume', 'amount']
+            start=start_date,
+            end=end_date,
         )
 
         if df.empty:
@@ -117,8 +124,7 @@ async def get_kline_data(
         if period != base_period:
             from src.core.backtest.bar_generator import BarGenerator
             generator = BarGenerator()
-            bars = generator.generate(df, symbol, target_freq)
-            # 转换为响应格式
+            bars = generator.generate(df, normalized, target_freq)
             data = []
             for bar in bars[:limit]:
                 data.append({
@@ -135,7 +141,7 @@ async def get_kline_data(
             data = []
             for idx, row in df.iterrows():
                 data.append({
-                    "timestamp": idx.isoformat(),
+                    "timestamp": idx.isoformat() if hasattr(idx, 'isoformat') else str(idx),
                     "open": float(row.get('open', 0)),
                     "high": float(row.get('high', 0)),
                     "low": float(row.get('low', 0)),
@@ -160,12 +166,11 @@ async def get_kline_data(
 
 
 @router.get("/tick/{symbol}")
-async def get_tick_data(symbol: str):
+async def get_tick_data_api(symbol: str):
     """
     获取最新Tick数据（实时行情快照）
 
-    返回当前品种的最新行情数据。
-    模拟数据源返回基于最后交易日生成的仿真行情。
+    通过 market_service 获取实时行情，智能路由选择最优数据源。
 
     Returns:
         {
@@ -178,51 +183,17 @@ async def get_tick_data(symbol: str):
             low: 最低价,
             open: 开盘价,
             close: 收盘价,
+            prev_close: 昨收价,
             change: 涨跌额,
             change_pct: 涨跌幅,
-            timestamp: 时间戳
+            timestamp: 时间戳,
+            error: bool
         }
     """
     try:
-        data_source = data_source_factory.get_data_source(symbol)
-        tick_data = data_source.get_full_tick([symbol])
-
-        if not tick_data or symbol not in tick_data:
-            return {
-                "symbol": symbol,
-                "error": True,
-                "message": "无法获取行情数据"
-            }
-
-        quote = tick_data[symbol]
-        if quote is None:
-            return {
-                "symbol": symbol,
-                "error": True,
-                "message": "行情数据为空"
-            }
-
-        # 计算涨跌幅
-        change = quote.get('last_price', 0) - quote.get('prev_close', quote.get('close', 0))
-        prev_close = quote.get('prev_close', quote.get('close', 1))
-        change_pct = (change / prev_close * 100) if prev_close != 0 else 0
-
-        return {
-            "symbol": symbol,
-            "price": quote.get('last_price', 0),
-            "bid_price": quote.get('bid_price', 0),
-            "ask_price": quote.get('ask_price', 0),
-            "volume": quote.get('volume', 0),
-            "high": quote.get('high', 0),
-            "low": quote.get('low', 0),
-            "open": quote.get('open', 0),
-            "close": quote.get('close', 0),
-            "prev_close": prev_close,
-            "change": round(change, 2),
-            "change_pct": round(change_pct, 2),
-            "timestamp": quote.get('timestamp', datetime.now().isoformat()),
-            "error": False
-        }
+        normalized = normalize_kline_symbol(symbol)
+        tick_data = get_tick_data(normalized)
+        return tick_data
 
     except Exception as e:
         logger.error(f"获取Tick数据失败 {symbol}: {e}")
@@ -234,77 +205,26 @@ async def get_tick_data(symbol: str):
 
 
 @router.get("/intraday/{symbol}")
-async def get_intraday_data(symbol: str):
+async def get_intraday_data_api(symbol: str, period: str = Query("1", description="分时周期: 1/5/15/30/60 分钟")):
     """
     获取分时图数据（当日走势）
 
-    返回当日的分时价格和成交量数据。
+    通过 akshare stock_zh_a_minute 接口获取。
 
     Returns:
         {
             symbol: 品种代码,
+            period: 周期,
             data: [
-                {time: "09:30", price: 100.0, volume: 1000},
+                {time: "09:30", price: 100.0, volume: 1000, avg_price: 99.5},
                 ...
             ]
         }
     """
     try:
-        # 尝试从数据源获取真实分时数据
-        try:
-            data_source = data_source_factory.get_data_source(symbol)
-            # 获取1分钟K线作为分时数据
-            df = data_source.get_history(
-                symbol=symbol,
-                frequency="1m",
-                start_time=datetime.now().strftime('%Y-%m-%d'),
-                end_time=datetime.now().strftime('%Y-%m-%d'),
-                fields=['open', 'high', 'low', 'close', 'volume']
-            )
-            
-            if df is not None and not df.empty:
-                data = []
-                for idx, row in df.iterrows():
-                    data.append({
-                        "time": idx.strftime('%H:%M') if hasattr(idx, 'strftime') else str(idx)[-8:-3],
-                        "price": round(float(row.get('close', row.get('last_price', 0))), 2),
-                        "volume": int(row.get('volume', 0))
-                    })
-                return {"symbol": symbol, "data": data}
-        except Exception:
-            pass
-
-        # 回退到模拟分时数据
-        data = []
-        base_price = 100 + random.random() * 10
-
-        # 生成从 09:30 到 15:00 的分钟数据
-        trading_times = []
-        # 上午 09:30-11:30
-        for m in range(0, 121):
-            h = 9 + m // 60
-            minute = m % 60
-            trading_times.append((h, minute))
-        # 下午 13:00-15:00
-        for m in range(0, 121):
-            h = 13 + m // 60
-            minute = m % 60
-            trading_times.append((h, minute))
-
-        for h, minute in trading_times:
-            time_str = f"{h:02d}:{minute:02d}"
-            price = base_price * (1 + random.uniform(-0.005, 0.005))
-            data.append({
-                "time": time_str,
-                "price": round(price, 2),
-                "volume": random.randint(100, 5000)
-            })
-            base_price = price
-
-        return {
-            "symbol": symbol,
-            "data": data
-        }
+        normalized = normalize_kline_symbol(symbol)
+        result = get_intraday_dict(normalized, period)
+        return result
 
     except Exception as e:
         logger.error(f"获取分时图数据失败 {symbol}: {e}")
