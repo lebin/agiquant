@@ -96,11 +96,15 @@ class SymbolResolver:
         return results[:limit]
 
     def _search_futures(self, keyword: str, limit: int) -> List[Dict]:
-        """搜索期货品种"""
+        """搜索期货品种（支持品种代码、名称、合约代码）"""
         results = []
         try:
             manager = self._get_futures_manager()
             all_codes = manager.list_all_codes()
+
+            # 解析：关键词可能是"品种代码+数字"格式（如 jd01, jd2701）
+            contract_match = re.match(r'^([a-zA-Z]+)(\d+)$', keyword)
+            base_code_from_contract = contract_match.group(1) if contract_match else None
 
             for code in all_codes:
                 config = manager.get_config(code)
@@ -110,20 +114,45 @@ class SymbolResolver:
                 name = config.get('name', '')
                 code_lower = code.lower()
 
-                # 匹配：代码或名称包含关键词
-                if (keyword in code_lower or
-                    keyword in name.lower() or
-                    keyword.upper() in code):
-                    # 获取主力合约代码
-                    main_contract = self._get_main_contract(code, config)
+                # 匹配：品种代码/名称包含关键词，或合约代码的品种部分匹配
+                matched = (keyword in code_lower or
+                           keyword in name.lower() or
+                           keyword.upper() in code)
+
+                # 额外匹配：用户输入合约代码（如 jd01, jd2701），匹配品种部分
+                if not matched and base_code_from_contract:
+                    matched = (base_code_from_contract.lower() == code_lower or
+                               base_code_from_contract.upper() == code)
+
+                if matched:
+                    exchange = config.get('exchange', '')
+                    # 如果用户输入的是合约代码（非纯品种），直接用输入的合约
+                    if contract_match and base_code_from_contract and base_code_from_contract.lower() == code_lower:
+                        # 处理合约代码缩写：jd01 → jd2601, jd2701 → jd2701（保持原样）
+                        from src.core.utils.symbol_registry import SymbolRegistry
+                        reg = SymbolRegistry()
+                        resolved = reg.resolve_symbol(keyword)
+                        if resolved and resolved.get('contract_code'):
+                            main_contract = resolved['contract_code']
+                            full_symbol = resolved.get('full_symbol', f"{main_contract}.{exchange}")
+                        else:
+                            main_contract = keyword
+                            full_symbol = f"{main_contract}.{exchange}" if exchange else main_contract
+                    else:
+                        # 纯品种代码或名称 → 返回主力合约
+                        main_contract = self._get_main_contract(code, config)
+                        full_symbol = f"{main_contract}.{exchange}" if main_contract and exchange else main_contract
+
                     results.append({
                         'symbol': main_contract,
+                        'full_symbol': full_symbol,
+                        'contract_code': main_contract,
                         'code': code,
                         'name': name,
                         'market': 'futures',
-                        'exchange': config.get('exchange', ''),
+                        'exchange': exchange,
                         'type': '期货',
-                        'display': f"{code} {name} ({main_contract})",
+                        'display': f"{main_contract} {name}",
                     })
 
                     if len(results) >= limit:
@@ -164,8 +193,8 @@ class SymbolResolver:
         """
         获取期货品种的主力合约代码
 
-        格式：品种代码 + 年月（如 jm2501, RM2501）
-        品种代码大小写依据 SymbolRegistry 中的正确约定
+        优先从真实主力合约数据（基于持仓量/成交量）获取，
+        回退为日期推算（品种代码 + 当前年月）
         """
         # 从 registry 获取正确大小写的品种代码
         try:
@@ -177,12 +206,21 @@ class SymbolResolver:
         except Exception:
             prod_code_normalized = prod_code
 
-        now = datetime.now()
-        year = now.year % 100  # 26
-        month = now.month
+        exchange = config.get('exchange', '').lower()
 
-        # 主力合约通常是当月或下月
-        # 简化处理：使用当前年月
+        # 优先从真实主力合约数据文件获取
+        try:
+            from src.core.data.local_data.main_future import get_last_main_future_contract
+            main_contract = get_last_main_future_contract(exchange, prod_code_normalized)
+            if main_contract:
+                return main_contract
+        except Exception:
+            pass
+
+        # 回退：使用当前年月拼接
+        now = datetime.now()
+        year = now.year % 100
+        month = now.month
         main_contract = f"{prod_code_normalized}{year:02d}{month:02d}"
         return main_contract
 

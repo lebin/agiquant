@@ -34,6 +34,8 @@ class Bar:
     volume: float
     open_interest: float = 0
     amount: float = 0
+    turnover_rate: float = 0
+    oi_change: float = 0
 
 
 class BarGenerator:
@@ -97,6 +99,10 @@ class BarGenerator:
             agg_rules['amount'] = 'sum'
         if 'open_interest' in df.columns:
             agg_rules['open_interest'] = 'last'
+        if 'turnover_rate' in df.columns:
+            agg_rules['turnover_rate'] = 'last'
+        if '仓差' in df.columns:
+            agg_rules['仓差'] = 'last'
 
         resampled = df.resample(target_offset).agg(agg_rules)
         resampled = resampled.dropna()
@@ -113,7 +119,9 @@ class BarGenerator:
                 close=float(row.get('close', 0)),
                 volume=float(row.get('volume', 0)),
                 open_interest=float(row.get('open_interest', 0)),
-                amount=float(row.get('amount', 0))
+                amount=float(row.get('amount', 0)),
+                turnover_rate=float(row.get('turnover_rate', 0) or 0),
+                oi_change=float(row.get('仓差', 0) or 0)
             )
             bars.append(bar)
 

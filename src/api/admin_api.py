@@ -191,12 +191,13 @@ async def kline_data(
     symbol: str,
     period: str = Query("1d"),
     limit: int = Query(300, ge=1, le=2000),
+    end_date: Optional[str] = Query(None, description="截止日期 YYYY-MM-DD，用于分页加载更早数据"),
     current_user: dict = Depends(get_current_user)
 ):
     """K线数据查询（复用 market_api.get_kline_data_api）"""
     from src.api.market_api import get_kline_data_api
     return await _safe_call(get_kline_data_api, symbol=symbol, period=period, limit=limit,
-                           start_date=None, end_date=None)
+                           start_date=None, end_date=end_date)
 
 
 @router.get("/kline/tick/{symbol}")
@@ -219,8 +220,9 @@ async def strategy_list(
     current_user: dict = Depends(get_current_user)
 ):
     from src.api.strategy_api import list_strategies
-    return await _safe_call(list_strategies, page=page, page_size=page_size,
+    result = await list_strategies(page=page, page_size=page_size,
                       category=category, status=status)
+    return {"code": 0, "data": result}
 
 
 @router.post("/strategy/{strategy_id}/{action}")

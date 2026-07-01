@@ -310,7 +310,8 @@ const selectExchange = (id) => {
 const doSearch = () => { page.value = 1; loadData() }
 const openKline = (row) => {
   if (row.symbol) {
-    window.open(`/kline/${row.symbol}`, '_blank')
+    const nameParam = row.name ? `?name=${encodeURIComponent(row.name)}` : ''
+    window.open(`/kline/${row.symbol}${nameParam}`, '_blank')
   }
 }
 

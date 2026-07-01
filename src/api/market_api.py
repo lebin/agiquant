@@ -152,7 +152,7 @@ async def get_kline_data_api(
             bars = generator.generate(df, normalized, target_freq)
             data = []
             for bar in bars[-limit:]:  # 取最新的 limit 条
-                data.append({
+                item = {
                     "timestamp": bar.datetime.isoformat(),
                     "open": bar.open,
                     "high": bar.high,
@@ -160,12 +160,16 @@ async def get_kline_data_api(
                     "close": bar.close,
                     "volume": bar.volume,
                     "amount": getattr(bar, 'amount', 0)
-                })
+                }
+                item["turnover_rate"] = getattr(bar, 'turnover_rate', 0) or 0
+                item["open_interest"] = getattr(bar, 'open_interest', 0) or 0
+                item["oi_change"] = getattr(bar, 'oi_change', 0) or 0
+                data.append(item)
         else:
             # 直接转换
             data = []
             for idx, row in df.iterrows():
-                data.append({
+                item = {
                     "timestamp": idx.isoformat() if hasattr(idx, 'isoformat') else str(idx),
                     "open": float(row.get('open', 0)),
                     "high": float(row.get('high', 0)),
@@ -173,7 +177,15 @@ async def get_kline_data_api(
                     "close": float(row.get('close', 0)),
                     "volume": float(row.get('volume', 0)),
                     "amount": float(row.get('amount', 0))
-                })
+                }
+                # 附加可选字段：换手率、持仓量、仓差
+                if 'turnover_rate' in df.columns:
+                    item["turnover_rate"] = float(row.get('turnover_rate', 0) or 0)
+                if 'open_interest' in df.columns:
+                    item["open_interest"] = float(row.get('open_interest', 0) or 0)
+                if '仓差' in df.columns:
+                    item["oi_change"] = float(row.get('仓差', 0) or 0)
+                data.append(item)
             data = data[-limit:]  # 取最新的 limit 条
 
         return {
@@ -218,6 +230,17 @@ async def get_tick_data_api(symbol: str):
     try:
         normalized = normalize_kline_symbol(symbol)
         tick_data = get_tick_data(normalized)
+        # 附加品种名称
+        if tick_data and not tick_data.get("error"):
+            try:
+                from src.core.utils.symbol_registry import symbol_registry
+                info = symbol_registry.resolve_symbol(normalized)
+                if info:
+                    tick_data["name"] = info.get("name", "")
+                    tick_data["market"] = info.get("market", "")
+            except Exception:
+                tick_data["name"] = ""
+                tick_data["market"] = ""
         return tick_data
 
     except Exception as e:

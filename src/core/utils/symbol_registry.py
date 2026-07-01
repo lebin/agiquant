@@ -389,6 +389,8 @@ class SymbolRegistry:
                     )
                     self._symbols[code] = info
                     self._full_symbols[full_symbol] = info
+                    # 也注册 .IDX 后缀形式，与 normalize_kline_symbol 输出一致
+                    self._full_symbols[f"{full_symbol}.IDX"] = info
                     self._by_market['index'].append(code)
 
                     # 按交易所分类
