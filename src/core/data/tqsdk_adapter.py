@@ -4,10 +4,10 @@
 # File: src/core/data/tqsdk_adapter.py
 
 """
-TqSdk 数据源适配器（期货）
+TqSdk 数据源适配器（期货行情）
 
 功能：
-1. 获取历史 K 线数据（期货）—— 每次请求独立创建/关闭 TqApi
+1. 获取历史 K 线数据（期货）—— 复用持久 TqApi 连接
 2. 获取实时行情（期货）—— 持久连接
 3. 健康检查与重连
 
@@ -15,15 +15,17 @@ TqSdk 数据源适配器（期货）
     tqsdk>=3.10.1
 
 认证方式：
-    username + password（支持模拟盘和实盘）
+    username + password → TqAuth（访问令牌 7 天后过期，自动重建）
+    只使用 TqSim 模拟账户（本适配器仅用于行情数据，不涉及交易）
 
 设计原则：
-- 历史数据：每次请求创建新 TqApi，用完即关（参考 temp/download_futures.py）
-- 实时行情：持久连接，懒加载认证
-- 启动时不做任何认证
+- 持久 TqApi 连接，历史K线和实时行情复用同一连接
+- 懒加载认证，启动时不做任何认证
+- TqAuth 令牌 7 天过期，过期后自动重建 TqApi
 """
 
 import pandas as pd
+import time
 from typing import Dict, List, Optional
 from src.core.data.base_data_source import BaseDataSource
 from src.core.utils.symbol_manager import SymbolManager
@@ -31,15 +33,17 @@ from src.core.utils.logger import logger
 
 # ==================== 安全导入 TqSdk ====================
 try:
-    from tqsdk import TqApi, TqAuth, TqSim, TqAccount
+    from tqsdk import TqApi, TqAuth, TqSim
     _TQSDK_AVAILABLE = True
 except ImportError:
     TqApi = None
     TqAuth = None
     TqSim = None
-    TqAccount = None
     _TQSDK_AVAILABLE = False
     logger.debug("TqSdk 不可用，请安装: pip install tqsdk")
+
+# TqAuth 访问令牌有效期：7 天
+_AUTH_EXPIRE_SECONDS = 7 * 24 * 3600
 
 # ==================== 频率 → duration_seconds 映射 ====================
 # tqsdk get_kline_serial 要求的 duration_seconds 参数
@@ -60,25 +64,21 @@ _FREQ_DURATION_MAP = {
 
 
 class TqSdkDataSource(BaseDataSource):
-    """TqSdk 数据源适配器（期货）"""
+    """TqSdk 数据源适配器（期货行情，仅用 TqSim）"""
 
-    def __init__(self, username: str = None, password: str = None,
-                 account_id: Optional[str] = None, sim_mode: bool = True):
+    def __init__(self, username: str = None, password: str = None):
         """
-        初始化 TqSdk 数据源
+        初始化 TqSdk 数据源（仅用于行情数据，始终使用 TqSim）
 
         Args:
             username: 天勤账号
             password: 天勤密码
-            account_id: 实盘账户ID（实盘模式需要）
-            sim_mode: True=模拟盘, False=实盘
         """
         self.username = username
         self.password = password
-        self.account_id = account_id
-        self.sim_mode = sim_mode
         self.symbol_manager = SymbolManager()
-        self.auth = None
+        self._auth = None
+        self._auth_created_at: float = 0  # auth 创建时间戳
         self._api = None
         self._connected = False
 
@@ -86,37 +86,48 @@ class TqSdkDataSource(BaseDataSource):
             from src.config.settings import settings
             self.username = getattr(settings, 'TQ_USERNAME', '')
             self.password = getattr(settings, 'TQ_PASSWORD', '')
-            self.sim_mode = getattr(settings, 'TQ_SIM_MODE', True)
 
         if not _TQSDK_AVAILABLE:
             logger.warning("TqSdk 不可用，请安装: pip install tqsdk")
 
+    def _is_auth_expired(self) -> bool:
+        """检查 TqAuth 访问令牌是否已过期（7 天）"""
+        if self._auth is None:
+            return True
+        return (time.time() - self._auth_created_at) > _AUTH_EXPIRE_SECONDS
+
     def _ensure_connected(self):
-        """确保已连接（懒加载认证）"""
-        if self._connected:
+        """确保已连接（懒加载认证，auth 过期自动重建）"""
+        # 已连接且 auth 未过期，直接复用
+        if self._connected and not self._is_auth_expired():
             return
+
+        # auth 过期或未连接：先断开旧连接
+        if self._api:
+            try:
+                self._api.close()
+            except Exception:
+                pass
+            self._api = None
+        self._connected = False
 
         if not _TQSDK_AVAILABLE:
             raise RuntimeError("TqSdk 未安装，请执行: pip install tqsdk")
 
         if not self.username or not self.password:
             raise ValueError("TqSdk 用户名或密码未设置")
-        
+
         try:
-            # 需要检查访问令牌是否过期，7天后过期
-            auth = TqAuth(self.username, self.password)
-
-            if self.sim_mode:
-                self._api = TqApi(TqSim(), auth=auth)
-            else:
-                if not self.account_id:
-                    raise ValueError("实盘模式必须提供 account_id")
-                self._api = TqApi(TqAccount(self.account_id), auth=auth)
-
+            self._auth = TqAuth(self.username, self.password)
+            self._auth_created_at = time.time()
+            # 行情数据只使用 TqSim，不涉及真实交易账户
+            self._api = TqApi(TqSim(), auth=self._auth)
             self._connected = True
-            logger.info(f"TqSdk 连接成功 (sim_mode={self.sim_mode})")
+            logger.info("TqSdk 行情连接成功 (TqSim, auth 已更新)")
         except Exception as e:
             self._connected = False
+            self._auth = None
+            self._auth_created_at = 0
             logger.error(f"TqSdk 连接失败: {e}")
             raise RuntimeError(f"TqSdk 认证失败: {e}")
 
@@ -128,8 +139,7 @@ class TqSdkDataSource(BaseDataSource):
         """
         获取历史K线数据（期货）。
 
-        每次请求独立创建 TqApi，用完即关。
-        参考实现: temp/download_futures.py
+        复用持久 TqApi 连接，不再每次独立创建。
 
         Args:
             symbol: 标准化品种代码（如 jm2609.DCE）
@@ -160,21 +170,13 @@ class TqSdkDataSource(BaseDataSource):
         else:
             tqsdk_symbol = symbol
 
-        api = None
         try:
-            # auth = TqAuth(self.username, self.password)
+            # 复用持久 TqApi 连接（auth 过期会自动重建）
             self._ensure_connected()
-
-            if self.sim_mode:
-                api = TqApi(TqSim(), auth=self.auth)
-            else:
-                if not self.account_id:
-                    raise ValueError("实盘模式必须提供 account_id")
-                api = TqApi(TqAccount(self.account_id), auth=self.auth)
 
             if duration > 0:
                 # get_kline_serial 返回 TqDataFrame（DataFrame 子类）
-                klines = api.get_kline_serial(
+                klines = self._api.get_kline_serial(
                     tqsdk_symbol,
                     duration_seconds=duration,
                     data_length=data_length,
@@ -182,7 +184,7 @@ class TqSdkDataSource(BaseDataSource):
                 df = klines.copy()
             else:
                 # tick 数据
-                ticks = api.get_tick_serial(tqsdk_symbol, data_length=data_length)
+                ticks = self._api.get_tick_serial(tqsdk_symbol, data_length=data_length)
                 df = ticks.copy()
 
             if df.empty:
@@ -221,12 +223,6 @@ class TqSdkDataSource(BaseDataSource):
         except Exception as e:
             logger.warning(f"TqSdk 获取历史数据失败 {symbol} ({frequency}): {e}")
             return pd.DataFrame()
-        finally:
-            if api:
-                try:
-                    api.close()
-                except Exception:
-                    pass
 
     def get_full_tick(self, symbols: List[str]) -> Dict:
         """获取实时行情"""
@@ -287,12 +283,15 @@ class TqSdkDataSource(BaseDataSource):
         return self._connected
 
     def reconnect(self):
-        """重新连接"""
+        """重新连接（强制重建 auth 和 TqApi）"""
         logger.info("TqSdk 主动重连中...")
         self._connected = False
+        self._auth = None
+        self._auth_created_at = 0
         if self._api:
             try:
                 self._api.close()
             except Exception:
                 pass
+            self._api = None
         self._ensure_connected()
