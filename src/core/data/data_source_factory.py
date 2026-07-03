@@ -253,9 +253,9 @@ class DataSourceFactory:
             return True
 
         # 需要认证：检查 settings 中是否配置了必需字段
-        from src.config.settings import settings as app_settings
+        from src.config.settings import settings
         for field in required_fields:
-            value = getattr(app_settings, field, None)
+            value = getattr(settings, field, None)
             if not value:
                 logger.debug(f"数据源 [{name}] 缺少认证配置: {field}")
                 return False
@@ -380,10 +380,10 @@ class DataSourceFactory:
         # 找出缺失的认证字段
         missing_fields = []
         if needs_auth and required_fields:
-            from src.config.settings import settings as app_settings
+            from src.config.settings import settings
             missing_fields = [
                 f for f in required_fields
-                if not getattr(app_settings, f, None)
+                if not getattr(settings, f, None)
             ]
 
         category = "no_auth" if not needs_auth else "auth_required"

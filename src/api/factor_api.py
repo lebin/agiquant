@@ -85,9 +85,9 @@ async def list_factors(
         factors = registry.list(category)
 
         # 从数据库获取自定义因子
-        from src.core.storage.database import db_manager as db
+        from src.core.storage.database import db_manager
         try:
-            rows = db.fetch_all(text("""
+            rows = db_manager.fetch_all(text("""
                 SELECT name, category, description, params_schema, is_active, created_at
                 FROM factor_definitions 
                 WHERE category = :category OR :category IS NULL
@@ -178,9 +178,9 @@ async def register_factor(
         )
 
         # 保存到数据库
-        from src.core.storage.database import db_manager as db
+        from src.core.storage.database import db_manager
         try:
-            db.execute(text("""
+            db_manager.execute(text("""
                 INSERT INTO factor_definitions 
                 (name, category, description, formula, params_schema, user_id, is_active, created_at, updated_at)
                 VALUES 

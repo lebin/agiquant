@@ -117,14 +117,14 @@ def get_last_data_filepath(exchange: str) -> str:
 
 def get_last_date_klines_file() -> str:
     """交易所级别最后转换日期记录文件 (已统一到 data_date_mgr)"""
-    from src.core.data.local_data.data_date_mgr import get_last_date_klines_file as _f
-    return _f()
+    from src.core.data.local_data import data_date_mgr
+    return data_date_mgr.get_last_date_klines_file()
 
 
 def get_last_download_klines_file() -> str:
     """品种级别最后下载日期记录文件 (已统一到 data_date_mgr)"""
-    from src.core.data.local_data.data_date_mgr import get_last_download_klines_file as _f
-    return _f()
+    from src.core.data.local_data import data_date_mgr
+    return data_date_mgr.get_last_download_klines_file()
 
 
 # ============================================================

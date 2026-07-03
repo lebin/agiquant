@@ -114,13 +114,13 @@ async def get_brinson_attribution(
         b_weights = json.loads(benchmark_weights)
 
         # 从数据库获取实际收益率数据
-        from src.core.storage.database import db_manager as db
+        from src.core.storage.database import db_manager
         returns = {}
         
         all_assets = set(p_weights.keys()) | set(b_weights.keys())
         for asset in all_assets:
             # 从交易记录计算收益率
-            trades = db.fetch_all(text("""
+            trades = db_manager.fetch_all(text("""
                 SELECT symbol, side, quantity, price, pnl, created_at
                 FROM trades 
                 WHERE symbol = :symbol

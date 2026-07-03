@@ -28,10 +28,9 @@ from src.core.analysis.report_generator import ReportGenerator
 from src.core.analysis.risk_metrics import RiskMetricsCalculator
 from src.core.analysis.brinson_attribution import BrinsonAttribution
 from src.core.analysis.monthly_heatmap import MonthlyHeatmapGenerator
-from src.core.storage import db_manager
+from src.core.storage.database import db_manager
 from src.core.utils.logger import logger
 from src.core.storage.session import get_db_session
-from src.core.storage.database import db_manager as db
 from src.api.dependencies import get_optional_user
 from sqlalchemy import text
 
@@ -148,14 +147,14 @@ async def list_reports(
 
     try:
         # 查询报告列表
-        count_result = db.fetch_one(text(f"""
+        count_result = db_manager.fetch_one(text(f"""
             SELECT COUNT(*) as total FROM audit_logs 
             WHERE {where_clause} AND operation LIKE 'report%'
         """), {k: v for k, v in params.items() if k not in ["limit", "offset"]})
 
         total = count_result['total'] if count_result else 0
 
-        rows = db.fetch_all(text(f"""
+        rows = db_manager.fetch_all(text(f"""
             SELECT id, operation as report_type, resource_id as report_id, 
                    detail as description, status, created_at
             FROM audit_logs
@@ -219,7 +218,7 @@ async def download_report(
 
     # 尝试从数据库查找
     try:
-        row = db.fetch_one(text("""
+        row = db_manager.fetch_one(text("""
             SELECT detail FROM audit_logs 
             WHERE resource_id = :report_id AND user_id = :user_id
         """), {"report_id": report_id, "user_id": user_id})
@@ -257,7 +256,7 @@ async def create_schedule_report(
 
     try:
         # 保存定时任务到数据库
-        db.execute(text("""
+        db_manager.execute(text("""
             INSERT INTO notification_configs 
             (name, config_type, config_json, user_id, is_active, created_at, updated_at)
             VALUES 
@@ -303,7 +302,7 @@ async def list_schedules(
     user_id = current_user.get("user_id", "default") if current_user else "default"
 
     try:
-        rows = db.fetch_all(text("""
+        rows = db_manager.fetch_all(text("""
             SELECT id, name, config_json, is_active, created_at
             FROM notification_configs
             WHERE user_id = :user_id AND config_type = 'report_schedule'
@@ -352,7 +351,7 @@ async def delete_schedule(
     user_id = current_user.get("user_id", "default") if current_user else "default"
 
     try:
-        db.execute(text("""
+        db_manager.execute(text("""
             DELETE FROM notification_configs 
             WHERE id = :id AND user_id = :user_id AND config_type = 'report_schedule'
         """), {"id": schedule_id, "user_id": user_id})
