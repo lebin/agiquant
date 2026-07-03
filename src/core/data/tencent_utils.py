@@ -40,6 +40,7 @@ import requests
 
 from src.core.data.quotation import Quotation, ZERO, YB, WF1, _dec, _calc_rate
 from src.core.utils.logger import logger
+from src.core.utils.constants import HTTP_USER_AGENT
 
 # ==================== 常量 ====================
 
@@ -70,19 +71,23 @@ def _req_tencent(code_list: str) -> Optional[str]:
     """请求腾讯行情接口（带重试：2s → 5s）"""
     url = LAST_QUOTE_URL.replace("CODELIST", code_list).replace("RANDOM", str(random.random()))
 
-    def _fetch(timeout: int) -> Optional[str]:
+    def _fetch(connect_timeout: int, read_timeout: int) -> Optional[str]:
         try:
-            resp = requests.get(url, timeout=timeout)
-            if resp.status_code == 200:
-                return resp.text
-            logger.error(f"腾讯API请求失败, status={resp.status_code}")
+            resp = requests.get(
+                url,
+                headers={"User-Agent": HTTP_USER_AGENT},
+                stream=True,
+                timeout=(connect_timeout, read_timeout),
+            )
+            resp.raise_for_status()
+            return resp.content.decode("utf-8", errors="replace")
         except requests.RequestException as e:
-            logger.error(f"腾讯API请求异常(timeout={timeout}): {e}")
+            logger.error(f"腾讯API请求异常(timeout={connect_timeout}/{read_timeout}): {e}")
         return None
 
-    result = _fetch(2)
+    result = _fetch(3, 2)
     if result is None:
-        result = _fetch(5)
+        result = _fetch(3, 5)
     return result
 
 

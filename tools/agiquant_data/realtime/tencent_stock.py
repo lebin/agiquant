@@ -60,6 +60,10 @@ LOF_PREFIXES = tuple(
 
 # ==================== HTTP请求 ====================
 
+USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+              "AppleWebKit/537.36 (KHTML, like Gecko) "
+              "Chrome/131.0.0.0 Safari/537.36")
+
 
 def _http_get(code_list: str) -> Optional[str]:
     """请求腾讯行情接口（带重试: 2s → 5s）"""
@@ -69,7 +73,11 @@ def _http_get(code_list: str) -> Optional[str]:
 
     for timeout in (2, 5):
         try:
-            resp = requests.get(url, timeout=timeout)
+            resp = requests.get(
+                url,
+                headers={"User-Agent": USER_AGENT},
+                timeout=timeout,
+            )
             if resp.status_code == 200:
                 return resp.text
         except requests.RequestException:

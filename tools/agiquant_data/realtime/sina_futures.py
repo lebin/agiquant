@@ -33,6 +33,9 @@ SINA_QUOTE_URL = "http://hq.sinajs.cn/list="
 SINA_REFERER = "https://finance.sina.com.cn/"
 SINA_FUTURES_PREFIX = "nf_"
 REQUEST_TIMEOUT = 6
+USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+              "AppleWebKit/537.36 (KHTML, like Gecko) "
+              "Chrome/131.0.0.0 Safari/537.36")
 
 # 中金所品种代码（格式与非中金所不同）
 _CFFEX_CODES = {"IF", "IC", "IH", "IM", "T", "TF", "TS", "TL"}
@@ -46,7 +49,10 @@ def _http_get(params: str) -> Optional[str]:
     try:
         resp = requests.get(
             SINA_QUOTE_URL + params,
-            headers={"Referer": SINA_REFERER},
+            headers={
+                "User-Agent": USER_AGENT,
+                "Referer": SINA_REFERER,
+            },
             timeout=REQUEST_TIMEOUT,
         )
         if resp.status_code == 200:

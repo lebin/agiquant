@@ -27,7 +27,9 @@ __all__ = ["get_sohu_kline"]
 
 SOHU_KLINE_URL = "https://q.stock.sohu.com/hisHq"
 REQUEST_TIMEOUT = 10
-USER_AGENT = "Mozilla/5.0 (compatible; agiquant-data/1.0)"
+USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+              "AppleWebKit/537.36 (KHTML, like Gecko) "
+              "Chrome/131.0.0.0 Safari/537.36")
 
 
 # ==================== 符号转换 ====================

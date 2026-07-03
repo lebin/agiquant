@@ -48,6 +48,7 @@ import requests
 
 from src.core.data.quotation import Quotation, ZERO, YB, WF1, _calc_rate, _dec
 from src.core.utils.logger import logger
+from src.core.utils.constants import HTTP_USER_AGENT
 
 # ==================== 常量 ====================
 
@@ -65,10 +66,17 @@ def _req_sina(params: str) -> Optional[str]:
     """请求新浪行情接口"""
     url = LAST_QUOTE_URL + params
     try:
-        resp = requests.get(url, headers={"Referer": SINA_REFERER}, timeout=REQUEST_TIMEOUT)
-        if resp.status_code == 200:
-            return resp.text
-        logger.error(f"新浪API请求失败, status={resp.status_code}")
+        resp = requests.get(
+            url,
+            headers={
+                "User-Agent": HTTP_USER_AGENT,
+                "Referer": SINA_REFERER,
+            },
+            stream=True,
+            timeout=(3, REQUEST_TIMEOUT),
+        )
+        resp.raise_for_status()
+        return resp.content.decode("gbk", errors="replace")
     except requests.RequestException as e:
         logger.error(f"新浪API请求异常: {e}")
     return None
@@ -479,16 +487,19 @@ def _req_sina_kline(symbol: str, scale: int, datalen: int = 10000) -> Optional[l
     url = f"{KLINE_URL}?symbol={symbol}&scale={scale}&ma=no&datalen={datalen}"
     try:
         resp = requests.get(
-            url, headers={"Referer": SINA_REFERER}, timeout=REQUEST_TIMEOUT
+            url,
+            headers={
+                "User-Agent": HTTP_USER_AGENT,
+                "Referer": SINA_REFERER,
+            },
+            stream=True,
+            timeout=(3, REQUEST_TIMEOUT),
         )
-        if resp.status_code == 200:
-            text = resp.text
-            if not text or text.startswith("null") or text.startswith("None"):
-                return None
-            return json.loads(text)
-        logger.warning(
-            f"新浪K线请求失败: status={resp.status_code}, symbol={symbol}"
-        )
+        resp.raise_for_status()
+        text = resp.content.decode("utf-8", errors="replace")
+        if not text or text.startswith("null") or text.startswith("None"):
+            return None
+        return json.loads(text)
     except requests.RequestException as e:
         logger.warning(f"新浪K线请求异常: symbol={symbol}, {e}")
     except json.JSONDecodeError as e:

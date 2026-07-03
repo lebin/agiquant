@@ -49,6 +49,10 @@ _PEAK_TIME_PATTERN = re.compile(
 
 # ==================== HTTP请求（urllib，避免requests兼容问题）====================
 
+USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+              "AppleWebKit/537.36 (KHTML, like Gecko) "
+              "Chrome/131.0.0.0 Safari/537.36")
+
 
 def _http_get() -> str:
     """请求搜狐指数行情"""
@@ -56,7 +60,7 @@ def _http_get() -> str:
         req = urllib_request.Request(
             SOUTH_QUOTE_URL,
             headers={
-                "User-Agent": "Mozilla/5.0 (compatible; agiquant-data/1.0)",
+                "User-Agent": USER_AGENT,
                 "Referer": "https://q.stock.sohu.com/",
             },
         )

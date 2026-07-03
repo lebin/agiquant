@@ -114,12 +114,23 @@ def symbol_to_sina(symbol: str, market: str = "stock") -> Optional[str]:
 
 # ==================== HTTP请求 ====================
 
+USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+              "AppleWebKit/537.36 (KHTML, like Gecko) "
+              "Chrome/131.0.0.0 Safari/537.36")
+
 
 def _http_get_kline(sina_symbol: str, scale: int, datalen: int = 10000) -> Optional[list]:
     """请求新浪K线接口"""
     url = f"{SINA_KLINE_URL}?symbol={sina_symbol}&scale={scale}&ma=no&datalen={datalen}"
     try:
-        resp = requests.get(url, headers={"Referer": SINA_REFERER}, timeout=REQUEST_TIMEOUT)
+        resp = requests.get(
+            url,
+            headers={
+                "User-Agent": USER_AGENT,
+                "Referer": SINA_REFERER,
+            },
+            timeout=REQUEST_TIMEOUT,
+        )
         if resp.status_code == 200:
             text = resp.text
             if not text or text.startswith("null") or text.startswith("None"):

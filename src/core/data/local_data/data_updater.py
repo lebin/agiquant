@@ -41,6 +41,7 @@
 
 import argparse
 import sys
+import time
 from datetime import datetime
 
 from src.config.settings import settings
@@ -138,8 +139,14 @@ class DataUpdater:
 
         完整流程：下载 -> 转换 -> 生成CSV
         """
+        total_start = time.time()
         self.download_future_klines()
         self.convert_future_klines()
+        total_elapsed = time.time() - total_start
+        logger.info(
+            f"期货K线下载+转换总耗时: {total_elapsed:.1f}秒 "
+            f"({total_elapsed/60:.1f}分钟)"
+        )
 
     # ==================== 股票K线 ====================
 

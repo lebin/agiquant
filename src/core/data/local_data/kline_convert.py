@@ -29,6 +29,8 @@ import os
 import re
 import json
 import math
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional, List, Dict, Tuple
@@ -1095,7 +1097,7 @@ def _parse_fixed_width_czce(line: str) -> Optional[List[str]]:
 # 主转换逻辑
 # ============================================================
 
-def parse_and_generate_klines(exchange: str, year: int = None) -> None:
+def parse_and_generate_klines(exchange: str, year: int = None) -> Dict[str, int]:
     """
     解析原始下载数据并生成标准化K线CSV文件
 
@@ -1108,10 +1110,13 @@ def parse_and_generate_klines(exchange: str, year: int = None) -> None:
     Args:
         exchange: 交易所代码
         year: 可选，只处理指定年份
+
+    Returns:
+        {"klines": K线条数, "files": 写入文件数}
     """
     if exchange not in _PARSERS:
         logger.error(f"不支持的交易所: {exchange}")
-        return
+        return {"klines": 0, "files": 0}
 
     # 清除最后K线缓存（确保每次转换时重新加载最新数据）
     clear_last_kline_cache()
@@ -1120,7 +1125,7 @@ def parse_and_generate_klines(exchange: str, year: int = None) -> None:
     if not os.path.isdir(base_dir):
         os.makedirs(base_dir, exist_ok=True)
         logger.info(f"自动创建下载目录: {base_dir}")
-        return
+        return {"klines": 0, "files": 0}
 
     # 获取最后更新日期
     from src.core.data.local_data.data_date_mgr import get_exchange_last_date
@@ -1128,7 +1133,7 @@ def parse_and_generate_klines(exchange: str, year: int = None) -> None:
     if year and last_update_date:
         # 跳过已处理的年份
         if int(last_update_date[:4]) > year:
-            return
+            return {"klines": 0, "files": 0}
 
     logger.info(f"准备从 {base_dir} 解析 {exchange} K线数据")
 
@@ -1183,10 +1188,10 @@ def parse_and_generate_klines(exchange: str, year: int = None) -> None:
 
     if not all_klines:
         logger.info(f"{exchange}: 无新数据需要处理")
-        return
+        return {"klines": 0, "files": 0}
 
     # 按代码分组并写入文件
-    _write_klines_by_code(exchange, all_klines)
+    written_count = _write_klines_by_code(exchange, all_klines)
 
     # 生成最后交易日数据
     _generate_last_day_data(exchange)
@@ -1199,13 +1204,17 @@ def parse_and_generate_klines(exchange: str, year: int = None) -> None:
             set_exchange_last_date(exchange, dates[-1])
 
     logger.info(f"{exchange}: K线数据转换完成")
+    return {"klines": len(all_klines), "files": written_count}
 
 
-def _write_klines_by_code(exchange: str, klines: List[Dict]) -> None:
+def _write_klines_by_code(exchange: str, klines: List[Dict]) -> int:
     """按代码分组写入CSV文件
 
     期货按月份代码分组（同月不同年份的合约合并到同一文件），
     股票/指数按完整代码分组。
+
+    Returns:
+        写入的文件数
     """
     is_future_exchange = exchange.lower() in ("dce", "czce", "shfe",
                                                 "ine", "cffex", "gfex")
@@ -1223,55 +1232,70 @@ def _write_klines_by_code(exchange: str, klines: List[Dict]) -> None:
     _lowercase_exchanges = {"dce", "shfe", "ine", "gfex"}
     need_lower = exchange.lower() in _lowercase_exchanges
 
-    written_count = 0
+    # 准备写入任务列表
+    write_tasks = []
     for group_key, group_klines in code_groups.items():
         sub_dir = get_sub_dir(group_key, exchange)
-        # 期货使用月份代码作为文件名符号（如 rb05）
-        # 非CZCE/CFFEX交易所统一用小写（与旧数据和Java行为一致）
         if is_future_exchange:
             symbol = group_key.lower() if need_lower else group_key
         else:
             symbol = group_key
         filepath = get_code_data_filepath(exchange, sub_dir, symbol)
-        _ensure_dir(filepath)
+        write_tasks.append((filepath, group_klines))
 
-        # 转换为DataFrame
-        new_df = pd.DataFrame(group_klines)
-
-        # 确保列顺序正确
-        for col in KLINE_CSV_HEADER:
-            if col not in new_df.columns:
-                new_df[col] = 0
-
-        new_df = new_df[KLINE_CSV_HEADER]
-        # 确保日期列为字符串，避免合并时出现 str/int 混排
-        new_df["日期"] = new_df["日期"].astype(str)
-
-        # 合并已有数据
-        if os.path.exists(filepath):
+    # 并行写入各品种文件（IO密集任务）
+    written_count = 0
+    with ThreadPoolExecutor(max_workers=min(8, len(write_tasks))) as executor:
+        futures = {
+            executor.submit(_write_single_code_file, filepath, klines): filepath
+            for filepath, klines in write_tasks
+        }
+        for future in as_completed(futures):
             try:
-                existing = pd.read_csv(filepath, encoding="utf-8", dtype={"日期": str})
-                # 确保列一致
-                if set(KLINE_CSV_HEADER).issubset(set(existing.columns)):
-                    existing = existing[KLINE_CSV_HEADER]
-                    existing["日期"] = existing["日期"].astype(str)
-                    combined = pd.concat([existing, new_df], ignore_index=True)
-                else:
-                    combined = new_df
-            except Exception:
-                combined = new_df
-        else:
-            combined = new_df
-
-        # 按日期去重
-        if "日期" in combined.columns:
-            combined = combined.drop_duplicates(subset=["日期"], keep="last")
-            combined = combined.sort_values("日期")
-
-        combined.to_csv(filepath, index=False, encoding="utf-8")
-        written_count += 1
+                if future.result():
+                    written_count += 1
+            except Exception as e:
+                logger.error(f"写入文件失败: {futures[future]}, {e}")
 
     logger.info(f"{exchange}: 写入 {written_count} 个品种文件")
+    return written_count
+
+
+def _write_single_code_file(filepath: str, group_klines: List[Dict]) -> bool:
+    """写入单个品种的K线CSV文件（线程安全，用于并行写入）
+
+    会读取已有数据合并去重。
+    """
+    _ensure_dir(filepath)
+
+    new_df = pd.DataFrame(group_klines)
+    for col in KLINE_CSV_HEADER:
+        if col not in new_df.columns:
+            new_df[col] = 0
+    new_df = new_df[KLINE_CSV_HEADER]
+    new_df["日期"] = new_df["日期"].astype(str)
+
+    # 合并已有数据
+    if os.path.exists(filepath):
+        try:
+            existing = pd.read_csv(filepath, encoding="utf-8", dtype={"日期": str})
+            if set(KLINE_CSV_HEADER).issubset(set(existing.columns)):
+                existing = existing[KLINE_CSV_HEADER]
+                existing["日期"] = existing["日期"].astype(str)
+                combined = pd.concat([existing, new_df], ignore_index=True)
+            else:
+                combined = new_df
+        except Exception:
+            combined = new_df
+    else:
+        combined = new_df
+
+    if "日期" in combined.columns:
+        combined = combined.drop_duplicates(subset=["日期"], keep="last")
+        combined = combined.sort_values("日期")
+
+    combined.to_csv(filepath, index=False, encoding="utf-8")
+    return True
 
 
 def _generate_last_day_data(exchange: str) -> None:
@@ -1330,14 +1354,38 @@ INDEX_EXCHANGES = ["idx"]
 
 def parse_and_generate_future_klines():
     """解析并生成所有期货交易所的K线数据"""
+    total_start = time.time()
     logger.info("开始转换期货K线数据...")
+    stats: Dict[str, Dict] = {}
     for ex in FUTURE_EXCHANGES:
+        ex_start = time.time()
         logger.info(f"处理 {ex} K线数据...")
         try:
-            parse_and_generate_klines(ex)
+            result = parse_and_generate_klines(ex)
+            ex_elapsed = time.time() - ex_start
+            stats[ex] = {
+                "klines": result.get("klines", 0) if result else 0,
+                "files": result.get("files", 0) if result else 0,
+                "elapsed": ex_elapsed,
+            }
         except Exception as e:
             logger.error(f"处理 {ex} 失败: {e}")
-    logger.info("期货K线数据转换完成")
+            stats[ex] = {"klines": 0, "files": 0, "elapsed": time.time() - ex_start}
+
+    total_elapsed = time.time() - total_start
+    total_klines = sum(s["klines"] for s in stats.values())
+    total_files = sum(s["files"] for s in stats.values())
+    logger.info(
+        f"期货K线转换汇总: 总K线={total_klines}条, 总写入文件={total_files}个, "
+        f"总耗时={total_elapsed:.1f}秒"
+    )
+    for ex in FUTURE_EXCHANGES:
+        if ex in stats:
+            s = stats[ex]
+            logger.info(
+                f"  {ex:6s}: K线={s['klines']}条, 文件={s['files']}个, "
+                f"耗时={s['elapsed']:.1f}秒"
+            )
 
 
 def parse_and_generate_stock_klines():

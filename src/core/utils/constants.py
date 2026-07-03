@@ -117,3 +117,23 @@ TRADING_HOURS = {
     "night_start": "21:00",
     "night_end": "23:00"
 }
+
+# ==================== 强制 IPv4 ====================
+# 部分交易所 CDN/WAF 的 IPv6 地址不可达，Python 默认 IPv6 优先导致连接超时（~30s），
+# 而 curl/浏览器优先 IPv4 则 <1s。强制 IPv4 解决所有 HTTP 请求的 IPv6 超时问题。
+import socket as _socket
+
+_original_getaddrinfo = _socket.getaddrinfo
+
+def _ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+    return _original_getaddrinfo(host, port, _socket.AF_INET, type, proto, flags)
+
+_socket.getaddrinfo = _ipv4_getaddrinfo
+
+
+# ==================== HTTP 请求 User-Agent ====================
+HTTP_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)

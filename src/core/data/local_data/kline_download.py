@@ -33,15 +33,18 @@ import re
 import json
 import time
 import hashlib
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Optional, List, Dict, Callable
+from typing import Optional, List, Dict, Callable, Tuple
 
 import requests
 import pandas as pd
 
 from src.config.settings import settings
 from src.core.utils.logger import logger
+from src.core.utils.constants import HTTP_USER_AGENT
 
 # 统一日期管理器（复用日期检查、读写逻辑）
 from src.core.data.local_data import data_date_mgr
@@ -50,13 +53,10 @@ from src.core.data.local_data import data_date_mgr
 # 常量定义
 # ============================================================
 
-USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "external_portal/1.3.148 Chrome/108.0.5359.215 Electron/22.3.27 Safari/537.36"
-)
+USER_AGENT = HTTP_USER_AGENT
 
-SLEEP_TIME = 1.0  # 请求间隔（秒）
+SLEEP_TIME = 0.3  # 请求间隔（秒）
+_DATE_MGR_LOCK = threading.Lock()  # 保护 data_date_mgr 写入的线程锁
 
 # 数据根目录（与Java中对应，使用settings.DATA_ROOT）
 ORIGINAL_DATA_ROOT = os.path.join(settings.DATA_ROOT, "original")
@@ -170,30 +170,27 @@ def get_last_data_filepath(exchange: str) -> str:
 # HTTP下载工具
 # ============================================================
 
-def http_get(url: str, encoding: str = "utf-8", timeout: int = 30,
+def http_get(url: str, encoding: str = "utf-8", timeout=(3, 15),
              referer: str = None) -> Optional[str]:
-    """HTTP GET请求"""
+    """HTTP GET请求（stream=True + content 避免 charset 检测开销）"""
     try:
         headers = {
             "User-Agent": USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,text/csv;q=0.8,*/*;q=0.7",
         }
         if referer:
             headers["Referer"] = referer
-        resp = requests.get(url, headers=headers, timeout=timeout)
-        resp.encoding = encoding
-        if resp.status_code == 200:
-            return resp.text
-        else:
-            logger.debug(f"HTTP GET {resp.status_code}: {url[:100]}")
-            return None
+        resp = requests.get(url, headers=headers, stream=True, timeout=timeout)
+        resp.raise_for_status()
+        raw = resp.content
+        return raw.decode(encoding, errors="replace")
     except Exception as e:
         logger.error(f"HTTP GET error: {e}")
         return None
 
 
 def http_post_json(url: str, data: dict, extra_headers: dict = None,
-                   encoding: str = "utf-8", timeout: int = 30) -> Optional[dict]:
+                   encoding: str = "utf-8", timeout=(3, 15)) -> Optional[dict]:
     """HTTP POST JSON请求，返回解析后的JSON"""
     try:
         headers = {
@@ -205,39 +202,33 @@ def http_post_json(url: str, data: dict, extra_headers: dict = None,
         if extra_headers:
             headers.update(extra_headers)
 
-        resp = requests.post(url, json=data, headers=headers, timeout=timeout)
-        resp.encoding = encoding
-        if resp.status_code == 200:
-            try:
-                return resp.json()
-            except Exception:
-                return {"_raw": resp.text}
-        else:
-            logger.debug(f"HTTP POST {resp.status_code}: {url[:100]}")
-            return None
+        resp = requests.post(url, json=data, headers=headers, stream=True, timeout=timeout)
+        resp.raise_for_status()
+        try:
+            return resp.json()
+        except Exception:
+            raw = resp.content.decode(encoding, errors="replace")
+            return {"_raw": raw}
     except Exception as e:
         logger.error(f"HTTP POST error: {e}")
         return None
 
 
 def http_post_form(url: str, params: dict, encoding: str = "utf-8",
-                   timeout: int = 30) -> Optional[dict]:
+                   timeout=(3, 15)) -> Optional[dict]:
     """HTTP POST表单请求"""
     try:
         headers = {
             "User-Agent": USER_AGENT,
             "Accept": "application/json, text/plain, */*",
         }
-        resp = requests.post(url, data=params, headers=headers, timeout=timeout)
-        resp.encoding = encoding
-        if resp.status_code == 200:
-            try:
-                return resp.json()
-            except Exception:
-                return {"_raw": resp.text}
-        else:
-            logger.debug(f"HTTP POST form {resp.status_code}: {url[:100]}")
-            return None
+        resp = requests.post(url, data=params, headers=headers, stream=True, timeout=timeout)
+        resp.raise_for_status()
+        try:
+            return resp.json()
+        except Exception:
+            raw = resp.content.decode(encoding, errors="replace")
+            return {"_raw": raw}
     except Exception as e:
         logger.error(f"HTTP POST form error: {e}")
         return None
@@ -368,7 +359,7 @@ def download_kline_shfe_or_ine(exchange: str, date_str: str) -> Optional[str]:
         if referer:
             headers["Referer"] = referer
 
-        resp = requests.get(url, headers=headers, timeout=30)
+        resp = requests.get(url, headers=headers, stream=True, timeout=(3, 15))
         if resp.status_code == 404:
             logger.warning(
                 f"{exchange.upper()} API返回404，数据可能尚未发布或URL已变更: "
@@ -381,7 +372,7 @@ def download_kline_shfe_or_ine(exchange: str, date_str: str) -> Optional[str]:
             )
             return None
 
-        content = resp.text
+        content = resp.content.decode("utf-8", errors="replace")
         # SHFE/INE 返回的 .dat 文件是 JSON 格式
         if not content or len(content.strip()) < 50:
             return None
@@ -465,7 +456,7 @@ _EXCHANGE_DOWNLOADERS: Dict[str, Callable] = {
 }
 
 
-def download_kline(exchange: str) -> None:
+def download_kline(exchange: str) -> Tuple[int, int, int, float]:
     """
     下载指定交易所的历史和最新日线数据
 
@@ -474,6 +465,9 @@ def download_kline(exchange: str) -> None:
 
     Args:
         exchange: 交易所代码 (dce/czce/shfe/ine/cffex/gfex)
+
+    Returns:
+        (成功数, 跳过数, 错误数, 耗时秒数)
     """
     if exchange not in _EXCHANGE_DOWNLOADERS:
         logger.error(f"不支持的交易所: {exchange}")
@@ -500,14 +494,20 @@ def download_kline(exchange: str) -> None:
     if now < close_time:
         end_date = holiday_manager.get_last_closed_trade_day(now)
 
-    success_count, _, _, _ = _download_kline_range(exchange, start_date, end_date)
+    dl_start = time.time()
+    success_count, skip_count, error_count, error_dates = _download_kline_range(
+        exchange, start_date, end_date)
+    dl_elapsed = time.time() - dl_start
 
     # 期货数据按交易所整体下载，仅在成功下载数据时记录交易所级别最后下载日期
     # 避免API故障时误标为"已下载"，导致后续无法重试
-    if success_count > 0:
-        data_date_mgr.set_exchange_download_date(exchange, end_date)
-    else:
-        logger.warning(f"{exchange} 无新数据下载，跳过更新下载日期记录")
+    with _DATE_MGR_LOCK:
+        if success_count > 0:
+            data_date_mgr.set_exchange_download_date(exchange, end_date)
+        else:
+            logger.warning(f"{exchange} 无新数据下载，跳过更新下载日期记录")
+
+    return success_count, skip_count, error_count, dl_elapsed
 
 
 def _download_kline_range(exchange: str, start_date: datetime,
@@ -737,7 +737,7 @@ def _download_stock_kline_single(exchange: str, code: str,
 
     try:
         headers = {"User-Agent": USER_AGENT}
-        resp = requests.get(url, headers=headers, timeout=30)
+        resp = requests.get(url, headers=headers, stream=True, timeout=(3, 30))
 
         if resp.status_code != 200:
             return
@@ -913,13 +913,11 @@ def _fetch_today_stock_quotations(codes: List[str], exchange: str,
                 "User-Agent": USER_AGENT,
                 "Referer": "https://stock.qq.com/",
             }
-            resp = requests.get(url, headers=headers, timeout=10)
-            resp.encoding = "gbk"
+            resp = requests.get(url, headers=headers, stream=True, timeout=(3, 10))
+            raw_bytes = resp.content
+            resp.raise_for_status()
+            text = raw_bytes.decode("gbk", errors="replace")
 
-            if resp.status_code != 200:
-                continue
-
-            text = resp.text
             # 解析: v_sh600000="1~平安银行~000001~10.70~..."
             for line in text.strip().split("\n"):
                 if "=" not in line or line.startswith("v_sz399"):
@@ -974,13 +972,11 @@ def _fetch_today_zs_quotation(code: str) -> Optional[dict]:
             "User-Agent": USER_AGENT,
             "Referer": "https://finance.sina.com.cn/",
         }
-        resp = requests.get(url, headers=headers, timeout=10)
-        resp.encoding = "gbk"
+        resp = requests.get(url, headers=headers, stream=True, timeout=(3, 10))
+        raw_bytes = resp.content
+        resp.raise_for_status()
+        text = raw_bytes.decode("gbk", errors="replace")
 
-        if resp.status_code != 200:
-            return None
-
-        text = resp.text
         for line in text.strip().split("\n"):
             if "=" not in line:
                 continue
@@ -1051,10 +1047,42 @@ def _parse_float(val) -> float:
 # ============================================================
 
 def download_future_klines():
-    """下载所有期货交易所日线数据"""
-    for exchange in ["dce", "czce", "shfe", "ine", "cffex", "gfex"]:
-        logger.info(f"开始下载 {exchange} 日线数据...")
-        download_kline(exchange)
+    """下载所有期货交易所日线数据（并行下载各交易所）"""
+    exchanges = ["dce", "czce", "shfe", "ine", "cffex", "gfex"]
+    total_start = time.time()
+
+    # 并行下载各交易所
+    all_stats: Dict[str, Dict] = {}
+    with ThreadPoolExecutor(max_workers=len(exchanges)) as executor:
+        futures = {executor.submit(download_kline, ex): ex for ex in exchanges}
+        for future in as_completed(futures):
+            ex = futures[future]
+            try:
+                success, skip, errors, elapsed = future.result()
+                all_stats[ex] = {
+                    "success": success, "skip": skip, "errors": errors, "elapsed": elapsed
+                }
+            except Exception as e:
+                logger.error(f"{ex} 下载异常: {e}")
+                all_stats[ex] = {"success": 0, "skip": 0, "errors": 0, "elapsed": 0}
+
+    total_elapsed = time.time() - total_start
+
+    # 打印汇总统计
+    total_success = sum(s["success"] for s in all_stats.values())
+    total_skip = sum(s["skip"] for s in all_stats.values())
+    total_errors = sum(s["errors"] for s in all_stats.values())
+    logger.info(
+        f"期货日线下载汇总: 总成功={total_success}, 总跳过={total_skip}, "
+        f"总失败={total_errors}, 总耗时={total_elapsed:.1f}秒"
+    )
+    for ex in exchanges:
+        if ex in all_stats:
+            s = all_stats[ex]
+            logger.info(
+                f"  {ex:6s}: 成功={s['success']}, 跳过={s['skip']}, "
+                f"失败={s['errors']}, 耗时={s['elapsed']:.1f}秒"
+            )
 
 
 def download_today_all_stock_klines():

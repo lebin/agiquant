@@ -33,9 +33,10 @@ from decimal import Decimal, ROUND_HALF_UP, ROUND_DOWN
 from typing import List, Optional
 from urllib import request as urllib_request
 
-from src.core.data.local_data.kline_download import _get_last_trade_day_close_time
+from src.core.data.local_data import data_date_mgr
 from src.core.data.quotation import Quotation, ZERO, YB, WF1, _dec, _calc_rate
 from src.core.utils.logger import logger
+from src.core.utils.constants import HTTP_USER_AGENT
 
 # ==================== 常量 ====================
 
@@ -62,7 +63,7 @@ def _req_sohu() -> str:
         req = urllib_request.Request(
             ZS_QUOTE_URL, 
             headers={
-                'User-Agent': 'Mozilla/5.0 (compatible; agiquant/1.0)',
+                'User-Agent': HTTP_USER_AGENT,
                 'Referer': 'https://q.stock.sohu.com/',
             }
         )
@@ -115,7 +116,7 @@ def _convert_index_quotation(item: str, quote_time: Optional[datetime] = None) -
 
     q = Quotation()
     # 优先使用搜狐返回的行情更新时间，回退到国内最后交易日收盘时间
-    q.date = quote_time or _get_last_trade_day_close_time()
+    q.date = quote_time or data_date_mgr.get_last_trade_day_close_time()
     q.exchange = "idx"
     q.sec_type = "i"
     q.sec_code = d[IDX_IDX_CODE]
