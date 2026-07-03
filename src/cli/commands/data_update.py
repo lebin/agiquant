@@ -33,6 +33,13 @@ def cmd_data(args) -> None:
     """数据下载更新主命令 — 直接转发到 DataUpdater"""
     updater = DataUpdater()
 
+    # equity 任务支持 --prefix 参数，按前缀过滤
+    if args.task == 'equity' and getattr(args, 'prefix', None):
+        prefix_str = args.prefix
+        prefixes = [p.strip() for p in prefix_str.split(',') if p.strip()]
+        updater.update_equity_data(prefixes=prefixes)
+        return
+
     task_map = {
         'check': updater.check_status,
         'future_kline': updater.download_and_convert_future_klines,

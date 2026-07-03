@@ -204,7 +204,8 @@ def clear_cache() -> None:
 # ============================================================
 
 def init_or_update_all_equity(save_immediately: bool = True,
-                               force_update: bool = False) -> None:
+                               force_update: bool = False,
+                               prefixes: list = None) -> None:
     """
     初始化或更新所有股票和基金的除权除息数据
 
@@ -213,9 +214,13 @@ def init_or_update_all_equity(save_immediately: bool = True,
     Args:
         save_immediately: 是否立即保存到文件
         force_update: 是否强制更新（忽略缓存）
+        prefixes: 可选，只更新指定前缀的证券代码（如 ['600', '000']）
     """
     # 获取股票列表
     stock_codes = _get_stock_codes()
+    if prefixes:
+        stock_codes = [c for c in stock_codes
+                       if any(c.startswith(p) for p in prefixes)]
     logger.info(f"准备下载股票分红数据，股票数: {len(stock_codes)}")
 
     for code in stock_codes:
@@ -225,6 +230,9 @@ def init_or_update_all_equity(save_immediately: bool = True,
 
     # 获取基金列表
     fund_codes = _get_fund_codes()
+    if prefixes:
+        fund_codes = [c for c in fund_codes
+                      if any(c.startswith(p) for p in prefixes)]
     logger.info(f"准备下载基金分红数据，基金数: {len(fund_codes)}")
 
     for code in fund_codes:

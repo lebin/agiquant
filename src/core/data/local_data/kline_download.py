@@ -53,7 +53,7 @@ from src.core.data.local_data import data_date_mgr
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/108.0.5359.215 Safari/537.36"
+    "external_portal/1.3.148 Chrome/108.0.5359.215 Electron/22.3.27 Safari/537.36"
 )
 
 SLEEP_TIME = 1.0  # 请求间隔（秒）
@@ -98,14 +98,16 @@ EXCHANGE_APIS = {
         "encoding": "utf-8",
     },
     "shfe": {
-        "url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx_{date}.dat",
+        "url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx{date}.dat",
         "method": "GET",
         "encoding": "utf-8",
+        "referer": "https://www.shfe.com.cn/",
     },
     "ine": {
-        "url": "https://www.ine.cn/data/tradedata/future/dailydata/kx_{date}.dat",
+        "url": "https://www.ine.cn/data/tradedata/future/dailydata/kx{date}.dat",
         "method": "GET",
         "encoding": "utf-8",
+        "referer": "https://www.ine.cn/",
     },
     "cffex": {
         "url": "http://www.cffex.com.cn/sj/hqsj/rtj/{yearMonth}/{dd}/{date}_1.csv",
@@ -168,13 +170,16 @@ def get_last_data_filepath(exchange: str) -> str:
 # HTTP下载工具
 # ============================================================
 
-def http_get(url: str, encoding: str = "utf-8", timeout: int = 30) -> Optional[str]:
+def http_get(url: str, encoding: str = "utf-8", timeout: int = 30,
+             referer: str = None) -> Optional[str]:
     """HTTP GET请求"""
     try:
         headers = {
             "User-Agent": USER_AGENT,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         }
+        if referer:
+            headers["Referer"] = referer
         resp = requests.get(url, headers=headers, timeout=timeout)
         resp.encoding = encoding
         if resp.status_code == 200:
@@ -259,11 +264,14 @@ def download_kline_dce(date_str: str) -> Optional[str]:
     body = {k: (date_str if v == "{date}" else v)
             for k, v in api_config["body_template"].items()}
 
+    logger.info(f"DCE 下载URL: {url}, 参数: {body}")
+
     result = http_post_json(
         url, body,
         extra_headers={
             "clientId": "web",
             "Access-Control-Allow-Origin-Type": "*",
+            "Referer": "http://www.dce.com.cn/frontend/dcereport/",
         }
     )
 
@@ -274,7 +282,7 @@ def download_kline_dce(date_str: str) -> Optional[str]:
     if result.get("success") and result.get("code") == 200 and "data" in result:
         rows = result["data"]
         if not rows or len(rows) <= 3:
-            holiday_manager.add_holiday(date_str)
+            # 节假日标记统一由 _download_kline_range 处理（有安全检查）
             return None
 
         # 生成txt内容（以DCE旧格式的header开头）
@@ -324,6 +332,8 @@ def download_kline_czce(date_str: str) -> Optional[str]:
     api_config = EXCHANGE_APIS["czce"]
     url = api_config["url"].format(year=year, date=date_str)
 
+    logger.info(f"CZCE 下载URL: {url}")
+
     content = http_get(url, encoding=api_config["encoding"])
     if not content or len(content.strip()) < 50:
         return None
@@ -338,14 +348,55 @@ def download_kline_czce(date_str: str) -> Optional[str]:
 def download_kline_shfe_or_ine(exchange: str, date_str: str) -> Optional[str]:
     """
     下载上期所(SHFE)或能源中心(INE)日线数据
-    SHFE: https://www.shfe.com.cn/data/tradedata/future/dailydata/kx_{date}.dat
-    INE: https://www.ine.cn/data/tradedata/future/dailydata/kx_{date}.dat
+    SHFE: https://www.shfe.com.cn/data/tradedata/future/dailydata/kx{date}.dat
+    INE: https://www.ine.cn/data/tradedata/future/dailydata/kx{date}.dat
+
+    注意：这两个交易所的API可能需要Referer头或其他鉴权。
+    如果API持续返回404，说明URL格式可能已变更，需更新API地址。
     """
     api_config = EXCHANGE_APIS[exchange]
     url = api_config["url"].format(date=date_str)
 
-    content = http_get(url, encoding=api_config["encoding"])
-    if not content or len(content.strip()) < 50:
+    logger.info(f"{exchange.upper()} 下载URL: {url}")
+
+    try:
+        headers = {
+            "User-Agent": USER_AGENT,
+            "Accept": "application/json, text/plain, */*",
+        }
+        referer = api_config.get("referer")
+        if referer:
+            headers["Referer"] = referer
+
+        resp = requests.get(url, headers=headers, timeout=30)
+        if resp.status_code == 404:
+            logger.warning(
+                f"{exchange.upper()} API返回404，数据可能尚未发布或URL已变更: "
+                f"{url}"
+            )
+            return None
+        if resp.status_code != 200:
+            logger.warning(
+                f"{exchange.upper()} HTTP {resp.status_code}: {url}"
+            )
+            return None
+
+        content = resp.text
+        # SHFE/INE 返回的 .dat 文件是 JSON 格式
+        if not content or len(content.strip()) < 50:
+            return None
+
+        # 验证返回的是有效JSON（而非HTML错误页面）
+        content_stripped = content.strip()
+        if content_stripped.startswith('<!DOCTYPE') or content_stripped.startswith('<html'):
+            logger.warning(f"{exchange.upper()} 返回的是HTML页面而非数据: {date_str}")
+            return None
+
+    except requests.exceptions.Timeout:
+        logger.warning(f"{exchange.upper()} 请求超时: {date_str}")
+        return None
+    except Exception as e:
+        logger.error(f"{exchange.upper()} 下载异常 {date_str}: {e}")
         return None
 
     filepath = get_download_filepath(exchange, date_str)
@@ -364,6 +415,8 @@ def download_kline_cffex(date_str: str) -> Optional[str]:
     year_month = date_str[:6]
     dd = date_str[6:8]
     url = api_config["url"].format(yearMonth=year_month, dd=dd, date=date_str)
+
+    logger.info(f"CFFEX 下载URL: {url}")
 
     content = http_get(url, encoding=api_config["encoding"])
     if not content or len(content.strip()) < 50:
@@ -386,6 +439,8 @@ def download_kline_gfex(date_str: str) -> Optional[str]:
     url = api_config["url"]
     params = {k: (date_str if v == "{date}" else v)
               for k, v in api_config["params"].items()}
+
+    logger.info(f"GFEX 下载URL: {url}, 参数: {params}")
 
     result = http_post_form(url, params, timeout=10)
     if not result:
@@ -424,6 +479,10 @@ def download_kline(exchange: str) -> None:
         logger.error(f"不支持的交易所: {exchange}")
         return
 
+    # 确保下载基础目录存在（即使无数据也不会在 convert 时报"未找到下载目录"）
+    base_dir = get_download_base_dir(exchange)
+    os.makedirs(base_dir, exist_ok=True)
+
     # 优先读取下载日期记录（与 set_exchange_download_date 写入的同一文件），
     # 回退到转换日期记录
     last_date = data_date_mgr.get_exchange_download_date(exchange)
@@ -441,15 +500,19 @@ def download_kline(exchange: str) -> None:
     if now < close_time:
         end_date = holiday_manager.get_last_closed_trade_day(now)
 
-    _download_kline_range(exchange, start_date, end_date)
+    success_count, _, _, _ = _download_kline_range(exchange, start_date, end_date)
 
-    # 期货数据按交易所整体下载，记录交易所级别最后下载日期
-    data_date_mgr.set_exchange_download_date(exchange, end_date)
+    # 期货数据按交易所整体下载，仅在成功下载数据时记录交易所级别最后下载日期
+    # 避免API故障时误标为"已下载"，导致后续无法重试
+    if success_count > 0:
+        data_date_mgr.set_exchange_download_date(exchange, end_date)
+    else:
+        logger.warning(f"{exchange} 无新数据下载，跳过更新下载日期记录")
 
 
 def _download_kline_range(exchange: str, start_date: datetime,
-                          end_date: datetime) -> None:
-    """按日期范围下载K线数据"""
+                          end_date: datetime) -> tuple:
+    """按日期范围下载K线数据，返回 (成功数, 跳过数, 失败数, 失败日期列表)"""
     downloader = _EXCHANGE_DOWNLOADERS[exchange]
     current = start_date
     count = 0
@@ -494,8 +557,7 @@ def _download_kline_range(exchange: str, start_date: datetime,
                 logger.info(f"{exchange} 下载成功: {date_str} -> {result}")
             else:
                 skip_count += 1
-                holiday_manager.add_holiday(date_str)
-                logger.debug(f"{exchange} 无数据/节假日: {date_str}")
+                logger.debug(f"{exchange} 无数据: {date_str}")
             time.sleep(SLEEP_TIME)
         except Exception as e:
             error_count += 1
@@ -504,11 +566,9 @@ def _download_kline_range(exchange: str, start_date: datetime,
 
         current += timedelta(days=1)
 
-    # 保存节假日
-    holiday_manager.save()
-
     logger.info(f"{exchange} 日线下载完成: 成功={count}, 跳过={skip_count}, "
                 f"失败={error_count}, 失败日期={error_dates}")
+    return count, skip_count, error_count, error_dates
 
 
 def download_today_stock_kline(exchange: str) -> None:

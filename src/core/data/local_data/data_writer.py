@@ -105,11 +105,26 @@ class DataWriter:
         if exchange in ['SH', 'SZ', 'BJ']:
             sub_dir = code[:3]
         elif exchange in ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']:
-            sub_dir = sub_dir.lower()
+            # 期货：CZCE/CFFEX 子目录大写，其余小写
+            if exchange in ('CZCE', 'CFFEX'):
+                sub_dir = sub_dir.upper()
+            else:
+                sub_dir = sub_dir.lower()
 
         return {'exchange': exchange_dir, 'sub_dir': sub_dir, 'code': code}
 
     def _get_file_path(self, parsed: dict, frequency: str) -> Optional[Path]:
-        freq_map = {'1d': '1d', '1h': '1h', '1m': '1m'}
-        file_name = f"{parsed['code']}_{freq_map.get(frequency, '1d')}.csv"
+        freq_map = {'1d': 'd', '1h': 'h', '1m': 'm'}
+        suffix = freq_map.get(frequency)
+        if suffix is None:
+            return None
+
+        import re
+        code = parsed['code']
+        # 期货代码转换为月份代码（rb2605 → rb05），遵循《本地K线数据使用规范》
+        m = re.match(r'^([a-zA-Z]+)(\d{4})$', code)
+        if m:
+            code = m.group(1) + m.group(2)[2:]
+
+        file_name = f"{code}_{suffix}.csv"
         return self.data_root / "code" / "d" / parsed['exchange'] / parsed['sub_dir'] / file_name

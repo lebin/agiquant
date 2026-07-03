@@ -750,9 +750,10 @@ cmd_data() {
     check_python || exit 1
 
     local task="${1:-all}"
+    shift
     case "$task" in
         all|check|morning|evening|future_kline|equity|main_future|stock_kline|zs_kline|today_stock|today_zs|convert)
-            _run_cli "data" "--task" "$task"
+            _run_cli "data" "--task" "$task" "$@"
             ;;
         -h|--help)
             show_data_help
@@ -792,6 +793,8 @@ show_data_help() {
     echo "  $0 data evening                  # 晚间更新"
     echo "  $0 data future_kline             # 仅下载期货日线"
     echo "  $0 data equity                   # 仅更新除权除息"
+    echo "  $0 data equity --prefix 600      # 仅更新600开头的除权除息"
+    echo "  $0 data equity --prefix 600,000  # 仅更新指定前缀"
 }
 
 # 查看近期K线（默认策略：最近10条日K线）

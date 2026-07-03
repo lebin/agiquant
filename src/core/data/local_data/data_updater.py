@@ -60,17 +60,22 @@ class DataUpdater:
 
     # ==================== 除权除息 ====================
 
-    def update_equity_data(self) -> None:
+    def update_equity_data(self, prefixes: list = None) -> None:
         """
         更新除权除息数据
+
+        Args:
+            prefixes: 可选，只更新指定前缀的证券代码（如 ['600', '000']）
 
         定时：每个交易日上午5~6点执行一次
         """
         from src.core.data.local_data.equity_update import init_or_update_all_equity
         logger.info("=" * 50)
         logger.info("开始更新除权除息数据...")
+        if prefixes:
+            logger.info(f"前缀过滤: {prefixes}")
         logger.info("=" * 50)
-        init_or_update_all_equity()
+        init_or_update_all_equity(prefixes=prefixes)
         logger.info("除权除息数据更新完成")
 
     # ==================== 期货K线 ====================

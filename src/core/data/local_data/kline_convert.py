@@ -69,6 +69,12 @@ CFFEX_GZ_CODES = {"IM", "IC", "IF", "IH"}
 INE_HY_CODES = {"lu", "ec"}
 GFEX_HY_CODES = {"lc"}
 
+# INE品种代码（在SHFE数据中需要排除，对应 Java CommConstant.INE_PRODUCT_CODES）
+INE_PRODUCT_CODES = {"SC", "NR", "LU", "BC", "EC"}
+
+# 期货合约代码模式（用于CFFEX校验，对应 Java CommConstant.FUTURE_PATTERN）
+FUTURE_PATTERN = re.compile(r'^[A-Za-z]+\d+$')
+
 # 交易单位映射 (每手数量)
 TRADE_UNITS = {
     "a": 10, "b": 10, "bb": 500, "c": 10, "cs": 10,
@@ -89,6 +95,172 @@ TRADE_UNITS = {
     "T": 10000, "TF": 10000, "TL": 10000, "TS": 20000,
     "lc": 1, "si": 5,
 }
+
+
+# ============================================================
+# 字符串处理工具（对应 Java ReplaceUtil）
+# ============================================================
+
+def replace_all_space_and_dot(s: str) -> str:
+    """去除所有空格和逗号（对应 ReplaceUtil.replaceAllSpaceAndDot）"""
+    if not s:
+        return s
+    return re.sub(r'[,\s]', '', s.strip())
+
+
+def replace_all_space(s: str) -> str:
+    """去除所有空格（对应 ReplaceUtil.replaceAllSpace）"""
+    if not s:
+        return s
+    return re.sub(r'\s+', '', s.strip())
+
+
+def replace_all_dot(s: str) -> str:
+    """去除所有逗号（对应 ReplaceUtil.replaceAllDot）"""
+    if not s:
+        return s
+    return s.strip().replace(',', '')
+
+
+def is_blank_or_zero(val) -> bool:
+    """判断值是否为空或为零（对应 KlineConvertUtils.isBlankOrZero）"""
+    if val is None:
+        return True
+    s = str(val).strip().replace(',', '').replace(' ', '')
+    if s == '' or s.lower() == 'null' or s == '0' or s == '0.00' or s == '--' or s == '-':
+        return True
+    try:
+        if float(s) == 0.0:
+            return True
+    except (ValueError, TypeError):
+        return True
+    return False
+
+
+def is_delivery_month_too_long(trade_year: int, trade_month: int,
+                                delivery_year: int, delivery_month: int) -> bool:
+    """判断交割年月是否太长远（对应 TradeDayUtil.isDeliveryMonthTooLong）"""
+    diff = delivery_year - trade_year
+    if diff > 1:
+        return True
+    elif diff == 1 and ((delivery_month + 12) - trade_month > 12):
+        return True
+    return False
+
+
+# ============================================================
+# 期货模板缓存（对应 FutureUtils.getFutureTemplate / getFutureTemplateByContractCode）
+# ============================================================
+
+_future_template_cache: Dict[str, bool] = {}
+_future_template_loaded = False
+
+
+def _load_future_templates():
+    """加载期货品种模板（从 future_config.csv）"""
+    global _future_template_cache, _future_template_loaded
+    if _future_template_loaded:
+        return
+    _future_template_loaded = True
+    config_path = os.path.join(settings.DATA_ROOT, "base", "future_config.csv")
+    if not os.path.exists(config_path):
+        logger.warning(f"期货配置文件不存在: {config_path}")
+        return
+    try:
+        import csv
+        with open(config_path, 'r', encoding='utf-8') as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                code = (row.get('code') or row.get('品种代码') or '').strip().upper()
+                if code:
+                    _future_template_cache[code] = True
+        logger.info(f"加载期货模板: {len(_future_template_cache)} 个品种")
+    except Exception as e:
+        logger.warning(f"加载期货配置失败: {e}")
+
+
+def has_future_template(product_code: str) -> bool:
+    """检查品种代码是否在期货模板中（对应 FutureUtils.getFutureTemplateByContractCode）"""
+    _load_future_templates()
+    return product_code.upper() in _future_template_cache
+
+
+def clear_future_template_cache():
+    """清除期货模板缓存（对应 FutureUtils.clearFutureTemplateCache）"""
+    global _future_template_cache, _future_template_loaded
+    _future_template_cache.clear()
+    _future_template_loaded = False
+
+
+# ============================================================
+# 最后一根K线缓存（对应 LastKlineUtil）
+# ============================================================
+
+_last_kline_cache: Dict[str, float] = {}
+_last_kline_loaded: set = set()
+
+
+def _load_last_klines(exchange: str):
+    """加载指定交易所的最后K线收盘价缓存"""
+    if exchange in _last_kline_loaded:
+        return
+    _last_kline_loaded.add(exchange)
+    # 优先从 last 目录加载
+    last_file = get_last_data_filepath(exchange)
+    if os.path.exists(last_file):
+        try:
+            df = pd.read_csv(last_file, encoding='utf-8')
+            if '代码' in df.columns and '收盘' in df.columns:
+                for _, row in df.iterrows():
+                    code = str(row['代码'])
+                    close = _safe_float(row['收盘'])
+                    if close > 0:
+                        _last_kline_cache[f"{exchange}:{code}"] = close
+            return
+        except Exception as e:
+            logger.debug(f"加载最后K线缓存失败: {e}")
+    # fallback: 从 code 目录加载
+    _load_last_klines_from_code_dir(exchange)
+
+
+def _load_last_klines_from_code_dir(exchange: str):
+    """从 code 目录加载最后K线收盘价"""
+    base_dir = os.path.join(settings.DATA_ROOT, "code", "d", exchange.lower())
+    if not os.path.isdir(base_dir):
+        return
+    for root, dirs, files in os.walk(base_dir):
+        for f in files:
+            if not f.endswith('_d.csv'):
+                continue
+            filepath = os.path.join(root, f)
+            try:
+                df = pd.read_csv(filepath, encoding='utf-8')
+                if not df.empty and '代码' in df.columns and '收盘' in df.columns:
+                    last_row = df.iloc[-1]
+                    code = str(last_row['代码'])
+                    close = _safe_float(last_row['收盘'])
+                    if close > 0:
+                        _last_kline_cache[f"{exchange}:{code}"] = close
+            except Exception:
+                pass
+
+
+def get_last_close(exchange: str, code: str) -> Optional[float]:
+    """获取最后交易日的收盘价（对应 LastKlineUtil.getLastDayKLine）"""
+    _load_last_klines(exchange)
+    return _last_kline_cache.get(f"{exchange}:{code}")
+
+
+def add_last_close_to_cache(exchange: str, code: str, close: float):
+    """添加到最后K线缓存（对应 LastKlineUtil.addLastDayKLineToCache）"""
+    if close and close > 0:
+        _last_kline_cache[f"{exchange}:{code}"] = close
+
+
+def clear_last_kline_cache():
+    """清除最后K线缓存（对应 LastKlineUtil.clearLastKLineCache）"""
+    _last_kline_cache.clear()
+    _last_kline_loaded.clear()
 
 
 # ============================================================
@@ -132,7 +304,12 @@ def get_last_download_klines_file() -> str:
 # ============================================================
 
 def get_sub_dir(code: str, exchange: str) -> str:
-    """获取子目录名"""
+    """
+    获取子目录名
+
+    股票/指数：按代码前几位分组
+    期货：取品种代码，CZCE/CFFEX 大写，其余小写
+    """
     exchange = exchange.lower()
     if exchange == "idx":
         return code[:4]
@@ -140,8 +317,36 @@ def get_sub_dir(code: str, exchange: str) -> str:
         return code[:3]
     else:
         # 期货：取品种代码（去数字）
+        # CZCE/CFFEX 合约代码如 CF609、IM2609 → 子目录 CF、IM（大写）
+        # DCE/SHFE/INE/GFEX 合约代码如 m2605、rb2605 → 子目录 m、rb（小写）
         product = re.sub(r"\d+", "", code)
-        return product.lower()
+        if exchange in ("czce", "cffex"):
+            return product.upper()
+        else:
+            return product.lower()
+
+
+def to_month_code(code: str) -> str:
+    """
+    将完整合约代码转换为月份代码（用于文件名）
+
+    4位数字格式（DCE/SHFE/INE/CFFEX/GFEX）:
+      rb2605 → rb05, CF2505 → CF05, RB2501 → RB01
+    3位数字格式（CZCE，最后2位为月份）:
+      CF607 → CF07, AP610 → AP10, UR612 → UR12
+    非期货代码（如股票代码600000、指数代码zs_000001）原样返回。
+
+    股票代码为6位纯数字不会被误转。
+    """
+    # 4位数字：如 rb2605 → 取后2位 → rb05
+    m = re.match(r'^([a-zA-Z]+)(\d{4})$', code)
+    if m:
+        return m.group(1) + m.group(2)[2:]
+    # 3位数字（CZCE）：如 CF607 → 取后2位 → CF07
+    m = re.match(r'^([a-zA-Z]+)(\d{3})$', code)
+    if m:
+        return m.group(1) + m.group(2)[1:]
+    return code
 
 
 def get_product_code(code: str) -> str:
@@ -241,19 +446,22 @@ def parse_kline_dce(date_str: str, filepath: str) -> List[Dict]:
     # 跳过头部（第一行）
     for i in range(1, len(lines)):
         line = lines[i].strip()
-        if not line:
+        # 跳过空行、汇总行、表头行（对应 Java: blank/"计"/"开"/"均价"）
+        if not line or "计" in line or "开" in line or "均价" in line:
             continue
 
-        cols = line.split("\t")
+        # 拆分并过滤空白列，同时对每个非空列去除逗号
+        # （对应 Java: 按\\t拆分 → 过滤空白列 → replaceAllDot）
+        raw_cols = line.split("\t")
+        cols = []
+        for col in raw_cols:
+            if col.strip():
+                cols.append(replace_all_dot(col))
         if len(cols) < 14:
             continue
 
         try:
             variety_name = cols[0].strip()
-            # 跳过汇总行
-            if "计" in variety_name or "均价" in variety_name:
-                continue
-
             contract_id = cols[1].strip()
             if not contract_id:
                 continue
@@ -309,11 +517,15 @@ def parse_kline_czce(date_str: str, filepath: str) -> List[Dict]:
     if len(lines) < 2:
         return klines
 
-    # 跳过前3行（品种统计信息）
-    for i in range(3, len(lines)):
+    # 跳过标题行（第0行），从第1行开始，按内容过滤表头和汇总行
+    # 与 Java 的行为一致：跳过空行、包含"计"、包含"开"（表头）的行
+    for i in range(1, len(lines)):
         line = lines[i].strip()
-        if not line:
+        if not line or "计" in line or "开" in line:
             continue
+
+        # 预处理：去除所有空格和逗号（对应 Java ReplaceUtil.replaceAllSpaceAndDot）
+        line = replace_all_space_and_dot(line)
 
         # 尝试多种分隔符
         cols = None
@@ -414,19 +626,30 @@ def parse_kline_shfe_or_ine(exchange: str, date_str: str, filepath: str) -> List
 
         try:
             # 获取品种代码和交割月份
-            product_id = (row.get("PRODUCTID") or row.get("PRODUCTSORTNO")
-                          or row.get("productId") or row.get("variety", ""))
+            product_id_raw = (row.get("PRODUCTID") or row.get("PRODUCTSORTNO")
+                              or row.get("productId") or row.get("variety", ""))
             delivery_month = (row.get("DELIVERYMONTH") or row.get("DELIVERYMONTH2")
                               or row.get("deliveryMonth", ""))
 
-            if not product_id:
+            if not product_id_raw or not delivery_month:
                 continue
 
-            # 构建完整合约代码
-            if delivery_month:
-                code = f"{product_id}{delivery_month}"
-            else:
-                code = str(product_id)
+            # 去除 PRODUCTID 中的空格（对应 Java ReplaceUtil.replaceAllSpace）
+            product_id = replace_all_space(str(product_id_raw))
+
+            # 过滤汇总行和非期货品种：必须包含 "_f" 后缀（对应 Java: !prodcutId.contains("_f") → continue）
+            if "_f" not in product_id:
+                continue
+
+            # 从 "_f" 前截取品种代码（对应 Java: prodcutId.split("_")[0]）
+            product_code = product_id.split("_")[0]
+
+            # SHFE 中排除 INE 品种（对应 Java: CommConstant.INE_PRODUCT_CODES.contains(productCode)）
+            if exchange == "shfe" and product_code.upper() in INE_PRODUCT_CODES:
+                continue
+
+            # 构建完整合约代码（对应 Java: productCode + deliverMonth）
+            code = product_code + delivery_month
 
             # 字段映射
             k = _build_kline_dict(
@@ -461,7 +684,8 @@ def parse_kline_cffex(date_str: str, filepath: str) -> List[Dict]:
     解析中金所(CFFEX)日线数据
 
     格式 (CSV):
-    合约代码,今开盘,最高价,最低价,今收盘,前结算价,涨跌1,涨跌2,成交量,持仓量,成交金额
+    合约代码,今开盘,最高价,最低价,成交量,成交金额,持仓量,持仓变化,今收盘,今结算,前结算,涨跌1,涨跌2,Delta
+    （与Java KlineHisDataUtils.parseKlineDataOfCFFEX 完全对齐）
     """
     klines = []
     try:
@@ -477,36 +701,51 @@ def parse_kline_cffex(date_str: str, filepath: str) -> List[Dict]:
 
     for line in lines:
         line = line.strip()
-        if not line or line.startswith("合约代码") or line.startswith("商品"):
+        # 跳过空行、表头行、汇总行（对应 Java: blank / 表头 / "计" / "开"）
+        if not line or line.startswith("合约代码") or line.startswith("商品") or "计" in line or "开" in line:
             continue
 
+        # 预处理：去除所有空格（对应 Java ReplaceUtil.replaceAllSpace）
+        line = replace_all_space(line)
+
         cols = line.split(",")
-        if len(cols) < 11:
+        if len(cols) < 13:
             continue
 
         try:
             code = cols[0].strip()
-            if not code:
+            if not code or "小计" in code:
                 continue
 
+            # 过滤期权合约（包含 "-C-" 或 "-P-"）
+            if "-C-" in code or "-P-" in code:
+                continue
+
+            # 期货合约模式校验（对应 Java CommConstant.FUTURE_PATTERN.matcher(codeStr).matches()）
+            if not FUTURE_PATTERN.match(code):
+                continue
+
+            # CSV列映射（与Java一致）:
+            # 0:合约代码, 1:今开盘, 2:最高价, 3:最低价, 4:成交量, 5:成交金额,
+            # 6:持仓量, 7:持仓变化, 8:今收盘, 9:今结算, 10:前结算, 11:涨跌1, 12:涨跌2
             k = _build_kline_dict(
                 date_str=date_str,
                 exchange="cffex",
                 code=code.upper(),
-                open_price=cols[1],
-                high_price=cols[2],
-                low_price=cols[3],
-                close_price=cols[4],
-                pre_settle=cols[5],
-                settle=cols[5],  # CFFEX用前结算做参考
-                volume=cols[8],
-                open_interest=cols[9],
-                oi_change=None,
-                amount=cols[10],
+                open_price=cols[1],      # 今开盘
+                high_price=cols[2],      # 最高价
+                low_price=cols[3],       # 最低价
+                close_price=cols[8],     # 今收盘
+                pre_settle=cols[10],     # 前结算
+                settle=cols[9],          # 今结算（均价参考）
+                volume=cols[4],          # 成交量
+                open_interest=cols[6],   # 持仓量
+                oi_change=cols[7],       # 持仓变化
+                amount=cols[5],          # 成交金额
             )
 
             if k:
-                k["平均"] = _safe_float(cols[4])  # 近似用收盘价
+                k["平均"] = _safe_float(cols[9])  # 今结算作为均价
                 klines.append(k)
 
         except Exception as e:
@@ -542,24 +781,34 @@ def parse_kline_gfex(date_str: str, filepath: str) -> List[Dict]:
         if not isinstance(row, dict):
             continue
         try:
-            code = row.get("varietyCode") or row.get("contractCode", "")
-            if not code:
+            # 过滤汇总行（variety 包含"计"）
+            # 去除空格再检查（对应 Java ReplaceUtil.replaceAllSpace(varietyName)）
+            variety_name = replace_all_space(str(row.get("variety", "")))
+            if "计" in variety_name:
+                continue
+
+            # 合约代码 = 品种代码 + 交割月份（与Java一致: varietyOrder + delivMonth）
+            # 去除空格再拼接（对应 Java ReplaceUtil.replaceAllSpace(varietyOrder)）
+            product_code = replace_all_space(str(row.get("varietyOrder", "")))
+            deliv_month = row.get("delivMonth", "")
+            code = product_code + deliv_month
+            if not code or not product_code:
                 continue
 
             k = _build_kline_dict(
                 date_str=date_str,
                 exchange="gfex",
                 code=code.upper(),
-                open_price=row.get("openPrice"),
-                high_price=row.get("highPrice"),
-                low_price=row.get("lowPrice"),
-                close_price=row.get("closePrice"),
-                pre_settle=row.get("preSettlePrice"),
-                settle=row.get("settlePrice"),
-                volume=row.get("volume"),
+                open_price=row.get("open"),
+                high_price=row.get("high"),
+                low_price=row.get("low"),
+                close_price=row.get("close"),
+                pre_settle=row.get("lastClear"),
+                settle=row.get("clearPrice"),
+                volume=row.get("volumn"),
                 open_interest=row.get("openInterest"),
-                oi_change=row.get("oiChange"),
-                amount=row.get("amount"),
+                oi_change=row.get("diffI"),
+                amount=row.get("turnover"),
             )
 
             if k:
@@ -692,7 +941,8 @@ def _safe_int(val) -> int:
 
 def settle_val(row: dict) -> float:
     """获取结算价"""
-    for key in ["SETTLEMENTPRICE", "SETTLE", "settlePrice", "settle_price"]:
+    for key in ["SETTLEMENTPRICE", "SETTLE", "settlePrice", "settle_price",
+                "clearPrice"]:
         v = row.get(key)
         if v is not None:
             return v
@@ -704,31 +954,27 @@ def _build_kline_dict(date_str: str, exchange: str, code: str,
                       close_price=None, pre_settle=None, settle=None,
                       volume=None, open_interest=None, oi_change=None,
                       amount=None) -> Optional[Dict]:
-    """构建统一的K线字典"""
-    open_v = _safe_float(open_price)
-    high_v = _safe_float(high_price)
-    low_v = _safe_float(low_price)
-    close_v = _safe_float(close_price)
-    pre_v = _safe_float(pre_settle)
-    settle_v = _safe_float(settle) if settle else pre_v
-    vol_v = _safe_int(volume)
-    oi_v = _safe_int(open_interest)
-    oi_c_v = _safe_int(oi_change)
-    amt_v = _safe_float(amount)
-
-    # 跳过无效数据
-    if open_v <= 0 and close_v <= 0:
+    """构建统一的K线字典（对齐 Java KlineConvertUtils.generateFutureKline）"""
+    # 对应 Java: if(open == null) { return; }
+    # open 为空或零则跳过整条记录
+    if is_blank_or_zero(open_price):
         return None
 
-    # 某些交易所可能某些字段为0，用已有字段填充
-    if high_v <= 0:
-        high_v = max(open_v, close_v)
-    if low_v <= 0:
-        low_v = min(open_v, close_v)
-    if close_v <= 0:
-        close_v = open_v
-    if open_v <= 0:
-        open_v = close_v
+    open_v = _safe_float(open_price)
+
+    # 对应 Java: 各字段为 null 时用 open 回退
+    # String highest = isBlankOrZero(cols.get(5)) ? open : cols.get(5);
+    high_v = open_v if is_blank_or_zero(high_price) else _safe_float(high_price)
+    low_v = open_v if is_blank_or_zero(low_price) else _safe_float(low_price)
+    close_v = open_v if is_blank_or_zero(close_price) else _safe_float(close_price)
+    # average 对应结算价，Java 中也为 null 时回退到 open
+    average_v = open_v if is_blank_or_zero(settle) else _safe_float(settle)
+
+    pre_v = _safe_float(pre_settle) if not is_blank_or_zero(pre_settle) else 0.0
+    vol_v = _safe_int(volume)
+    oi_v = _safe_int(open_interest)
+    oi_c_v = _safe_int(oi_change) if not is_blank_or_zero(oi_change) else 0
+    amt_v = _safe_float(amount)
 
     # 检查是否为期货指数合约（如 RB00）- 这些不需要
     if _is_future_index(code):
@@ -739,14 +985,39 @@ def _build_kline_dict(date_str: str, exchange: str, code: str,
     if is_forbidden_code(product):
         return None
 
-    # 计算均价
-    if vol_v > 0 and amt_v > 0:
-        avg = amt_v / vol_v / get_trade_unit(code)
-    else:
-        avg = (open_v + high_v + low_v + close_v) / 4
+    # 期货模板校验（对应 Java FutureUtils.getFutureTemplateByContractCode）
+    # 仅期货交易所需要校验
+    if exchange in ("dce", "czce", "shfe", "ine", "cffex", "gfex"):
+        if not has_future_template(product):
+            return None
 
+    # 超远月交割过滤（对应 Java TradeDayUtil.isDeliveryMonthTooLong）
+    delivery_year, delivery_month = get_delivery_info(code)
+    if delivery_year and delivery_month:
+        try:
+            trade_date = datetime.strptime(date_str, "%Y%m%d")
+            trade_year = trade_date.year
+            trade_month = trade_date.month
+            if is_delivery_month_too_long(trade_year, trade_month,
+                                           delivery_year, delivery_month):
+                return None
+        except (ValueError, TypeError):
+            pass
+
+    # 均价：使用结算价（对应 Java average），若无法获取则用 (O+H+L+C)/4
+    # Java 中 average = isBlankOrZero(cols.get(8)) ? open : cols.get(8)
+    avg = average_v
+    if avg <= 0:
+        avg = (open_v + high_v + low_v + close_v) / 4
     avg = round(avg, 4)
     scale = get_price_scale(exchange, code)
+
+    # 前收前均补全（对应 Java LastKlineUtil.getLastDayKLine）
+    # 如果前收为空或0，从最后一根K线缓存中获取
+    if pre_v <= 0:
+        last_close = get_last_close(exchange, code)
+        if last_close and last_close > 0:
+            pre_v = last_close
 
     k = {
         "日期": date_str,
@@ -790,6 +1061,9 @@ def _build_kline_dict(date_str: str, exchange: str, code: str,
     # 持仓市值 = 持仓量 * 均价 * 交易单位
     unit = get_trade_unit(code)
     k["持仓市值"] = round(oi_v * k["平均"] * unit, 2)
+
+    # 将收盘价添加到缓存（对应 Java LastKlineUtil.addLastDayKLineToCache）
+    add_last_close_to_cache(exchange, code, k["收盘"])
 
     return k
 
@@ -839,9 +1113,13 @@ def parse_and_generate_klines(exchange: str, year: int = None) -> None:
         logger.error(f"不支持的交易所: {exchange}")
         return
 
+    # 清除最后K线缓存（确保每次转换时重新加载最新数据）
+    clear_last_kline_cache()
+
     base_dir = get_download_base_dir(exchange)
     if not os.path.isdir(base_dir):
-        logger.warning(f"未找到下载目录: {base_dir}")
+        os.makedirs(base_dir, exist_ok=True)
+        logger.info(f"自动创建下载目录: {base_dir}")
         return
 
     # 获取最后更新日期
@@ -924,15 +1202,37 @@ def parse_and_generate_klines(exchange: str, year: int = None) -> None:
 
 
 def _write_klines_by_code(exchange: str, klines: List[Dict]) -> None:
-    """按代码分组写入CSV文件"""
+    """按代码分组写入CSV文件
+
+    期货按月份代码分组（同月不同年份的合约合并到同一文件），
+    股票/指数按完整代码分组。
+    """
+    is_future_exchange = exchange.lower() in ("dce", "czce", "shfe",
+                                                "ine", "cffex", "gfex")
+
     code_groups: Dict[str, List[Dict]] = defaultdict(list)
     for k in klines:
-        code_groups[k["代码"]].append(k)
+        if is_future_exchange:
+            group_key = to_month_code(k["代码"])
+        else:
+            group_key = k["代码"]
+        code_groups[group_key].append(k)
+
+    # 确定是否需要对非CZCE/CFFEX的期货交易所做大小写统一
+    # DCE/SHFE/INE/GFEX 的 sub_dir 和文件名应使用小写
+    _lowercase_exchanges = {"dce", "shfe", "ine", "gfex"}
+    need_lower = exchange.lower() in _lowercase_exchanges
 
     written_count = 0
-    for code, group_klines in code_groups.items():
-        sub_dir = get_sub_dir(code, exchange)
-        filepath = get_code_data_filepath(exchange, sub_dir, code)
+    for group_key, group_klines in code_groups.items():
+        sub_dir = get_sub_dir(group_key, exchange)
+        # 期货使用月份代码作为文件名符号（如 rb05）
+        # 非CZCE/CFFEX交易所统一用小写（与旧数据和Java行为一致）
+        if is_future_exchange:
+            symbol = group_key.lower() if need_lower else group_key
+        else:
+            symbol = group_key
+        filepath = get_code_data_filepath(exchange, sub_dir, symbol)
         _ensure_dir(filepath)
 
         # 转换为DataFrame
@@ -944,14 +1244,17 @@ def _write_klines_by_code(exchange: str, klines: List[Dict]) -> None:
                 new_df[col] = 0
 
         new_df = new_df[KLINE_CSV_HEADER]
+        # 确保日期列为字符串，避免合并时出现 str/int 混排
+        new_df["日期"] = new_df["日期"].astype(str)
 
         # 合并已有数据
         if os.path.exists(filepath):
             try:
-                existing = pd.read_csv(filepath, encoding="utf-8")
+                existing = pd.read_csv(filepath, encoding="utf-8", dtype={"日期": str})
                 # 确保列一致
                 if set(KLINE_CSV_HEADER).issubset(set(existing.columns)):
                     existing = existing[KLINE_CSV_HEADER]
+                    existing["日期"] = existing["日期"].astype(str)
                     combined = pd.concat([existing, new_df], ignore_index=True)
                 else:
                     combined = new_df
@@ -990,7 +1293,7 @@ def _generate_last_day_data(exchange: str) -> None:
                 continue
             filepath = os.path.join(root, f)
             try:
-                df = pd.read_csv(filepath, encoding="utf-8")
+                df = pd.read_csv(filepath, encoding="utf-8", dtype={"日期": str})
                 if not df.empty:
                     last_row = df.iloc[-1:].copy()
                     last_records.append(last_row)

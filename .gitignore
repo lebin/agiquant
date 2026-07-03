@@ -19,6 +19,8 @@ data/code/*
 data/last/*
 data/equity/*
 data/bak/*
+data/original/*
+data/code.bak*
 
 # Python
 __pycache__/

@@ -310,7 +310,32 @@ class TestDataWriterDetail:
         parsed = writer._parse_symbol('600001.SH')
         path = writer._get_file_path(parsed, '1d')
         assert path is not None
-        assert path.name == '600001_1d.csv'
+        assert path.name == '600001_d.csv'
+
+    def test_get_file_path_futures_month_code(self, writer):
+        """p1: 期货文件路径使用月份代码"""
+        parsed = writer._parse_symbol('jm2609.DCE')
+        path = writer._get_file_path(parsed, '1d')
+        assert path is not None
+        assert path.name == 'jm09_d.csv'
+
+        parsed = writer._parse_symbol('rb2505.SHFE')
+        path = writer._get_file_path(parsed, '1d')
+        assert path is not None
+        assert path.name == 'rb05_d.csv'
+
+    def test_parse_symbol_futures_subdir_case(self, writer):
+        """p1: 期货子目录大小写规范化"""
+        # SHFE/DCE/INE/GFEX 小写
+        parsed = writer._parse_symbol('rb2505.SHFE')
+        assert parsed['sub_dir'] == 'rb'
+        parsed = writer._parse_symbol('JM2609.DCE')  # 大写输入也转小写
+        assert parsed['sub_dir'] == 'jm'
+        # CZCE/CFFEX 大写
+        parsed = writer._parse_symbol('CF609.CZCE')
+        assert parsed['sub_dir'] == 'CF'
+        parsed = writer._parse_symbol('if2609.CFFEX')  # 小写输入也转大写
+        assert parsed['sub_dir'] == 'IF'
 
     def test_append_to_csv_datetime_index(self, writer):
         """p2: 使用DatetimeIndex的DataFrame"""
@@ -448,8 +473,26 @@ class TestKlineConvertUtils:
         assert _is_future_index('rb00') is True
         assert _is_future_index('ag00') is True
         assert _is_future_index('rb2501') is False
-        # 600000 提取数字 "600000"，以 "00" 结尾，所以返回 True
-        assert _is_future_index('600000') is True
+        # 6位数字是股票代码，不会被误判为期货指数
+        assert _is_future_index('600000') is False
+
+    def test_to_month_code(self):
+        """p0: 月份代码转换"""
+        from src.core.data.local_data.kline_convert import to_month_code
+        assert to_month_code('rb2605') == 'rb05'
+        assert to_month_code('RB2501') == 'RB01'
+        assert to_month_code('CF2505') == 'CF05'
+        assert to_month_code('ag2506') == 'ag06'
+        assert to_month_code('sc2603') == 'sc03'
+        # 股票代码不转换
+        assert to_month_code('600000') == '600000'
+        assert to_month_code('000001') == '000001'
+        # 指数代码不转换
+        assert to_month_code('zs_000001') == 'zs_000001'
+        # 3位数字合约（CZCE格式）：如 CF609 → CF09 (年份1位+月份2位，取后2位为月份)
+        assert to_month_code('CF609') == 'CF09'
+        assert to_month_code('AP610') == 'AP10'
+        assert to_month_code('UR612') == 'UR12'
 
     def test_get_sub_dir_stock(self):
         """p0: 股票子目录"""
@@ -463,7 +506,20 @@ class TestKlineConvertUtils:
         from src.core.data.local_data.kline_convert import get_sub_dir
         assert get_sub_dir('rb2501', 'shfe') == 'rb'
         assert get_sub_dir('ag2506', 'shfe') == 'ag'
-        assert get_sub_dir('IF2403', 'cffex') == 'if'
+        # CZCE/CFFEX 合约代码本身是大写，保持原始大小写
+        assert get_sub_dir('IF2403', 'cffex') == 'IF'
+        assert get_sub_dir('CF609', 'czce') == 'CF'
+
+    def test_get_sub_dir_futures_case_normalize(self):
+        """p1: 期货子目录大小写规范化"""
+        from src.core.data.local_data.kline_convert import get_sub_dir
+        # SHFE/DCE/INE/GFEX → 小写（即使输入大写也强制小写）
+        assert get_sub_dir('RB2501', 'shfe') == 'rb'
+        assert get_sub_dir('JM2609', 'dce') == 'jm'
+        assert get_sub_dir('SC2603', 'ine') == 'sc'
+        # CZCE/CFFEX → 大写（即使输入小写也强制大写）
+        assert get_sub_dir('cf609', 'czce') == 'CF'
+        assert get_sub_dir('if2403', 'cffex') == 'IF'
 
     def test_get_sub_dir_index(self):
         """p2: 指数子目录"""

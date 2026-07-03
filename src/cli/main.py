@@ -179,6 +179,13 @@ def main():
         default="all",
         help="要执行的任务类型（默认: all）",
     )
+    data_p.add_argument(
+        "--prefix", "-p",
+        metavar="PREFIX",
+        default=None,
+        help="仅用于 equity 任务：只更新指定前缀的证券代码（如 600、000、30）。"
+             "支持逗号分隔多个前缀（如 600,000,30）",
+    )
 
     # ==================== 解析并分发 ====================
     args = parser.parse_args()
