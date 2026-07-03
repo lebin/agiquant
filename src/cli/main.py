@@ -148,6 +148,29 @@ def main():
                       help="输出格式（默认 table）")
     bt_p.add_argument("--signals", action="store_true", help="显示详细交易信号列表")
 
+    # ==================== 数据下载与更新 ====================
+    data_p = subparsers.add_parser(
+        "data",
+        help="本地K线数据下载与更新管理",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""示例:
+  agiquant data               自动智能更新（根据时间自动选 morning/evening/all）
+  agiquant data --check       仅检查数据状态，不下载不更新
+  agiquant data --force       强制全量更新+转换
+  agiquant data --morning     仅执行早间更新
+  agiquant data --evening     仅执行晚间更新
+        """,
+    )
+    mode_group = data_p.add_mutually_exclusive_group()
+    mode_group.add_argument("--check", action="store_true",
+                            help="仅检查数据状态，不下载更新")
+    mode_group.add_argument("--force", action="store_true",
+                            help="强制执行全量更新+转换")
+    mode_group.add_argument("--morning", action="store_true",
+                            help="仅执行早间更新（除权除息+股票/指数历史K线）")
+    mode_group.add_argument("--evening", action="store_true",
+                            help="仅执行晚间更新（期货/股票当日K线+转换+主力合约）")
+
     # ==================== 解析并分发 ====================
     args = parser.parse_args()
 
@@ -163,6 +186,9 @@ def main():
     elif args.command == "backtest":
         from src.cli.commands.backtest import cmd_backtest
         cmd_backtest(args)
+    elif args.command == "data":
+        from src.cli.commands.data_update import cmd_data
+        cmd_data(args)
     else:
         parser.print_help()
 

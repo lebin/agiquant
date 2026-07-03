@@ -744,6 +744,40 @@ cmd_quick() {
     esac
 }
 
+# ==================== 数据下载更新 ====================
+
+cmd_data() {
+    check_python || exit 1
+
+    case "${1:-}" in
+        --check|check)
+            _run_cli "data" "--check"
+            ;;
+        --force|force|-f)
+            _run_cli "data" "--force"
+            ;;
+        --morning|morning)
+            _run_cli "data" "--morning"
+            ;;
+        --evening|evening)
+            _run_cli "data" "--evening"
+            ;;
+        ""|--auto|auto)
+            _run_cli "data"
+            ;;
+        *)
+            echo "用法: $0 data [ --check | --force | --morning | --evening ]"
+            echo ""
+            echo "  data               自动智能更新（根据时间自动选 morning/evening/all）"
+            echo "  data --check       仅检查数据状态，不下载更新"
+            echo "  data --force       强制全量更新+转换"
+            echo "  data --morning     仅执行早间更新"
+            echo "  data --evening     仅执行晚间更新"
+            return 1
+            ;;
+    esac
+}
+
 # 查看近期K线（默认策略：最近10条日K线）
 cmd_recent() {
     local symbol="${1:-}"
@@ -775,6 +809,7 @@ show_main_help() {
     echo "  intraday      日内分时图数据查询（akshare 分钟级 OHLCV，股票/ETF）"
     echo "  quote         实时行情查询（tqsdk / akshare / 新浪财经）"
     echo "  backtest      内置策略回测分析"
+    echo "  data          本地K线数据下载与更新管理（check/force/morning/evening）"
     echo "  recent        快速查看近期K线（便捷命令）"
     echo "  quick         一键查看主流品种行情（便捷命令）"
     echo ""
@@ -802,6 +837,11 @@ show_main_help() {
     echo "  $0 backtest --list                                # 查看内置策略"
     echo "  $0 backtest --strategy s01 -s rb00.SHFE --start 2026-06-01"
     echo ""
+    echo "  # 数据管理"
+    echo "  $0 data                                            # 自动智能更新"
+    echo "  $0 data --check                                    # 仅检查状态"
+    echo "  $0 data --force                                    # 强制全量更新"
+    echo ""
     echo "  # 便捷命令"
     echo "  $0 recent au 20                                   # 沪金最近20条"
     echo "  $0 quick futures                                  # 期货行情一览"
@@ -823,6 +863,12 @@ case "${1:-}" in
     kline)
         shift
         cmd_kline "$@"
+        ;;
+
+    # ---- 数据管理 ----
+    data)
+        shift
+        cmd_data "$@"
         ;;
 
     # ---- 实时行情 ----
