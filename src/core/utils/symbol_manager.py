@@ -31,6 +31,19 @@ from src.config.settings import settings
 from src.core.utils.logger import logger
 
 
+def _to_czce_3digit(code: str) -> str:
+    """CZCE 合约代码 4位→3位：RM2609 → RM609（去十位年，1位年+2位月）"""
+    m = re.match(r'^([A-Za-z]+)(\d+)$', code)
+    if not m:
+        return code
+    prod, digits = m.group(1), m.group(2)
+    if len(digits) == 3:
+        return code  # 已是3位
+    if len(digits) == 4:
+        return prod + digits[1:]  # 去十位年
+    return code
+
+
 class SymbolManager:
     """代码规范管理器"""
 
@@ -243,6 +256,7 @@ class SymbolManager:
 
         支持多种输入格式:
         - jm2609.DCE → DCE.jm2609
+        - RM2609.CZCE → czce.RM609  (CZCE用3位数字: 1位年+2位月)
         - jm2609 → 自动查找交易所后转换
         - jm → 品种代码，自动查找
         """
@@ -252,7 +266,11 @@ class SymbolManager:
             if info['type'] != 'futures':
                 raise ValueError(f"TqSdk 只支持期货: {symbol}")
             tqsdk_exchange = self.exchange_mapping.get(info['exchange'], info['exchange'])
-            return f"{tqsdk_exchange}.{info['code']}"
+            code = info['code']
+            # CZCE 合约代码是3位数字（1位年+2位月），4位转3位
+            if info['exchange'].upper() == 'CZCE':
+                code = _to_czce_3digit(code)
+            return f"{tqsdk_exchange}.{code}"
 
         # 没有交易所后缀，从期货配置中查找
         import re
@@ -265,7 +283,10 @@ class SymbolManager:
             if config:
                 exchange = config.get('exchange', '').upper()
                 tqsdk_exchange = self.exchange_mapping.get(exchange, exchange)
-                return f"{tqsdk_exchange}.{symbol}"
+                code = symbol
+                if exchange == 'CZCE':
+                    code = _to_czce_3digit(code)
+                return f"{tqsdk_exchange}.{code}"
         except Exception:
             pass
 

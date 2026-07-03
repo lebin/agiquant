@@ -26,6 +26,7 @@ TqSdk 数据源适配器（期货行情）
 
 import pandas as pd
 import time
+import re
 from typing import Dict, List, Optional
 from src.core.data.base_data_source import BaseDataSource
 from src.core.utils.symbol_manager import SymbolManager
@@ -61,6 +62,19 @@ _FREQ_DURATION_MAP = {
     '12h':  43200,
     '1d':   86400,
 }
+
+
+def _to_czce_3digit(code: str) -> str:
+    """CZCE 合约代码 4位→3位：RM2609 → RM609（去十位年，1位年+2位月）"""
+    m = re.match(r'^([A-Za-z]+)(\d+)$', code)
+    if not m:
+        return code
+    prod, digits = m.group(1), m.group(2)
+    if len(digits) == 3:
+        return code  # 已是3位
+    if len(digits) == 4:
+        return prod + digits[1:]  # 去十位年
+    return code
 
 
 class TqSdkDataSource(BaseDataSource):
@@ -162,11 +176,15 @@ class TqSdkDataSource(BaseDataSource):
             return pd.DataFrame()
 
         # 符号转换：jm2609.DCE → DCE.jm2609（大写交易所.合约代码）
+        # CZCE 合约代码3位数字：RM2609 → RM609
         if symbol.startswith("KQ."):
             tqsdk_symbol = symbol
         elif '.' in symbol:
             code, exchange = symbol.split('.', 1)
-            tqsdk_symbol = f"{exchange.upper()}.{code}"
+            exchange_upper = exchange.upper()
+            if exchange_upper == 'CZCE':
+                code = _to_czce_3digit(code)
+            tqsdk_symbol = f"{exchange_upper}.{code}"
         else:
             tqsdk_symbol = symbol
 
@@ -281,6 +299,31 @@ class TqSdkDataSource(BaseDataSource):
     def check_health(self) -> bool:
         """健康检查"""
         return self._connected
+
+    def close(self):
+        """关闭连接，释放资源（避免 asyncio Task pending 警告）"""
+        if self._api is None:
+            return
+        self._connected = False
+        self._auth = None
+        self._auth_created_at = 0
+        try:
+            self._api.close()
+            # 给 tqsdk 内部事件循环一点时间处理关闭信号，
+            # 避免 _notify_watcher 协程在事件循环销毁时还处于 pending 状态
+            time.sleep(0.15)
+        except Exception:
+            pass
+        finally:
+            self._api = None
+        logger.debug("TqSdk 数据源连接已关闭")
+
+    def __del__(self):
+        """析构时确保释放资源（安全网）"""
+        try:
+            self.close()
+        except Exception:
+            pass
 
     def reconnect(self):
         """重新连接（强制重建 auth 和 TqApi）"""

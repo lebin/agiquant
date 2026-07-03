@@ -256,6 +256,15 @@ class TqSdkExecutor(BaseExecutor):
         if self._api:
             try:
                 self._api.close()
+                # 给 tqsdk 内部事件循环一点时间处理关闭信号
+                time.sleep(0.15)
             except Exception:
                 pass
             self._api = None
+
+    def __del__(self):
+        """析构时确保释放资源"""
+        try:
+            self.close()
+        except Exception:
+            pass

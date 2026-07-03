@@ -16,6 +16,7 @@ TqSdk 实时行情数据源（期货）
     - 返回字段完整（盘口/持仓/结算价等）
 """
 
+import re
 import time
 from typing import Dict, List, Optional
 
@@ -39,6 +40,19 @@ except ImportError:
 _FUTURES_EXCHANGES = {"DCE", "SHFE", "CZCE", "CFFEX", "INE", "GFEX"}
 
 
+def _to_czce_3digit(code: str) -> str:
+    """CZCE 合约代码 4位→3位：RM2609 → RM609（去十位年，1位年+2位月）"""
+    m = re.match(r'^([A-Za-z]+)(\d+)$', code)
+    if not m:
+        return code
+    prod, digits = m.group(1), m.group(2)
+    if len(digits) == 3:
+        return code  # 已是3位
+    if len(digits) == 4:
+        return prod + digits[1:]  # 去十位年
+    return code
+
+
 def _to_tqsdk_symbol(symbol: str) -> str:
     """agiquant 格式 → tqsdk 格式"""
     if symbol.startswith("KQ."):
@@ -47,6 +61,8 @@ def _to_tqsdk_symbol(symbol: str) -> str:
         parts = symbol.split(".", 1)
         code, exchange = parts[0], parts[1].upper()
         if exchange in _FUTURES_EXCHANGES:
+            if exchange == 'CZCE':
+                code = _to_czce_3digit(code)
             return f"{exchange}.{code}"
         return symbol
     return symbol

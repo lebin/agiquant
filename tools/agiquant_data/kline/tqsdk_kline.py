@@ -20,11 +20,25 @@ TqSdk K线数据源（期货）
 
 from typing import Optional
 
+import re
 import pandas as pd
 
 __all__ = ["get_tqsdk_kline", "get_tqsdk_kline_batch"]
 
 # ==================== 工具函数 ====================
+
+
+def _to_czce_3digit(code: str) -> str:
+    """CZCE 合约代码 4位→3位：RM2609 → RM609（去十位年，1位年+2位月）"""
+    m = re.match(r'^([A-Za-z]+)(\d+)$', code)
+    if not m:
+        return code
+    prod, digits = m.group(1), m.group(2)
+    if len(digits) == 3:
+        return code  # 已是3位
+    if len(digits) == 4:
+        return prod + digits[1:]  # 去十位年
+    return code
 
 
 def _empty_df() -> pd.DataFrame:
@@ -75,6 +89,7 @@ def _to_tqsdk_symbol(symbol: str) -> str:
     规则:
         - "KQ.m@DCE"     → "KQ.m@DCE"    (连续合约，保持不变)
         - "jm2609.DCE"   → "DCE.jm2609"  (交易所.合约代码)
+        - "RM2609.CZCE"  → "CZCE.RM609"  (CZCE用3位数字: 1位年+2位月)
         - "jm2609"       → "jm2609"      (纯代码，不做转换)
     """
     if symbol.startswith("KQ."):
@@ -83,6 +98,8 @@ def _to_tqsdk_symbol(symbol: str) -> str:
         parts = symbol.split(".", 1)
         code, exchange = parts[0], parts[1].upper()
         if exchange in _FUTURES_EXCHANGES:
+            if exchange == 'CZCE':
+                code = _to_czce_3digit(code)
             return f"{exchange}.{code}"
         return symbol
     return symbol
