@@ -38,6 +38,7 @@ from .kline_download import (
 # K线转换
 from .kline_convert import (
     parse_and_generate_klines, parse_and_generate_all,
+    parse_and_generate_future_klines, parse_and_generate_stock_klines,
     parse_kline_dce, parse_kline_czce, parse_kline_shfe_or_ine,
     parse_kline_cffex, parse_kline_gfex, parse_stock_kline,
     get_sub_dir, get_product_code,
@@ -51,6 +52,7 @@ from .data_date_mgr import (
     get_all_exchange_last_dates,
     load_download_dates, save_download_dates,
     get_download_date, set_download_date,
+    get_exchange_download_date, set_exchange_download_date,
     get_most_recent_download_date,
     scan_download_dir_date,
     get_next_day, get_next_trade_day,
@@ -88,6 +90,7 @@ __all__ = [
     'HolidayManager', 'holiday_manager',
     # 转换
     'parse_and_generate_klines', 'parse_and_generate_all',
+    'parse_and_generate_future_klines', 'parse_and_generate_stock_klines',
     'parse_kline_dce', 'parse_kline_czce', 'parse_kline_shfe_or_ine',
     'parse_kline_cffex', 'parse_kline_gfex', 'parse_stock_kline',
     'get_sub_dir', 'get_product_code',
@@ -98,6 +101,7 @@ __all__ = [
     'get_all_exchange_last_dates',
     'load_download_dates', 'save_download_dates',
     'get_download_date', 'set_download_date',
+    'get_exchange_download_date', 'set_exchange_download_date',
     'get_most_recent_download_date',
     'scan_download_dir_date',
     'get_next_day', 'get_next_trade_day',

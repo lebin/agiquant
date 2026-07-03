@@ -45,6 +45,11 @@ from datetime import datetime
 
 from src.config.settings import settings
 from src.core.utils.logger import logger
+from src.core.data.local_data.kline_convert import (
+    parse_and_generate_future_klines,
+    parse_and_generate_stock_klines,
+    parse_and_generate_index_klines,
+)
 
 
 class DataUpdater:
@@ -87,14 +92,40 @@ class DataUpdater:
         """
         转换期货K线数据为标准化CSV
 
-        在下载完成后执行
+        仅转换期货交易所: dce, czce, shfe, ine, cffex, gfex
+        在期货下载完成后执行
         """
-        from src.core.data.local_data.kline_convert import parse_and_generate_all
         logger.info("=" * 50)
-        logger.info("开始转换K线数据...")
+        logger.info("开始转换期货K线数据...")
         logger.info("=" * 50)
-        parse_and_generate_all()
-        logger.info("K线数据转换完成")
+        parse_and_generate_future_klines()
+        logger.info("期货K线数据转换完成")
+
+    def convert_stock_klines(self) -> None:
+        """
+        转换股票/指数K线数据为标准化CSV
+
+        仅转换股票交易所: sse, szse, bse
+        在今日股票下载完成后执行
+        """
+        logger.info("=" * 50)
+        logger.info("开始转换股票K线数据...")
+        logger.info("=" * 50)
+        parse_and_generate_stock_klines()
+        logger.info("股票K线数据转换完成")
+
+    def convert_index_klines(self) -> None:
+        """
+        转换指数K线数据为标准化CSV
+
+        仅转换指数
+        在今日指数下载完成后执行
+        """
+        logger.info("=" * 50)
+        logger.info("开始转换指数K线数据...")
+        logger.info("=" * 50)
+        parse_and_generate_index_klines()
+        logger.info("指数K线数据转换完成")
 
     def download_and_convert_future_klines(self) -> None:
         """
@@ -119,6 +150,7 @@ class DataUpdater:
         logger.info("=" * 50)
         download_today_all_stock_klines()
         logger.info("今日股票K线数据下载完成")
+        self.convert_stock_klines()
 
     def download_his_stock_klines(self) -> None:
         """
@@ -158,6 +190,7 @@ class DataUpdater:
         logger.info("=" * 50)
         download_today_zs_kline()
         logger.info("今日指数K线数据下载完成")
+        self.convert_index_klines()
 
     # ==================== 主力合约 ====================
 

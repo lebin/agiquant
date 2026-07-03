@@ -1010,46 +1010,60 @@ def _generate_last_day_data(exchange: str) -> None:
     logger.info(f"{exchange}: 最后交易日数据已更新, {len(combined)} 条")
 
 
-# ============================================================
-# 最后更新日期管理
-# ============================================================
-
-def _load_last_update_date(exchange: str, period: str = "d") -> Optional[str]:
-    """
-    加载某交易所+周期最后转换日期
-
-    已统一到 data_date_mgr.get_exchange_last_date()。
-    保留此函数用于向后兼容。
-    """
-    from src.core.data.local_data.data_date_mgr import get_exchange_last_date
-    return get_exchange_last_date(exchange, period)
-
-
-def _save_last_update_date(exchange: str, date_str: str,
-                            period: str = "d") -> None:
-    """
-    保存某交易所+周期最后转换日期
-
-    已统一到 data_date_mgr.set_exchange_last_date()。
-    保留此函数用于向后兼容。
-    """
-    from src.core.data.local_data.data_date_mgr import set_exchange_last_date
-    set_exchange_last_date(exchange, date_str, period)
-
-
 def _ensure_dir(filepath: str):
     """确保目录存在"""
     Path(filepath).parent.mkdir(parents=True, exist_ok=True)
 
 
 # ============================================================
-# 公开API
+# 公开API — 按交易所分组 + 全量
 # ============================================================
+
+# 交易所分组
+FUTURE_EXCHANGES = ["dce", "czce", "shfe", "ine", "cffex", "gfex"]
+STOCK_EXCHANGES = ["sse", "szse", "bse"]
+INDEX_EXCHANGES = ["idx"]
+
+
+def parse_and_generate_future_klines():
+    """解析并生成所有期货交易所的K线数据"""
+    logger.info("开始转换期货K线数据...")
+    for ex in FUTURE_EXCHANGES:
+        logger.info(f"处理 {ex} K线数据...")
+        try:
+            parse_and_generate_klines(ex)
+        except Exception as e:
+            logger.error(f"处理 {ex} 失败: {e}")
+    logger.info("期货K线数据转换完成")
+
+
+def parse_and_generate_stock_klines():
+    """解析并生成所有股票交易所的K线数据"""
+    logger.info("开始转换股票K线数据...")
+    for ex in STOCK_EXCHANGES:
+        logger.info(f"处理 {ex} K线数据...")
+        try:
+            parse_and_generate_klines(ex)
+        except Exception as e:
+            logger.error(f"处理 {ex} 失败: {e}")
+    logger.info("股票K线数据转换完成")
+
+
+def parse_and_generate_index_klines():
+    """解析并生成指数K线数据"""
+    logger.info("开始转换指数K线数据...")
+    for ex in INDEX_EXCHANGES:
+        logger.info(f"处理 {ex} K线数据...")
+        try:
+            parse_and_generate_klines(ex)
+        except Exception as e:
+            logger.error(f"处理 {ex} 失败: {e}")
+    logger.info("指数K线数据转换完成")
+
 
 def parse_and_generate_all():
     """解析并生成所有交易所的K线数据"""
-    exchanges = ["dce", "czce", "shfe", "ine", "cffex", "gfex",
-                 "bse", "szse", "sse", "idx"]
+    exchanges = FUTURE_EXCHANGES + STOCK_EXCHANGES + INDEX_EXCHANGES
     for ex in exchanges:
         logger.info(f"处理 {ex} K线数据...")
         try:

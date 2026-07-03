@@ -240,6 +240,49 @@ def set_download_date(exchange: str, period: str, code: str,
     save_download_dates(_download_dates_data)
 
 
+# ============================================================
+# 交易所级别下载日期 (last_download_klines.json)
+# 期货数据按交易所整体下载，无法按单个品种追踪，
+# 使用 {exchange}_{period} 作为键（不含 code）
+# ============================================================
+
+def get_exchange_download_date(exchange: str, period: str = "d") -> Optional[str]:
+    """
+    获取某交易所级别最后下载日期（用于期货等按交易所整体下载的场景）
+
+    Args:
+        exchange: 交易所代码 (如 dce, czce, shfe 等)
+        period: 周期 (默认 "d")
+
+    Returns:
+        日期字符串 "YYYYMMDD" 或 None
+    """
+    _ensure_download_loaded()
+    key = f"{exchange}_{period}"
+    val = _download_dates_data.get(key)
+    if val:
+        return val[:10].replace("-", "")
+    return None
+
+
+def set_exchange_download_date(exchange: str, date: datetime,
+                                period: str = "d") -> None:
+    """
+    设置某交易所级别最后下载日期（用于期货等按交易所整体下载的场景）
+
+    Args:
+        exchange: 交易所代码
+        date: 下载日期（datetime 对象）
+        period: 周期 (默认 "d")
+    """
+    global _download_dates_data
+    formatted = date.strftime("%Y-%m-%d 15:15:00")
+    key = f"{exchange}_{period}"
+    _ensure_download_loaded()
+    _download_dates_data[key] = formatted
+    save_download_dates(_download_dates_data)
+
+
 def get_most_recent_download_date() -> Optional[str]:
     """
     获取所有品种中最新的下载日期
@@ -262,7 +305,10 @@ def get_most_recent_download_date() -> Optional[str]:
 
 def scan_download_dir_date(exchange: str) -> Optional[str]:
     """
-    通过扫描原始下载目录中的文件名获取最新日期
+    获取交易所最后下载日期
+
+    优先从 last_date_klines.json 读取已转换日期，
+    如果不存在则回退到扫描原始下载目录中的文件名。
 
     Args:
         exchange: 交易所代码
@@ -270,6 +316,12 @@ def scan_download_dir_date(exchange: str) -> Optional[str]:
     Returns:
         日期字符串 "YYYYMMDD" 或 None
     """
+    # 优先从 last_date_klines.json 读取交易所级别的最后转换/下载日期
+    last_date = get_exchange_last_date(exchange)
+    if last_date:
+        return last_date
+
+    # fallback: 扫描原始下载目录
     base_dir = os.path.join(settings.DATA_ROOT, "original", "new", "d", exchange)
     if not os.path.exists(base_dir):
         return None

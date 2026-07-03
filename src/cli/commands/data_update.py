@@ -35,7 +35,7 @@ def cmd_data(args) -> None:
 
     task_map = {
         'check': updater.check_status,
-        'future_kline': updater.download_future_klines,
+        'future_kline': updater.download_and_convert_future_klines,
         'equity': updater.update_equity_data,
         'main_future': updater.update_main_future,
         'stock_kline': updater.download_his_stock_klines,
