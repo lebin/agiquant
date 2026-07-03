@@ -424,7 +424,11 @@ def download_kline(exchange: str) -> None:
         logger.error(f"不支持的交易所: {exchange}")
         return
 
-    last_date = data_date_mgr.get_exchange_last_date(exchange)
+    # 优先读取下载日期记录（与 set_exchange_download_date 写入的同一文件），
+    # 回退到转换日期记录
+    last_date = data_date_mgr.get_exchange_download_date(exchange)
+    if last_date is None:
+        last_date = data_date_mgr.get_exchange_last_date(exchange)
     if last_date is None:
         last_date = FIRST_DATA_DATES.get(exchange, "20100101")
 
