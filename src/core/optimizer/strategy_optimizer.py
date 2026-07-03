@@ -132,11 +132,23 @@ class StrategyOptimizer:
         # 清空历史（已保存在 study 中）
         self.optimization_history.clear()
 
+        def _safe_float(v):
+            """将 numpy inf/nan 转为 None，兼容 JSON 序列化"""
+            if v is None:
+                return None
+            try:
+                fv = float(v)
+                if np.isnan(fv) or np.isinf(fv):
+                    return None
+                return fv
+            except (ValueError, TypeError):
+                return None
+
         return {
             'best_params': study.best_params,
-            'best_value': study.best_value,
+            'best_value': _safe_float(study.best_value),
             'history': [
-                {'trial': t.number, 'params': t.params, 'value': t.value}
+                {'trial': t.number, 'params': t.params, 'value': _safe_float(t.value)}
                 for t in study.trials if t.value is not None
             ]
         }

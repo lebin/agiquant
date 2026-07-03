@@ -22,10 +22,23 @@ VectorBT 回测执行器
 
 import pandas as pd
 import numpy as np
-from typing import Dict, Optional, Callable
+from typing import Dict, Optional, Callable, Any
 import vectorbt as vbt
 from src.config.fee_calculator import FeeCalculator
 from src.core.utils.logger import logger
+
+
+def _to_native(val: Any) -> Any:
+    """将 numpy 标量转为 Python 原生类型（兼容 JSON 序列化）"""
+    if isinstance(val, (np.integer,)):
+        return int(val)
+    if isinstance(val, (np.floating,)):
+        return float(val)
+    if isinstance(val, np.bool_):
+        return bool(val)
+    if isinstance(val, np.ndarray):
+        return val.tolist()
+    return val
 
 
 class VectorBTRunner:
@@ -148,12 +161,12 @@ class VectorBTRunner:
 
             return {
                 'symbol': symbol,
-                'total_return': stats.get('Total Return [%]', 0),
-                'sharpe_ratio': stats.get('Sharpe Ratio', 0),
-                'max_drawdown': stats.get('Max Drawdown [%]', 0),
-                'win_rate': stats.get('Win Rate [%]', 0),
-                'total_trades': stats.get('Total Trades', 0),
-                'profit_factor': stats.get('Profit Factor', 0),
+                'total_return': _to_native(stats.get('Total Return [%]', 0)),
+                'sharpe_ratio': _to_native(stats.get('Sharpe Ratio', 0)),
+                'max_drawdown': _to_native(stats.get('Max Drawdown [%]', 0)),
+                'win_rate': _to_native(stats.get('Win Rate [%]', 0)),
+                'total_trades': _to_native(stats.get('Total Trades', 0)),
+                'profit_factor': _to_native(stats.get('Profit Factor', 0)),
                 'trades': trades_list,
                 'equity_curve': equity_curve,
                 'returns': returns_curve

@@ -1,13 +1,13 @@
 # AgiQuant（吉宽）量化交易管理平台  
-## 系统设计与需求规格说明书 V3.2（完整版）
+## 系统设计与需求规格说明书 V3.3（完整版）
 
 | 属性 | 内容 |
 |------|------|
 | 文档编号 | AGQ-SPEC-2026-V3 |
-| 版本 | 3.2 |
+| 版本 | 3.3 |
 | 状态 | 正式发布 |
-| 日期 | 2026-07-01 |
-| 变更说明 | V3.2: P7行情右键菜单功能完善、P22-P23低优问题修复、测试结果更新 |
+| 日期 | 2026-07-03 |
+| 变更说明 | V3.3: API端点路径修正（与源码一致）、数据源适配器14→17（含Sina/Tencent/Sohu）、ORM模型补充user_id/account_id字段、测试结果更新（238/239通过）、回测引擎修复说明 |
 | 目标受众 | 产品、前端、后端、策略引擎、测试、运维 |
 
 ---
@@ -1546,8 +1546,8 @@ test-pipeline:
 
 | 方法 | 路径 | 说明 | 认证 |
 |------|------|------|:----:|
-| GET | `/accounts/list` | 账户列表 | 是 |
-| POST | `/accounts/create` | 创建账户（含凭证加密） | 是 |
+| GET | `/accounts/` | 账户列表 | 是 |
+| POST | `/accounts/` | 创建账户（含凭证加密） | 是 |
 
 #### D.7.3 交易计划
 
@@ -1558,7 +1558,25 @@ test-pipeline:
 | GET | `/admin/trade/plans/{id}` | 计划详情 | 是 |
 | POST | `/admin/trade/plans/{id}/{action}` | 计划操作（start/pause/resume/stop） | 是 |
 
-#### D.7.4 交易信号
+#### D.7.4 订单管理（OMS）
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/orders` | 订单列表 | 是 |
+| POST | `/orders` | 创建订单（手动下单） | 是 |
+| DELETE | `/orders/{order_id}` | 撤销订单 | 是 |
+
+### D.7.5 持仓管理
+
+| 方法 | 路径 | 说明 | 认证 |
+|------|------|------|:----:|
+| GET | `/positions/list` | 持仓列表 | 是 |
+| GET | `/positions/summary` | 持仓汇总（总成本/市值/盈亏） | 是 |
+| GET | `/positions/{symbol}` | 单品种持仓详情 | 是 |
+| POST | `/positions/sync` | 同步持仓 | 是 |
+| POST | `/positions/close` | 平仓 | 是 |
+
+### D.7.6 交易信号
 
 | 方法 | 路径 | 说明 | 认证 |
 |------|------|------|:----:|
@@ -1568,21 +1586,6 @@ test-pipeline:
 | PUT | `/admin/trade/signals/{id}` | 修改信号 | 是 |
 | POST | `/admin/trade/signals/batch-approve` | 批量批准 | 是 |
 | POST | `/admin/trade/signals/batch-reject` | 批量拒绝 | 是 |
-
-#### D.7.5 订单管理
-
-| 方法 | 路径 | 说明 | 认证 |
-|------|------|------|:----:|
-| GET | `/orders/list` | 订单列表（OMS） | 是 |
-| POST | `/orders/create` | 手动下单 | 是 |
-| DELETE | `/orders/{order_id}` | 撤销订单 | 是 |
-
-#### D.7.6 持仓管理
-
-| 方法 | 路径 | 说明 | 认证 |
-|------|------|------|:----:|
-| GET | `/positions/list` | 持仓列表 | 是 |
-| POST | `/positions/close` | 平仓 | 是 |
 
 #### D.7.7 成交明细
 
@@ -1614,7 +1617,7 @@ test-pipeline:
 |------|------|------|:----:|
 | GET | `/portfolio/summary` | 投资组合摘要 | 是 |
 | GET | `/portfolio/equity` | 权益曲线（按天数） | 是 |
-| GET | `/attribution/data` | 归因分析报告 | 是 |
+| GET | `/attribution/report` | 归因分析报告 | 是 |
 
 ---
 
@@ -1686,8 +1689,8 @@ test-pipeline:
 | 方法 | 路径 | 说明 | 认证 |
 |------|------|------|:----:|
 | GET | `/symbol/list` | 品种代码列表 | 否 |
-| GET | `/symbol-search/search` | 智能品种搜索 | 否 |
-| GET | `/symbol-search/resolve` | 解析品种代码 | 否 |
+| GET | `/symbol-search/search?q=xxx` | 智能品种搜索（需q参数） | 是 |
+| GET | `/symbol-search/resolve` | 解析品种代码 | 是 |
 | GET | `/symbol-search/main-contract` | 查询主力合约 | 否 |
 | GET | `/symbol-search/data-sources` | 查询品种可用数据源 | 否 |
 
@@ -1731,7 +1734,7 @@ test-pipeline:
 
 | 方法 | 路径 | 说明 | 认证 |
 |------|------|------|:----:|
-| GET | `/health/check` | 系统健康检查 | 否 |
+| GET | `/health/` | 系统健康检查 | 否 |
 
 ---
 

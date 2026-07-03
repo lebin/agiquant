@@ -94,36 +94,62 @@ async def list_positions(
         raise HTTPException(500, str(e))
 
 
-@router.get("/positions/{symbol}", summary="获取单个品种持仓")
-async def get_position(
-    symbol: str,
+@router.get("/positions/summary", summary="持仓汇总")
+async def get_position_summary(
+    account_id: Optional[str] = Query(None),
     current_user: dict = Depends(get_current_user)
 ):
-    """获取单个品种的持仓详情"""
+    """获取持仓汇总信息"""
     try:
         user_id = current_user.get("user_id")
 
-        row = db_manager.fetch_one(text("""
-            SELECT * FROM positions WHERE symbol = :symbol AND user_id = :user_id
-        """), {"symbol": symbol, "user_id": user_id})
+        conditions = ["user_id = :user_id"]
+        params = {"user_id": user_id}
 
-        if not row:
-            raise HTTPException(404, "持仓不存在")
+        if account_id:
+            conditions.append("account_id = :account_id")
+            params["account_id"] = account_id
 
-        pos = dict(row)
-        # 计算盈亏
-        if 'avg_price' in pos and 'current_price' in pos and 'qty' in pos:
-            cost = pos['avg_price'] * pos['qty']
-            market_value = pos['current_price'] * pos['qty']
-            pos['pnl'] = market_value - cost
-            pos['pnl_pct'] = (pos['pnl'] / cost) * 100 if cost > 0 else 0
+        where_clause = " AND ".join(conditions)
 
-        return pos
+        result = db_manager.fetch_one(text(f"""
+            SELECT 
+                SUM(qty) as total_qty,
+                SUM(avg_price * qty) as total_cost,
+                SUM(current_price * qty) as total_market_value,
+                SUM(unrealized_pnl) as total_unrealized_pnl,
+                COUNT(DISTINCT symbol) as symbol_count
+            FROM positions
+            WHERE {where_clause}
+        """), params)
 
-    except HTTPException:
-        raise
+        if not result:
+            return {
+                "total_qty": 0,
+                "total_cost": 0,
+                "total_market_value": 0,
+                "total_unrealized_pnl": 0,
+                "symbol_count": 0,
+                "pnl_pct": 0
+            }
+
+        summary = {
+            "total_qty": result['total_qty'] or 0,
+            "total_cost": result['total_cost'] or 0,
+            "total_market_value": result['total_market_value'] or 0,
+            "total_unrealized_pnl": result['total_unrealized_pnl'] or 0,
+            "symbol_count": result['symbol_count'] or 0
+        }
+
+        if summary['total_cost'] > 0:
+            summary['pnl_pct'] = (summary['total_unrealized_pnl'] / summary['total_cost']) * 100
+        else:
+            summary['pnl_pct'] = 0
+
+        return summary
+
     except Exception as e:
-        logger.error(f"获取持仓详情失败: {e}")
+        logger.error(f"获取持仓汇总失败: {e}")
         raise HTTPException(500, str(e))
 
 
@@ -189,62 +215,36 @@ async def sync_all_positions(
         raise HTTPException(500, str(e))
 
 
-@router.get("/positions/summary", summary="持仓汇总")
-async def get_position_summary(
-    account_id: Optional[str] = Query(None),
+@router.get("/positions/{symbol}", summary="获取单个品种持仓")
+async def get_position(
+    symbol: str,
     current_user: dict = Depends(get_current_user)
 ):
-    """获取持仓汇总信息"""
+    """获取单个品种的持仓详情"""
     try:
         user_id = current_user.get("user_id")
 
-        conditions = ["user_id = :user_id"]
-        params = {"user_id": user_id}
+        row = db_manager.fetch_one(text("""
+            SELECT * FROM positions WHERE symbol = :symbol AND user_id = :user_id
+        """), {"symbol": symbol, "user_id": user_id})
 
-        if account_id:
-            conditions.append("account_id = :account_id")
-            params["account_id"] = account_id
+        if not row:
+            raise HTTPException(404, "持仓不存在")
 
-        where_clause = " AND ".join(conditions)
+        pos = dict(row)
+        # 计算盈亏
+        if 'avg_price' in pos and 'current_price' in pos and 'qty' in pos:
+            cost = pos['avg_price'] * pos['qty']
+            market_value = pos['current_price'] * pos['qty']
+            pos['pnl'] = market_value - cost
+            pos['pnl_pct'] = (pos['pnl'] / cost) * 100 if cost > 0 else 0
 
-        result = db_manager.fetch_one(text(f"""
-            SELECT 
-                SUM(qty) as total_qty,
-                SUM(avg_price * qty) as total_cost,
-                SUM(current_price * qty) as total_market_value,
-                SUM(unrealized_pnl) as total_unrealized_pnl,
-                COUNT(DISTINCT symbol) as symbol_count
-            FROM positions
-            WHERE {where_clause}
-        """), params)
+        return pos
 
-        if not result:
-            return {
-                "total_qty": 0,
-                "total_cost": 0,
-                "total_market_value": 0,
-                "total_unrealized_pnl": 0,
-                "symbol_count": 0,
-                "pnl_pct": 0
-            }
-
-        summary = {
-            "total_qty": result['total_qty'] or 0,
-            "total_cost": result['total_cost'] or 0,
-            "total_market_value": result['total_market_value'] or 0,
-            "total_unrealized_pnl": result['total_unrealized_pnl'] or 0,
-            "symbol_count": result['symbol_count'] or 0
-        }
-
-        if summary['total_cost'] > 0:
-            summary['pnl_pct'] = (summary['total_unrealized_pnl'] / summary['total_cost']) * 100
-        else:
-            summary['pnl_pct'] = 0
-
-        return summary
-
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"获取持仓汇总失败: {e}")
+        logger.error(f"获取持仓详情失败: {e}")
         raise HTTPException(500, str(e))
 
 

@@ -107,6 +107,8 @@ class PositionModel(Base):
     __tablename__ = "positions"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    account_id = Column(String(64), default="")                  # 账户ID（多账户支持）
+    user_id = Column(String(64), default="")                     # 用户ID（多租户隔离）
     timestamp = Column(DateTime, nullable=False)                 # 快照时间
     symbol = Column(String(32), nullable=False)                 # 品种代码
     qty = Column(Float, nullable=False)                         # 持仓数量
@@ -117,6 +119,7 @@ class PositionModel(Base):
     __table_args__ = (
         Index("idx_positions_symbol", "symbol"),
         Index("idx_positions_timestamp", "timestamp"),
+        Index("idx_positions_user_id", "user_id"),
     )
 
 
@@ -250,6 +253,7 @@ class OptimizationRunModel(Base):
     __tablename__ = "optimization_runs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(String(64), default="")                     # 用户ID（多租户隔离）
     run_id = Column(String(64), unique=True, nullable=False)    # 优化任务ID
     symbol = Column(String(32), nullable=False)                 # 优化品种
     target_metric = Column(String(32), nullable=False)          # 目标指标

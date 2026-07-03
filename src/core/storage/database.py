@@ -26,6 +26,7 @@
 from typing import AsyncGenerator, Optional, List, Dict, Any
 from sqlalchemy import create_engine, desc, text
 from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.pool import StaticPool
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from src.config.settings import settings
 from src.core.utils.logger import logger
@@ -58,11 +59,17 @@ class DatabaseManager:
 
         # ===== SQLite =====
         if db_url.startswith("sqlite"):
-            self._engine = create_engine(
-                db_url,
-                connect_args={"check_same_thread": False},
-                echo=settings.DB_ECHO
-            )
+            # :memory: 模式下不同连接对应独立空数据库，必须用 StaticPool
+            # 强制所有线程共享同一连接，否则 create_tables() 和 execute() 可能
+            # 在不同线程中使用不同连接，导致 "no such table" 错误
+            is_memory = ":memory:" in db_url
+            engine_kwargs: Dict[str, Any] = {
+                "connect_args": {"check_same_thread": False},
+                "echo": settings.DB_ECHO,
+            }
+            if is_memory:
+                engine_kwargs["poolclass"] = StaticPool
+            self._engine = create_engine(db_url, **engine_kwargs)
             self._async_engine = create_async_engine(
                 db_url.replace("sqlite://", "sqlite+aiosqlite://"),
                 echo=settings.DB_ECHO
@@ -489,7 +496,7 @@ class DatabaseManager:
         from src.core.storage.orm.models import PositionModel
         from datetime import datetime
         with self.get_session() as session:
-            timestamp = datetime.now().isoformat()
+            timestamp = datetime.now()
             for symbol, pos in positions.items():
                 snapshot = PositionModel(
                     timestamp=timestamp,

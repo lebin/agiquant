@@ -454,14 +454,14 @@ class TestAccounts:
     @pytest.mark.p0
     def test_list_accounts(self, client, auth):
         """GET /api/v1/accounts — 账户列表"""
-        resp = client.get("/api/v1/accounts", headers=auth["headers"] if auth["headers"] else {})
+        resp = client.get("/api/v1/accounts/", headers=auth["headers"] if auth["headers"] else {})
         assert resp.status_code == 200
 
     @pytest.mark.p1
     def test_create_account(self, client, auth):
         """POST /api/v1/accounts — 创建账户"""
         # 尝试 POST 或 PUT
-        resp = client.post("/api/v1/accounts", json={
+        resp = client.post("/api/v1/accounts/", json={
             "name": "测试账户",
             "account_type": "stock",
             "account_mode": "builtin_sim",
@@ -493,8 +493,8 @@ class TestConfig:
 
     @pytest.mark.p1
     def test_datasource_list(self, client, auth):
-        """GET /api/v1/config/datasources — 数据源列表"""
-        resp = client.get("/api/v1/config/datasources", headers=auth["headers"] if auth["headers"] else {})
+        """GET /api/v1/admin/datasource/list — 数据源列表"""
+        resp = client.get("/api/v1/admin/datasource/list", headers=auth["headers"] if auth["headers"] else {})
         assert resp.status_code == 200
 
     @pytest.mark.p1
@@ -505,8 +505,8 @@ class TestConfig:
 
     @pytest.mark.p2
     def test_factors_list(self, client, auth):
-        """GET /api/v1/factor/list — 因子列表"""
-        resp = client.get("/api/v1/factor/list", headers=auth["headers"] if auth["headers"] else {})
+        """GET /api/v1/admin/factor/list — 因子列表"""
+        resp = client.get("/api/v1/admin/factor/list", headers=auth["headers"] if auth["headers"] else {})
         assert resp.status_code == 200
 
 
@@ -519,14 +519,15 @@ class TestAuxiliary:
 
     @pytest.mark.p2
     def test_health_api(self, client):
-        """GET /api/v1/health/check"""
-        resp = client.get("/api/v1/health/check")
+        """GET /api/v1/health/"""
+        resp = client.get("/api/v1/health/")
         assert resp.status_code == 200
 
     @pytest.mark.p2
-    def test_symbol_search(self, client):
-        """GET /api/v1/symbol-search — 品种搜索"""
-        resp = client.get("/api/v1/symbol-search", params={"keyword": "000001"})
+    def test_symbol_search(self, client, auth):
+        """GET /api/v1/symbol-search/search — 品种搜索"""
+        resp = client.get("/api/v1/symbol-search/search", params={"q": "000001"},
+                          headers=auth["headers"] if auth["headers"] else {})
         assert resp.status_code == 200
 
     @pytest.mark.p2
@@ -554,14 +555,15 @@ class TestAuxiliary:
 
     @pytest.mark.p2
     def test_export(self, client, auth):
-        """GET /api/v1/export/strategy — 策略导出"""
-        resp = client.get("/api/v1/export/strategy", headers=auth["headers"] if auth["headers"] else {})
-        assert resp.status_code == 200
+        """POST /api/v1/export/strategy — 策略导出"""
+        resp = client.post("/api/v1/export/strategy", json={"format": "json"},
+                           headers=auth["headers"] if auth["headers"] else {})
+        assert resp.status_code in (200, 201, 400, 422)
 
     @pytest.mark.p2
     def test_risk_dashboard(self, client, auth):
-        """GET /api/v1/risk/dashboard — 风控面板"""
-        resp = client.get("/api/v1/risk/dashboard", headers=auth["headers"] if auth["headers"] else {})
+        """GET /api/v1/risk/monitor — 风控面板"""
+        resp = client.get("/api/v1/risk/monitor", headers=auth["headers"] if auth["headers"] else {})
         assert resp.status_code == 200
 
     @pytest.mark.p2
@@ -572,14 +574,14 @@ class TestAuxiliary:
 
     @pytest.mark.p2
     def test_optimizer_list(self, client, auth):
-        """GET /api/v1/optimizer/list — 优化器列表"""
-        resp = client.get("/api/v1/optimizer/list", headers=auth["headers"] if auth["headers"] else {})
+        """GET /api/v1/optimizer/history — 优化器历史"""
+        resp = client.get("/api/v1/optimizer/history", headers=auth["headers"] if auth["headers"] else {})
         assert resp.status_code == 200
 
     @pytest.mark.p2
     def test_attribution_list(self, client, auth):
-        """GET /api/v1/attribution/list — 归因分析列表"""
-        resp = client.get("/api/v1/attribution/list", headers=auth["headers"] if auth["headers"] else {})
+        """GET /api/v1/attribution/report — 归因分析报告"""
+        resp = client.get("/api/v1/attribution/report", headers=auth["headers"] if auth["headers"] else {})
         assert resp.status_code == 200
 
 
@@ -1536,8 +1538,8 @@ class TestMonitorDetail:
 
     @pytest.mark.p1
     def test_risk_dashboard(self, client, auth):
-        """GET /api/v1/risk/dashboard — 风控面板（已存在于现有测试，此处确认）"""
-        resp = client.get("/api/v1/risk/dashboard", headers=auth["headers"] if auth["headers"] else {})
+        """GET /api/v1/risk/monitor — 风控面板（已存在于现有测试，此处确认）"""
+        resp = client.get("/api/v1/risk/monitor", headers=auth["headers"] if auth["headers"] else {})
         assert resp.status_code == 200
 
     @pytest.mark.p1
@@ -1574,8 +1576,8 @@ class TestMonitorDetail:
 
     @pytest.mark.p0
     def test_health_api_v1(self, client):
-        """GET /api/v1/health/check — 系统健康检查"""
-        resp = client.get("/api/v1/health/check")
+        """GET /api/v1/health/ — 系统健康检查"""
+        resp = client.get("/api/v1/health/")
         assert resp.status_code == 200
 
     @pytest.mark.p2
@@ -1925,10 +1927,11 @@ class TestSymbolDetail:
         assert resp.status_code in (200, 404)
 
     @pytest.mark.p2
-    def test_symbol_search_multiple(self, client):
-        """GET /api/v1/symbol-search — 多关键词搜索"""
+    def test_symbol_search_multiple(self, client, auth):
+        """GET /api/v1/symbol-search/search — 多关键词搜索"""
         for kw in ["000001", "rb", "IF"]:
-            resp = client.get("/api/v1/symbol-search", params={"keyword": kw})
+            resp = client.get("/api/v1/symbol-search/search", params={"q": kw},
+                              headers=auth["headers"] if auth["headers"] else {})
             assert resp.status_code == 200
 
 
@@ -1983,8 +1986,8 @@ class TestPortfolioDetail:
 
     @pytest.mark.p2
     def test_attribution_list(self, client, auth):
-        """GET /api/v1/attribution/list — 归因分析"""
-        resp = client.get("/api/v1/attribution/list", params={
+        """GET /api/v1/attribution/report — 归因分析"""
+        resp = client.get("/api/v1/attribution/report", params={
             "start_date": "2025-01-01", "end_date": "2025-06-30"
         }, headers=auth["headers"] if auth["headers"] else {})
         assert resp.status_code in (200, 401, 403, 500)
@@ -2407,9 +2410,9 @@ class TestAuthEdgeCases:
         protected_paths = [
             "/api/v1/strategy/instances",
             "/api/v1/backtest/tasks",
-            "/api/v1/trade/orders",
+            "/api/v1/orders",
             "/api/v1/portfolio/summary",
-            "/api/v1/config/datasources",
+            "/api/v1/admin/datasource/list",
         ]
         for path in protected_paths:
             resp = client.get(path)

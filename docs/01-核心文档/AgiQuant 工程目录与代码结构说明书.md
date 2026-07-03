@@ -1,8 +1,8 @@
 # AgiQuant — 系统架构与工程说明书
 
-**版本：V3.0**
+**版本：V3.1**
 **制定日期：2026年6月26日**
-**最后更新：2026年6月28日**
+**最后更新：2026年7月3日**
 **项目名称：AgiQuant（吉宽）**
 **系统版本：V5.3.0**
 
@@ -80,7 +80,7 @@ AgiQuant 致力于将 **百年江恩理论** 与 **现代人工智能技术** �
 agiquant/
 │
 ├── src/                              # 源码根目录（300+文件）
-├── sh/                               # 脚本目录（5个文件）
+├── sh/                               # 脚本目录（6个文件）
 ├── docs/                             # 文档目录（40+文件）
 ├── db/                               # 数据库脚本目录
 ├── data/                             # 运行时数据目录
@@ -219,8 +219,10 @@ src/
 │   │       ├── data_loader.py        # 本地K线加载器
 │   │       ├── data_writer.py        # CSV数据写入器
 │   │       ├── data_updater.py       # 数据更新器
+│   │       ├── data_checker.py       # 数据完整性校验器
+│   │       ├── data_date_mgr.py      # 数据日期管理器
 │   │       ├── kline_convert.py      # K线周期转换
-│   │       ├── kline_download.py     # K线数据下载
+│   │       ├── kline_download.py     # K线数据下载（requests，无Playwright）
 │   │       ├── main_future.py        # 主力合约管理
 │   │       └── equity_update.py      # 分红送股更新
 │   │
@@ -502,13 +504,20 @@ src/web/                               # ★ Vue3 管理后台前端（58个页�
 ```
 sh/
 ├── agiquant.sh                       # ★ 统一服务管理脚本（FastAPI + Vue3 SPA）
-├── django.sh                         # Django 服务管理脚本
+├── agiquant-cli.sh                   # 命令行快捷工具
+├── django.sh                         # Django 服务管理脚本（保留兼容）
 ├── init_db.py                        # 数据库初始化
 ├── add_license_header.py             # 许可证头添加脚本
-└── sync_futures_config.sh            # 期货配置同步脚本
+├── sync_futures_config.sh            # 期货配置同步脚本
+└── run_all_tests.sh                  # 全量测试运行脚本
 ```
 
 > **说明**：`src/admin/` Django 模块已移除。用户认证已迁移至 `src/auth/`（FastAPI + SQLAlchemy + JWT）。管理后台 UI 完全使用 Vue3 SPA。
+
+
+## 第六章附：工具目录（tools/）— 已移除
+
+> `tools/` 目录已整体移除。该目录原包含仿真交易运维脚本和行情数据工具包，因运维脚本存在硬编码密钥安全隐患（`AITRADING_MASTER_KEY`、`JWT_SECRET` 等），已全部清理。行情数据下载功能通过 `src/core/data/` 数据源适配器统一管理。
 
 
 ## 第七章：文档目录（docs/）详细结构
@@ -595,7 +604,8 @@ data/
 │   └── d/                            # 日线数据（按交易所/子目录组织）
 ├── last/                             # 最后交易日数据
 ├── equity/                           # 分红送股数据
-└── main/                             # 主力合约数据
+├── main/                             # 主力合约数据
+└── original/                         # 原始数据目录（从交易所下载的原始文件）
 ```
 
 
@@ -605,7 +615,7 @@ data/
 |------|:------:|------|
 | src/api/ | 31 | API 路由端点 |
 | src/config/ | 8 | 配置层 |
-| src/core/data/ | 36 | 数据源层（14个适配器+本地数据模块） |
+| src/core/data/ | 33 | 数据源层（17个适配器+本地数据模块8个文件） |
 | src/core/backtest/ | 11 | 回测引擎 |
 | src/core/strategy/ | 14 | 策略引擎 |
 | src/core/execution/ | 14 | 交易执行层 |
@@ -613,12 +623,12 @@ data/
 | src/core/ai/ | 5 | AI 层（sklearn/LSTM/Kronos） |
 | src/core/factors/ | 4 | 因子层（33个因子） |
 | src/core/notification/ | 9 | 通知层（4渠道） |
-| src/core/其他 | ~25 | 模型/存储/账户/安全/工具 |
+| src/core/其他 | ~18 | 模型/存储/账户/安全/工具 |
 | src/strategies/ | 21 | 20个策略 + custom目录 |
 | src/model/ | 3 | Kronos AI模型（内嵌，无需心跳） |
 | src/auth/ | 4 | 用户认证模块 |
-| src/web/ | 58+ | Vue3 前端（58个页面） |
-| sh/ | 5 | 脚本文件 |
+| src/web/ | 58+ | Vue3 前端（44个页面组件） |
+| sh/ | 7 | 脚本文件 |
 | docs/ | 40+ | 文档文件 |
 | db/ | 2 | 数据库脚本 |
 | 根目录 | 9 | 配置文件 |
@@ -684,7 +694,8 @@ data/
 | V1.1 | 2026-06-26 | 修正 views.py/URL/shell/文档文件名 |
 | V2.0 | 2026-06-27 | 更新 Django Admin 描述 |
 | V2.1 | 2026-06-27 | 补充版本变更说明 |
-| **V3.0** | **2026-06-28** | ★ **重大修正：移除 Django Admin、更新前端58页面、local_data目录、Kronos无需心跳、修正文件统计** |
+| V3.0 | 2026-06-28 | ★ 重大修正：移除 Django Admin、更新前端58页面、local_data目录、Kronos无需心跳、修正文件统计 |
+| **V3.1** | **2026-07-03** | ★ 修正：data/original/目录、data_checker.py/data_date_mgr.py文件、sh/脚本更新至7个、修正文件统计、数据下载使用requests（无Playwright）；安全清理：移除tools/目录（含硬编码密钥的运维脚本及行情工具包） |
 
 
 **文档结束**

@@ -133,6 +133,30 @@ async def run_backtest(
         raise HTTPException(500, str(e))
 
 
+@router.get("/history", summary="回测历史")
+async def get_backtest_history(
+    current_user: dict = Depends(get_current_user),
+    limit: int = Query(20, ge=1, le=100),
+):
+    """获取当前用户的回测历史记录"""
+    try:
+        user_id = current_user.get("user_id")
+        rows = db_manager.fetch_all(
+            text("""
+                SELECT id, symbol, start_date, end_date, status, result, created_at
+                FROM backtest_tasks
+                WHERE user_id = :user_id
+                ORDER BY created_at DESC
+                LIMIT :limit
+            """),
+            {"user_id": user_id, "limit": limit}
+        )
+        return {"tasks": rows}
+    except Exception as e:
+        logger.error(f"获取回测历史失败: {e}")
+        raise HTTPException(500, str(e))
+
+
 @router.post("/compare", summary="执行回测对比")
 async def compare_backtest(
     request: CompareRequest,

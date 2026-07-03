@@ -161,11 +161,7 @@ agiquant/
 │   ├── init_db.py              # 数据库初始化
 │   ├── run_all_tests.sh        # 全量测试运行
 │   └── sync_futures_config.sh  # 期货配置同步
-├── tools/                      # 工具脚本
-│   ├── fix_and_retrade.py      # 异常修复与补单
-│   ├── monitor_sim_trading.py  # 模拟交易监控
-│   ├── run_sim_trading.py      # 模拟交易运行
-│   └── setup_sim_trading.py    # 模拟交易配置
+├── sh/                         # 脚本目录
 ├── docs/                       # 文档目录
 │   ├── 01-核心文档/            # 系统设计/需求/API/规则/规范
 │   ├── 02-开发测试/            # 开发环境/测试指南
@@ -275,11 +271,7 @@ cd ../..
 ### 工具脚本
 
 ```bash
-# 模拟交易
-python tools/setup_sim_trading.py    # 配置模拟交易
-python tools/run_sim_trading.py       # 启动模拟交易
-python tools/monitor_sim_trading.py   # 监控模拟交易
-python tools/fix_and_retrade.py       # 异常修复与补单
+
 ```
 
 

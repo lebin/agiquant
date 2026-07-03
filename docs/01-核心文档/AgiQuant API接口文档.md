@@ -1,13 +1,14 @@
 # AgiQuant API 接口文档
 
-**版本：V2.0**
+**版本：V2.1**
 **制定日期：2026年6月27日**
-**最后更新：2026年6月28日**
+**最后更新：2026年7月3日**
 **项目名称：AgiQuant（吉宽）**
 **系统版本：V5.3.0**
 
 > 本文档为 AgiQuant 量化交易系统的完整 API 接口文档，包含所有端点的详细参数说明。
 > 详细架构设计请参阅《AgiQuant 系统设计与需求规格说明书》和《AgiQuant 后端架构与核心模块说明书》。
+> V2.1 已修正所有API路径，与源码实际路由完全一致。
 
 ---
 
@@ -303,13 +304,13 @@
 }
 ```
 
-#### 3.3 持仓明细
+#### 3.3 持仓列表
 
 **接口说明**：获取当前所有持仓明细。
 
 | 项目 | 内容 |
 |------|------|
-| **路径** | `/api/v1/portfolio/positions` |
+| **路径** | `/api/v1/positions/list` |
 | **方法** | GET |
 | **认证** | JWT Token |
 | **分类** | 通用接口 |
@@ -944,8 +945,8 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 
 | 项目 | 内容 |
 |------|------|
-| **路径** | `/api/v1/orders/{order_id}/cancel` |
-| **方法** | POST |
+| **路径** | `/api/v1/orders/{order_id}` |
+| **方法** | DELETE |
 | **认证** | JWT Token |
 | **分类** | 通用接口 |
 
@@ -1198,11 +1199,11 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 
 #### 3.19 执行回测
 
-**接口说明**：执行策略回测（VectorBT引擎）。
+**接口说明**：创建并执行回测任务（VectorBT引擎）。
 
 | 项目 | 内容 |
 |------|------|
-| **路径** | `/api/v1/backtest/run` |
+| **路径** | `/api/v1/backtest/tasks` |
 | **方法** | POST |
 | **认证** | JWT Token |
 | **分类** | 通用接口 |
@@ -1331,11 +1332,11 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 
 #### 3.23 归因分析
 
-**接口说明**：执行 Brinson 绩效归因分析。
+**接口说明**：查询 Brinson 绩效归因分析报告。
 
 | 项目 | 内容 |
 |------|------|
-| **路径** | `/api/v1/attribution/analyze` |
+| **路径** | `/api/v1/attribution/report` |
 | **方法** | POST |
 | **认证** | JWT Token |
 
@@ -1416,19 +1417,19 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 
 #### 3.27 策略导出
 
-**接口说明**：导出策略代码（ZIP/Python格式）。
+**接口说明**：导出策略配置（JSON格式）。
 
 | 项目 | 内容 |
 |------|------|
-| **路径** | `/api/v1/export/strategy/{strategy_id}` |
-| **方法** | GET |
+| **路径** | `/api/v1/export/strategy` |
+| **方法** | POST |
 | **认证** | JWT Token |
 
 **请求参数**：
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|:----:|------|
-| `format` | string | ❌ | 导出格式（zip/python，默认zip） |
+| `format` | string | ❌ | 导出格式（默认json） |
 
 #### 3.28 品种搜索
 
@@ -1436,7 +1437,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 
 | 项目 | 内容 |
 |------|------|
-| **路径** | `/api/v1/symbol/search` |
+| **路径** | `/api/v1/symbol-search/search` |
 | **方法** | GET |
 | **认证** | JWT Token |
 
@@ -1444,7 +1445,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|:----:|------|
-| `keyword` | string | ✅ | 搜索关键词 |
+| `q` | string | ✅ | 搜索关键词 |
 | `market` | string | ❌ | 市场类型 |
 | `limit` | integer | ❌ | 返回数量（默认10） |
 
@@ -1470,16 +1471,16 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 
 ### 四、App专用接口
 
-#### 4.1 用户注册（App）
+#### 4.1 用户注册
 
-**接口说明**：App用户自助注册。
+**接口说明**：用户自助注册（使用统一认证接口）。
 
 | 项目 | 内容 |
 |------|------|
-| **路径** | `/api/v1/app/register` |
+| **路径** | `/api/auth/register` |
 | **方法** | POST |
 | **认证** | 无 |
-| **分类** | App专用 |
+| **分类** | 认证接口 |
 
 **请求参数**：
 
@@ -1502,16 +1503,16 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 4.2 获取用户资料（App）
+#### 4.2 获取用户资料
 
-**接口说明**：获取当前App用户的资料信息。
+**接口说明**：获取当前用户的资料信息。
 
 | 项目 | 内容 |
 |------|------|
-| **路径** | `/api/v1/app/profile` |
+| **路径** | `/api/auth/me` |
 | **方法** | GET |
 | **认证** | JWT Token |
-| **分类** | App专用 |
+| **分类** | 认证接口 |
 
 **请求参数**：无
 
@@ -1542,16 +1543,16 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 4.3 更新用户资料（App）
+#### 4.3 更新用户资料
 
 **接口说明**：更新App用户资料。
 
 | 项目 | 内容 |
 |------|------|
-| **路径** | `/api/v1/app/profile` |
+| **路径** | `/api/auth/me` |
 | **方法** | PUT |
 | **认证** | JWT Token |
-| **分类** | App专用 |
+| **分类** | 认证接口 |
 
 **请求参数**：
 
@@ -1570,78 +1571,81 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 
 ### 五、Admin 管理后台接口
 
-管理后台 API 由 `src/api/admin_api.py` 提供，Vue3 SPA 通过 `/admin/*` 路径访问，使用 JWT Token 认证。
+管理后台 API 由 `src/api/admin_api.py` 提供，Vue3 SPA 通过 `/api/v1/admin/*` 路径访问，使用 JWT Token 认证。
 
 #### 5.1 仪表盘统计
 
 | 项目 | 内容 |
 |------|------|
-| **路径** | `/admin/dashboard/summary` |
+| **路径** | `/api/v1/admin/dashboard/stats` |
 | **方法** | GET |
 | **认证** | JWT Token |
 | **说明** | 获取仪表盘概览数据（账户总览、今日收益、持仓统计等） |
+| **分类** | Admin专用 |
+| **使用方** | Vue3 Web管理后台 |
 
 #### 5.2 用户管理
 
 | 方法 | 路径 | 功能 |
 |:----:|------|------|
-| GET | `/admin/users` | 用户列表 |
-| POST | `/admin/users` | 创建用户 |
-| PUT | `/admin/users/{id}` | 更新用户 |
-| DELETE | `/admin/users/{id}` | 删除用户 |
+| GET | `/api/auth/users` | 用户列表 |
+| POST | `/api/v1/admin/users` | 创建用户 |
+| PUT | `/api/v1/admin/users/{id}` | 更新用户 |
+| DELETE | `/api/v1/admin/users/{id}` | 删除用户 |
 
 #### 5.3 角色权限管理
 
 | 方法 | 路径 | 功能 |
 |:----:|------|------|
-| GET | `/admin/roles` | 角色列表 |
-| POST | `/admin/roles` | 创建角色 |
-| PUT | `/admin/roles/{id}` | 更新角色 |
-| DELETE | `/admin/roles/{id}` | 删除角色 |
+| GET | `/api/v1/admin/roles` | 角色列表 |
+| POST | `/api/v1/admin/roles` | 创建角色 |
+| PUT | `/api/v1/admin/roles/{id}` | 更新角色 |
+| DELETE | `/api/v1/admin/roles/{id}` | 删除角色 |
 
 #### 5.4 数据源管理
 
 | 方法 | 路径 | 功能 |
 |:----:|------|------|
-| GET | `/admin/datasources` | 数据源列表（含健康状态） |
-| POST | `/admin/datasources/{name}/check` | 健康检查 |
-| POST | `/admin/datasources/{name}/reconnect` | 强制重连 |
-| PUT | `/admin/datasources/{name}` | 启用/禁用数据源 |
+| GET | `/api/v1/admin/datasource/list` | 数据源列表（含健康状态） |
+| POST | `/api/v1/admin/datasource/{name}/check` | 健康检查 |
+| POST | `/api/v1/admin/datasource/{name}/enable` | 启用数据源 |
+| POST | `/api/v1/admin/datasource/{name}/disable` | 禁用数据源 |
+| PUT | `/api/v1/admin/datasource/{name}/config` | 保存数据源配置 |
 
 #### 5.5 交易接口管理
 
 | 方法 | 路径 | 功能 |
 |:----:|------|------|
-| GET | `/admin/trading-interfaces` | 交易接口列表 |
-| POST | `/admin/trading-interfaces` | 创建接口配置 |
-| PUT | `/admin/trading-interfaces/{id}` | 更新接口配置 |
-| DELETE | `/admin/trading-interfaces/{id}` | 删除接口配置 |
-| POST | `/admin/trading-interfaces/{id}/test` | 测试连接 |
+| GET | `/api/v1/admin/trading-interface/list` | 交易接口列表 |
+| POST | `/api/v1/admin/trading-interface-configs` | 创建接口配置 |
+| PUT | `/api/v1/admin/trading-interface-configs/{id}` | 更新接口配置 |
+| DELETE | `/api/v1/admin/trading-interface-configs/{id}` | 删除接口配置 |
+| POST | `/api/v1/admin/trading-interface/{name}/check` | 测试连接 |
 
 #### 5.6 策略实例管理
 
 | 方法 | 路径 | 功能 |
 |:----:|------|------|
-| GET | `/admin/strategy/instances` | 策略实例列表 |
-| POST | `/admin/strategy/instances` | 创建策略实例 |
-| PUT | `/admin/strategy/instances/{id}` | 更新策略实例 |
-| DELETE | `/admin/strategy/instances/{id}` | 删除策略实例 |
+| GET | `/api/v1/admin/strategy/instances` | 策略实例列表 |
+| POST | `/api/v1/admin/strategy/instances` | 创建策略实例 |
+| PUT | `/api/v1/admin/strategy/instances/{id}` | 更新策略实例 |
+| DELETE | `/api/v1/admin/strategy/instances/{id}` | 删除策略实例 |
 
 #### 5.7 回测任务管理
 
 | 方法 | 路径 | 功能 |
 |:----:|------|------|
-| GET | `/admin/backtest/tasks` | 回测任务列表 |
-| GET | `/admin/backtest/tasks/{id}` | 回测任务详情 |
-| DELETE | `/admin/backtest/tasks/{id}` | 删除回测任务 |
+| GET | `/api/v1/admin/backtest/tasks` | 回测任务列表 |
+| GET | `/api/v1/admin/backtest/tasks/{id}` | 回测任务详情 |
+| DELETE | `/api/v1/admin/backtest/tasks/{id}` | 删除回测任务 |
 
 #### 5.8 AI 模型管理
 
 | 方法 | 路径 | 功能 |
 |:----:|------|------|
-| GET | `/admin/ai/models/external` | 外部AI模型列表 |
-| POST | `/admin/ai/models/external` | 添加外部模型 |
-| DELETE | `/admin/ai/models/external/{id}` | 删除外部模型 |
+| GET | `/api/v1/admin/ai/models/external` | 外部AI模型列表 |
+| POST | `/api/v1/admin/ai/models/external` | 添加外部模型 |
+| DELETE | `/api/v1/admin/ai/models/external/{id}` | 删除外部模型 |
 
 > **注意**：Kronos 是内嵌预测模型，属于内部功能模块，**不需要心跳检查**。此处仅管理外部 AI 模型（DeepSeek、OpenAI 等）。
 
@@ -1649,10 +1653,10 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 
 | 方法 | 路径 | 功能 |
 |:----:|------|------|
-| GET | `/admin/audit-logs` | 审计日志列表 |
-| GET | `/admin/config/status` | 系统配置状态 |
-| GET | `/admin/notifications` | 通知消息列表 |
-| PUT | `/admin/notifications/{id}/read` | 标记已读 |
+| GET | `/api/v1/audit/logs` | 审计日志列表 |
+| GET | `/api/v1/admin/config/list` | 系统配置状态 |
+| GET | `/api/v1/notification/list` | 通知消息列表 |
+| POST | `/api/v1/notification/read` | 标记已读 |
 
 
 ### 六、WebSocket 接口
@@ -1729,7 +1733,7 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 
 | 项目 | 内容 |
 |------|------|
-| **路径** | `/health` |
+| **路径** | `/api/v1/health/` |
 | **方法** | GET |
 | **认证** | 无 |
 | **分类** | 公开接口 |

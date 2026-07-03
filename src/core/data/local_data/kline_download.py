@@ -55,6 +55,14 @@ from src.core.data.local_data import data_date_mgr
 
 USER_AGENT = HTTP_USER_AGENT
 
+# DCE 专用 User-Agent（Electron 客户端，WAF 会校验）
+DCE_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "external_portal/1.3.148 Chrome/108.0.5359.215 "
+    "Electron/22.3.27 Safari/537.36"
+)
+
 SLEEP_TIME = 0.3  # 请求间隔（秒）
 _DATE_MGR_LOCK = threading.Lock()  # 保护 data_date_mgr 写入的线程锁
 
@@ -189,19 +197,30 @@ def http_get(url: str, encoding: str = "utf-8", timeout=(3, 15),
         return None
 
 
+def _detect_waf_html(text: str) -> bool:
+    """检测响应是否为 WAF 拦截页面（非正常 JSON）"""
+    if not text:
+        return False
+    t = text.strip().lower()
+    # WAF 返回 HTML 页面（含 meta challenge / js 挑战）
+    return ("<!doctype" in t or "<html" in t) and "<meta" in t
+
+
 def http_post_json(url: str, data: dict, extra_headers: dict = None,
                    encoding: str = "utf-8", timeout=(3, 15)) -> Optional[dict]:
-    """HTTP POST JSON请求，返回解析后的JSON"""
-    try:
-        headers = {
-            "User-Agent": USER_AGENT,
-            "Content-Type": "application/json",
-            "Accept": "application/json, text/plain, */*",
-            "Referer": url.split("/u/")[0] if "/u/" in url else url,
-        }
-        if extra_headers:
-            headers.update(extra_headers)
+    """HTTP POST JSON请求，返回解析后的JSON
 
+    回退策略：requests → cloudscraper（WAF 拦截时）
+    """
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+    }
+    if extra_headers:
+        headers.update(extra_headers)
+
+    try:
         resp = requests.post(url, json=data, headers=headers, stream=True, timeout=timeout)
         resp.raise_for_status()
         try:
@@ -209,6 +228,34 @@ def http_post_json(url: str, data: dict, extra_headers: dict = None,
         except Exception:
             raw = resp.content.decode(encoding, errors="replace")
             return {"_raw": raw}
+    except requests.HTTPError as e:
+        status_code = e.response.status_code if e.response is not None else 0
+        if e.response is not None:
+            raw = ""
+            try:
+                raw = e.response.content.decode(encoding, errors="replace")
+            except Exception:
+                pass
+            if _detect_waf_html(raw):
+                logger.warning(
+                    f"HTTP POST {status_code} (疑似 WAF 拦截): {url}，尝试 cloudscraper 回退..."
+                )
+                try:
+                    import cloudscraper
+                    scraper = cloudscraper.create_scraper()
+                    resp2 = scraper.post(url, json=data, headers=headers, timeout=timeout[1])
+                    resp2.raise_for_status()
+                    try:
+                        return resp2.json()
+                    except Exception:
+                        raw2 = resp2.content.decode(encoding, errors="replace")
+                        return {"_raw": raw2}
+                except ImportError:
+                    logger.debug("cloudscraper 未安装，跳过 WAF 回退")
+                except Exception as cs_err:
+                    logger.warning(f"cloudscraper 回退也失败: {cs_err}")
+        logger.error(f"HTTP POST error: {e}")
+        return None
     except Exception as e:
         logger.error(f"HTTP POST error: {e}")
         return None
@@ -260,6 +307,7 @@ def download_kline_dce(date_str: str) -> Optional[str]:
     result = http_post_json(
         url, body,
         extra_headers={
+            "User-Agent": DCE_USER_AGENT,
             "clientId": "web",
             "Access-Control-Allow-Origin-Type": "*",
             "Referer": "http://www.dce.com.cn/frontend/dcereport/",

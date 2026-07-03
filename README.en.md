@@ -161,11 +161,7 @@ agiquant/
 │   ├── init_db.py              # Database initialization
 │   ├── run_all_tests.sh        # Run all tests
 │   └── sync_futures_config.sh  # Sync futures config
-├── tools/                      # Utility scripts
-│   ├── fix_and_retrade.py      # Error recovery & re-trade
-│   ├── monitor_sim_trading.py  # Sim trading monitor
-│   ├── run_sim_trading.py      # Sim trading runner
-│   └── setup_sim_trading.py    # Sim trading setup
+├── sh/                         # Shell scripts
 ├── docs/                       # Documentation
 │   ├── 01-核心文档/            # System design / API / rules / specs
 │   ├── 02-开发测试/            # Dev environment / testing
@@ -275,11 +271,7 @@ cd ../..
 ### Utility Scripts
 
 ```bash
-# Simulated trading
-python tools/setup_sim_trading.py    # Configure simulated trading
-python tools/run_sim_trading.py       # Start simulated trading
-python tools/monitor_sim_trading.py   # Monitor simulated trading
-python tools/fix_and_retrade.py       # Error recovery & re-trade
+
 ```
 
 
