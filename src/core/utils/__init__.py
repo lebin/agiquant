@@ -11,7 +11,7 @@
 2. SymbolManager: 代码规范管理器
 3. SymbolRegistry: 品种注册表（完整品种列表）
 4. helpers: 通用辅助函数
-5. HolidayFetcher: 节假日管理器
+5. HolidayManager: 节假日管理器（通用工具，各模块复用）
 6. constants: 常量定义
 
 设计原则：
@@ -28,7 +28,7 @@ from .helpers import (
     calculate_drawdown,
     calculate_sharpe_ratio,
 )
-from .holiday_fetcher import HolidayFetcher
+from .holiday_fetcher import HolidayManager, holiday_manager, HolidayFetcher
 from .constants import (
     MarketType,
     DataSourceType,
@@ -45,7 +45,7 @@ __all__ = [
     'safe_divide',
     'calculate_drawdown',
     'calculate_sharpe_ratio',
-    'HolidayFetcher',
+    'HolidayManager', 'holiday_manager', 'HolidayFetcher',
     'MarketType',
     'DataSourceType',
     'DEFAULT_STRATEGY_PARAMS',

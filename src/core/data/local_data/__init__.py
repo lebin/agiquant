@@ -32,8 +32,10 @@ from .kline_download import (
     download_today_stock_kline, download_today_zs_kline,
     download_his_stock_kline_list, download_his_zs_kline_list,
     download_today_all_stock_klines,
-    HolidayManager, holiday_manager,
 )
+
+# 节假日管理器（统一使用 holiday_fetcher 模块）
+from src.core.utils.holiday_fetcher import HolidayManager, holiday_manager
 
 # K线转换
 from .kline_convert import (

@@ -356,7 +356,7 @@ def get_next_day(date_str: str) -> datetime:
 
 def get_next_trade_day(date_str: str) -> datetime:
     """获取下一个交易日（跳过周末和节假日）"""
-    from src.core.data.local_data.kline_download import holiday_manager
+    from src.core.utils.holiday_fetcher import holiday_manager
     dt = datetime.strptime(date_str, "%Y%m%d")
     dt += timedelta(days=1)
     while holiday_manager.is_weekend(dt) or holiday_manager.is_holiday(dt):
@@ -366,7 +366,7 @@ def get_next_trade_day(date_str: str) -> datetime:
 
 def get_last_trade_day_close_time() -> datetime:
     """获取最近交易日收盘时间 (15:15)"""
-    from src.core.data.local_data.kline_download import holiday_manager
+    from src.core.utils.holiday_fetcher import holiday_manager
     now = datetime.now()
     close_today = now.replace(hour=15, minute=15, second=0, microsecond=0)
     if now >= close_today:
@@ -380,7 +380,7 @@ def get_last_trade_day_close_time() -> datetime:
 
 def get_last_trade_day_close_time_before(date: datetime) -> datetime:
     """获取指定日期之前的最近交易日收盘时间"""
-    from src.core.data.local_data.kline_download import holiday_manager
+    from src.core.utils.holiday_fetcher import holiday_manager
     dt = date - timedelta(days=1)
     while holiday_manager.is_weekend(dt) or holiday_manager.is_holiday(dt):
         dt -= timedelta(days=1)

@@ -35,7 +35,7 @@ import time
 import hashlib
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Optional, List, Dict, Tuple, Callable
+from typing import Optional, List, Dict, Callable
 
 import requests
 import pandas as pd
@@ -123,67 +123,8 @@ EXCHANGE_APIS = {
 # 股票/基金K线API
 SOHU_KLINES_API = "https://q.stock.sohu.com/hisHq"
 
-# 节假日文件路径
-HOLIDAYS_FILE = os.path.join(settings.DATA_ROOT, "holidays.json")
-
-
-# ============================================================
-# 节假日工具
-# ============================================================
-
-class HolidayManager:
-    """节假日管理器"""
-
-    def __init__(self):
-        self._holidays: Dict[str, set] = {}
-        self._load()
-
-    def _load(self):
-        path = Path(HOLIDAYS_FILE)
-        if path.exists():
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                self._holidays = {k: set(v) for k, v in data.items()}
-            except Exception as e:
-                logger.warning(f"加载节假日文件失败: {e}")
-                self._holidays = {}
-
-    def _save(self):
-        path = Path(HOLIDAYS_FILE)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        data = {k: sorted(v) for k, v in self._holidays.items()}
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-
-    def is_holiday(self, date: datetime) -> bool:
-        """判断是否为节假日"""
-        year_str = str(date.year)
-        date_str = date.strftime("%Y-%m-%d")
-        if year_str in self._holidays:
-            return date_str in self._holidays[year_str]
-        return False
-
-    def add_holiday(self, date_str: str):
-        """添加节假日"""
-        dt = datetime.strptime(date_str, "%Y%m%d")
-        year_str = str(dt.year)
-        date_iso = dt.strftime("%Y-%m-%d")
-        if year_str not in self._holidays:
-            self._holidays[year_str] = set()
-        self._holidays[year_str].add(date_iso)
-
-    def save(self):
-        self._save()
-
-    @staticmethod
-    def is_weekend(date: datetime) -> bool:
-        """判断是否为周末"""
-        return date.weekday() >= 5  # 5=周六, 6=周日
-
-
-# 全局节假日管理器
-holiday_manager = HolidayManager()
+# 节假日管理器（统一使用 holiday_fetcher 模块）
+from src.core.utils.holiday_fetcher import holiday_manager
 
 
 # ============================================================
@@ -488,7 +429,13 @@ def download_kline(exchange: str) -> None:
         last_date = FIRST_DATA_DATES.get(exchange, "20100101")
 
     start_date = data_date_mgr.get_next_day(last_date)
-    end_date = datetime.now()
+    now = datetime.now()
+    end_date = now
+
+    # 如果当前时间未过收盘时间(15:15)，使用最近已收盘交易日作为下载上限
+    close_time = now.replace(hour=15, minute=15, second=0)
+    if now < close_time:
+        end_date = holiday_manager.get_last_closed_trade_day(now)
 
     _download_kline_range(exchange, start_date, end_date)
 
@@ -532,8 +479,9 @@ def _download_kline_range(exchange: str, start_date: datetime,
         if current.date() == datetime.now().date():
             close_time = current.replace(hour=15, minute=15, second=0)
             if datetime.now() < close_time:
-                logger.info(f"{exchange} 今日未收盘，停止下载")
-                break
+                logger.info(f"{exchange} 今日未收盘，跳过今日数据")
+                current += timedelta(days=1)
+                continue
 
         try:
             result = downloader(date_str)
