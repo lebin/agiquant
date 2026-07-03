@@ -223,6 +223,25 @@ class DataUpdater:
         self.update_all_morning()
         self.update_all_evening()
 
+    # ==================== 数据状态检查 ====================
+
+    def check_status(self, print_result: bool = True) -> dict:
+        """
+        检查本地数据状态
+
+        Args:
+            print_result: 是否打印格式化结果
+
+        Returns:
+            状态 dict，由 DataChecker.check_all() 返回
+        """
+        from src.core.data.local_data.data_checker import DataChecker
+        checker = DataChecker(data_root=self.data_root)
+        status = checker.check_all()
+        if print_result:
+            checker.print_status(status)
+        return status
+
 
 # ============================================================
 # 命令行入口
@@ -251,7 +270,7 @@ def main():
         choices=[
             "future_kline", "equity", "main_future",
             "stock_kline", "zs_kline", "today_stock", "today_zs",
-            "convert", "morning", "evening", "all"
+            "convert", "morning", "evening", "all", "check"
         ],
         default="all",
         help="要执行的任务类型（默认: all）",
@@ -272,6 +291,7 @@ def main():
         "morning": updater.update_all_morning,
         "evening": updater.update_all_evening,
         "all": updater.run_all,
+        "check": updater.check_status,
     }
 
     func = task_map.get(args.task)

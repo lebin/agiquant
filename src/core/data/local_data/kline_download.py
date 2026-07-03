@@ -43,6 +43,9 @@ import pandas as pd
 from src.config.settings import settings
 from src.core.utils.logger import logger
 
+# 统一日期管理器（复用日期检查、读写逻辑）
+from src.core.data.local_data import data_date_mgr
+
 # ============================================================
 # 常量定义
 # ============================================================
@@ -480,11 +483,11 @@ def download_kline(exchange: str) -> None:
         logger.error(f"不支持的交易所: {exchange}")
         return
 
-    last_date = _get_last_update_date(exchange)
+    last_date = data_date_mgr.scan_download_dir_date(exchange)
     if last_date is None:
         last_date = FIRST_DATA_DATES.get(exchange, "20100101")
 
-    start_date = _get_next_day(last_date)
+    start_date = data_date_mgr.get_next_day(last_date)
     end_date = datetime.now()
 
     _download_kline_range(exchange, start_date, end_date)
@@ -571,12 +574,12 @@ def download_today_stock_kline(exchange: str) -> None:
         logger.info(f"还未到收盘时间 {now}，不允许下载今天K线")
         return
 
-    # 获取最后更新日期
-    last_date = _get_last_update_date(exchange)
+    # 获取最后下载日期
+    last_date = data_date_mgr.scan_download_dir_date(exchange)
     if last_date is None:
         return
 
-    next_day = _get_next_day(last_date)
+    next_day = data_date_mgr.get_next_day(last_date)
     end_date = now
 
     if next_day.date() != end_date.date():
@@ -614,7 +617,7 @@ def download_today_zs_kline() -> None:
         logger.info("还未到收盘时间，不允许下载今天指数K线")
         return
 
-    last_date = _get_last_update_date("idx")
+    last_date = data_date_mgr.scan_download_dir_date("idx")
     if last_date is None:
         return
 
@@ -654,7 +657,7 @@ def download_his_stock_kline_list(exchange: str = None) -> None:
     """
     exchanges = [exchange] if exchange else ["sse", "szse", "bse"]
     period = "d"
-    end_date = _get_last_trade_day_close_time()
+    end_date = data_date_mgr.get_last_trade_day_close_time()
 
     for ex in exchanges:
         if ex not in ("sse", "szse", "bse"):
@@ -668,7 +671,7 @@ def download_his_stock_kline_list(exchange: str = None) -> None:
             if last_dl_date is None:
                 last_dl_date = FIRST_DATA_DATES.get(ex, "20100101")
 
-            start_date = _get_next_trade_day(last_dl_date)
+            start_date = data_date_mgr.get_next_trade_day(last_dl_date)
             if start_date > end_date:
                 continue
 
@@ -682,13 +685,13 @@ def download_his_zs_kline_list() -> None:
     zs_codes = _get_index_codes()
     logger.info(f"开始下载指数历史K线，代码数={len(zs_codes)}")
 
-    end_date = _get_last_trade_day_close_time()
+    end_date = data_date_mgr.get_last_trade_day_close_time()
     for code in zs_codes:
         last_dl_date = _get_last_download_date("idx", "d", code)
         if last_dl_date is None:
             last_dl_date = FIRST_DATA_DATES.get("idx", "20100101")
 
-        start_date = _get_next_trade_day(last_dl_date)
+        start_date = data_date_mgr.get_next_trade_day(last_dl_date)
         if start_date > end_date:
             continue
 
@@ -758,7 +761,7 @@ def _download_stock_kline_single(exchange: str, code: str,
                         f"{row[9] if len(row) > 9 else '0'},{row[6]},{row[7]}\n")
 
         # 更新最后下载日期
-        _update_last_download_date(exchange, "d", code, end_date)
+        data_date_mgr.set_download_date(exchange, "d", code, end_date)
 
     except Exception as e:
         logger.error(f"下载 {code} K线失败: {e}")
@@ -768,85 +771,40 @@ def _download_stock_kline_single(exchange: str, code: str,
 # 辅助函数
 # ============================================================
 
-_last_update_date_cache: Dict[str, str] = {}
-_last_download_date_cache: Dict[Tuple[str, str, str], str] = {}
-
-
 def _get_last_download_klines_file() -> str:
-    """品种级别最后下载日期记录文件"""
-    return os.path.join(settings.DATA_ROOT, "last", "last_download_klines.json")
+    """品种级别最后下载日期记录文件 (已统一到 data_date_mgr)"""
+    return data_date_mgr.get_last_download_klines_file()
 
 
 def _load_last_download_dates() -> Dict[str, str]:
-    """加载 last_download_klines.json 全部数据"""
-    filepath = _get_last_download_klines_file()
-    if os.path.exists(filepath):
-        try:
-            with open(filepath, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {}
+    """加载 last_download_klines.json 全部数据 (已统一到 data_date_mgr)"""
+    return data_date_mgr.load_download_dates()
 
 
 def _save_last_download_dates(data: Dict[str, str]) -> None:
-    """持久化写入 last_download_klines.json"""
-    filepath = _get_last_download_klines_file()
-    Path(filepath).parent.mkdir(parents=True, exist_ok=True)
-    # 按 key 排序后写入，方便 diff
-    sorted_data = dict(sorted(data.items()))
-    with open(filepath, "w", encoding="utf-8") as f:
-        json.dump(sorted_data, f, ensure_ascii=False, indent=4)
+    """持久化写入 last_download_klines.json (已统一到 data_date_mgr)"""
+    data_date_mgr.save_download_dates(data)
 
 
 def _get_last_update_date(exchange: str) -> Optional[str]:
     """
-    获取某交易所最后更新的日期
+    获取某交易所最后更新的日期 (已统一到 data_date_mgr)
 
     通过扫描已下载文件目录获取最新日期。
     """
-    base_dir = get_download_base_dir(exchange)
-    if not os.path.exists(base_dir):
-        return None
-
-    latest_date = None
-    for root, dirs, files in os.walk(base_dir):
-        for f in sorted(files, reverse=True):
-            if f.endswith(".txt"):
-                # 解析文件名中的日期: {exchange}_d_{date}.txt
-                try:
-                    parts = f.replace(".txt", "").split("_")
-                    if len(parts) >= 3:
-                        date_str = parts[-1]
-                        if len(date_str) == 8 and date_str.isdigit():
-                            if latest_date is None or date_str > latest_date:
-                                latest_date = date_str
-                except Exception:
-                    pass
-        # 不 break，遍历所有年份子目录以获取最新日期
-
-    return latest_date
+    return data_date_mgr.scan_download_dir_date(exchange)
 
 
 def _get_last_download_date(exchange: str, period: str, code: str) -> Optional[str]:
     """
     获取某只股票/基金/指数最后下载K线的日期
 
-    优先从 last_download_klines.json 读取。
-    键格式: {exchange}_{period}_{code}，值格式: "YYYY-MM-DD HH:MM:SS"
+    优先从 last_download_klines.json 读取，fallback 到 CSV 文件。
     返回日期字符串 "YYYYMMDD" 或 None。
     """
-    cache_key = (exchange, period, code)
-    if cache_key in _last_download_date_cache:
-        return _last_download_date_cache[cache_key]
-
-    # 1. 从 last_download_klines.json 读取
-    key = f"{exchange}_{period}_{code}"
-    all_dates = _load_last_download_dates()
-    val = all_dates.get(key)
-    if val:
-        date_str = val[:10].replace("-", "")
-        _last_download_date_cache[cache_key] = date_str
+    # 1. 从统一日期管理器读取 (last_download_klines.json)
+    date_str = data_date_mgr.get_download_date(exchange, period, code)
+    if date_str:
         return date_str
 
     # 2. fallback: 从CSV文件读取最后一条记录的日期
@@ -867,58 +825,28 @@ def _get_last_download_date(exchange: str, period: str, code: str) -> Optional[s
 
 def _update_last_download_date(exchange: str, period: str, code: str,
                                 date: datetime) -> None:
-    """
-    更新最后下载日期
-
-    同时更新内存缓存和持久化文件 last_download_klines.json。
-    键格式: {exchange}_{period}_{code}，值格式: "YYYY-MM-DD HH:MM:SS"
-    """
-    cache_key = (exchange, period, code)
-    date_str = date.strftime("%Y%m%d")
-    _last_download_date_cache[cache_key] = date_str
-
-    # 持久化写入
-    formatted = date.strftime("%Y-%m-%d 15:15:00")
-    key = f"{exchange}_{period}_{code}"
-    all_dates = _load_last_download_dates()
-    all_dates[key] = formatted
-    _save_last_download_dates(all_dates)
+    """更新最后下载日期 (已统一到 data_date_mgr)"""
+    data_date_mgr.set_download_date(exchange, period, code, date)
 
 
 def _get_next_day(date_str: str) -> datetime:
-    """获取指定日期的下一天"""
-    dt = datetime.strptime(date_str, "%Y%m%d")
-    return dt + timedelta(days=1)
+    """获取指定日期的下一天 (已统一到 data_date_mgr)"""
+    return data_date_mgr.get_next_day(date_str)
 
 
 def _get_next_trade_day(date_str: str) -> datetime:
-    """获取下一个交易日"""
-    dt = datetime.strptime(date_str, "%Y%m%d")
-    dt += timedelta(days=1)
-    while holiday_manager.is_weekend(dt) or holiday_manager.is_holiday(dt):
-        dt += timedelta(days=1)
-    return dt
+    """获取下一个交易日 (已统一到 data_date_mgr)"""
+    return data_date_mgr.get_next_trade_day(date_str)
 
 
 def _get_last_trade_day_close_time() -> datetime:
-    """获取最近交易日收盘时间"""
-    now = datetime.now()
-    close_today = now.replace(hour=15, minute=15, second=0, microsecond=0)
-    if now >= close_today:
-        # 今天已收盘
-        if holiday_manager.is_weekend(now) or holiday_manager.is_holiday(now):
-            return _get_last_trade_day_close_time_before(now)
-        return close_today
-    else:
-        return _get_last_trade_day_close_time_before(now)
+    """获取最近交易日收盘时间 (已统一到 data_date_mgr)"""
+    return data_date_mgr.get_last_trade_day_close_time()
 
 
 def _get_last_trade_day_close_time_before(date: datetime) -> datetime:
-    """获取指定日期之前的最近交易日收盘时间"""
-    dt = date - timedelta(days=1)
-    while holiday_manager.is_weekend(dt) or holiday_manager.is_holiday(dt):
-        dt -= timedelta(days=1)
-    return dt.replace(hour=15, minute=15, second=0, microsecond=0)
+    """获取指定日期之前的最近交易日收盘时间 (已统一到 data_date_mgr)"""
+    return data_date_mgr.get_last_trade_day_close_time_before(date)
 
 
 def _get_sub_dir(code: str, exchange: str) -> str:

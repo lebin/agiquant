@@ -44,6 +44,20 @@ from .kline_convert import (
     get_last_date_klines_file, get_last_download_klines_file,
 )
 
+# 统一日期管理
+from .data_date_mgr import (
+    load_exchange_last_dates, save_exchange_last_dates,
+    get_exchange_last_date, set_exchange_last_date,
+    get_all_exchange_last_dates,
+    load_download_dates, save_download_dates,
+    get_download_date, set_download_date,
+    get_most_recent_download_date,
+    scan_download_dir_date,
+    get_next_day, get_next_trade_day,
+    get_last_trade_day_close_time, get_last_trade_day_close_time_before,
+    clear_cache as clear_date_cache,
+)
+
 # 除权除息
 from .equity_update import (
     init_or_update_all_equity, get_stock_equity,
@@ -55,6 +69,9 @@ from .main_future import (
     init_or_update_all_main_future, get_all_main_future_contracts,
     get_last_main_future_contract, is_last_main_future,
 )
+
+# 数据状态检查
+from .data_checker import DataChecker
 
 # 数据更新调度器
 from .data_updater import DataUpdater
@@ -75,12 +92,25 @@ __all__ = [
     'parse_kline_cffex', 'parse_kline_gfex', 'parse_stock_kline',
     'get_sub_dir', 'get_product_code',
     'get_last_date_klines_file', 'get_last_download_klines_file',
+    # 统一日期管理
+    'load_exchange_last_dates', 'save_exchange_last_dates',
+    'get_exchange_last_date', 'set_exchange_last_date',
+    'get_all_exchange_last_dates',
+    'load_download_dates', 'save_download_dates',
+    'get_download_date', 'set_download_date',
+    'get_most_recent_download_date',
+    'scan_download_dir_date',
+    'get_next_day', 'get_next_trade_day',
+    'get_last_trade_day_close_time', 'get_last_trade_day_close_time_before',
+    'clear_date_cache',
     # 除权除息
     'init_or_update_all_equity', 'get_stock_equity',
     'get_last_stock_equity', 'Equity',
     # 主力合约
     'init_or_update_all_main_future', 'get_all_main_future_contracts',
     'get_last_main_future_contract', 'is_last_main_future',
+    # 检查
+    'DataChecker',
     # 调度
     'DataUpdater',
 ]

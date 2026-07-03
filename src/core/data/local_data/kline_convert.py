@@ -116,13 +116,15 @@ def get_last_data_filepath(exchange: str) -> str:
 
 
 def get_last_date_klines_file() -> str:
-    """交易所级别最后转换日期记录文件"""
-    return os.path.join(settings.DATA_ROOT, "last", "last_date_klines.json")
+    """交易所级别最后转换日期记录文件 (已统一到 data_date_mgr)"""
+    from src.core.data.local_data.data_date_mgr import get_last_date_klines_file as _f
+    return _f()
 
 
 def get_last_download_klines_file() -> str:
-    """品种级别最后下载日期记录文件"""
-    return os.path.join(settings.DATA_ROOT, "last", "last_download_klines.json")
+    """品种级别最后下载日期记录文件 (已统一到 data_date_mgr)"""
+    from src.core.data.local_data.data_date_mgr import get_last_download_klines_file as _f
+    return _f()
 
 
 # ============================================================
@@ -843,7 +845,8 @@ def parse_and_generate_klines(exchange: str, year: int = None) -> None:
         return
 
     # 获取最后更新日期
-    last_update_date = _load_last_update_date(exchange, "d")
+    from src.core.data.local_data.data_date_mgr import get_exchange_last_date
+    last_update_date = get_exchange_last_date(exchange, "d")
     if year and last_update_date:
         # 跳过已处理的年份
         if int(last_update_date[:4]) > year:
@@ -914,7 +917,8 @@ def parse_and_generate_klines(exchange: str, year: int = None) -> None:
     if all_klines:
         dates = sorted(set(k["日期"] for k in all_klines))
         if dates:
-            _save_last_update_date(exchange, dates[-1])
+            from src.core.data.local_data.data_date_mgr import set_exchange_last_date
+            set_exchange_last_date(exchange, dates[-1])
 
     logger.info(f"{exchange}: K线数据转换完成")
 
@@ -1014,22 +1018,11 @@ def _load_last_update_date(exchange: str, period: str = "d") -> Optional[str]:
     """
     加载某交易所+周期最后转换日期
 
-    从 {DATA_ROOT}/last/last_date_klines.json 读取。
-    键格式: {exchange}_{period}，值格式: "YYYY-MM-DD HH:MM:SS"
-    返回日期字符串 "YYYYMMDD" 或 None。
+    已统一到 data_date_mgr.get_exchange_last_date()。
+    保留此函数用于向后兼容。
     """
-    filepath = get_last_date_klines_file()
-    if os.path.exists(filepath):
-        try:
-            with open(filepath, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            key = f"{exchange.lower()}_{period}"
-            val = data.get(key)
-            if val:
-                return val[:10].replace("-", "")
-        except Exception:
-            pass
-    return None
+    from src.core.data.local_data.data_date_mgr import get_exchange_last_date
+    return get_exchange_last_date(exchange, period)
 
 
 def _save_last_update_date(exchange: str, date_str: str,
@@ -1037,30 +1030,11 @@ def _save_last_update_date(exchange: str, date_str: str,
     """
     保存某交易所+周期最后转换日期
 
-    写入 {DATA_ROOT}/last/last_date_klines.json。
-    保留文件中的其他键，只更新当前 exchange_period 对应的条目。
+    已统一到 data_date_mgr.set_exchange_last_date()。
+    保留此函数用于向后兼容。
     """
-    filepath = get_last_date_klines_file()
-    _ensure_dir(filepath)
-
-    # 读取已有数据（保留其他交易所的记录）
-    data: Dict[str, str] = {}
-    if os.path.exists(filepath):
-        try:
-            with open(filepath, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except Exception:
-            pass
-
-    # 日期格式: YYYY-MM-DD 15:15:00
-    dt = datetime.strptime(date_str, "%Y%m%d")
-    formatted = dt.strftime("%Y-%m-%d 15:15:00")
-
-    key = f"{exchange.lower()}_{period}"
-    data[key] = formatted
-
-    with open(filepath, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=4)
+    from src.core.data.local_data.data_date_mgr import set_exchange_last_date
+    set_exchange_last_date(exchange, date_str, period)
 
 
 def _ensure_dir(filepath: str):
