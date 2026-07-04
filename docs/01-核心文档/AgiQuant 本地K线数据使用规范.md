@@ -1,18 +1,20 @@
 # AgiQuant 本地K线数据使用规范
 
-**版本：V2.0**
+**版本：V3.0**
 **制定日期：2026年6月26日**
-**最后更新：2026年6月28日**
+**最后更新：2026年7月4日**
 **项目名称：AgiQuant（吉宽）**
 **系统版本：V5.3.0**
+
+> V3.0 变更：补充完整数据目录结构（含 m/w/bak/original）、新增数据管道全链路说明、补充 data_checker/data_date_mgr 模块、修正 sub_dir 规则细节、新增优化建议章节。
 
 
 ## 一、适用范围
 
 所有基于本地K线数据进行量化分析的系统，包括：
 
-- **AgiQuant**：量化交易系统
-- **量化回测系统**：策略回测与绩效分析
+- **AgiQuant**：量化交易系统（策略回测、实盘交易、特征提取）
+- **数据下载与转换管线**：定时任务自动更新本地数据
 - **实时监控系统**：行情监控与预警
 - **数据服务系统**：统一数据网关
 
@@ -28,32 +30,59 @@
 
 ## 三、数据存储结构
 
+### 3.1 完整目录结构
+
 ```
 {DATA_ROOT}/
-├── code/                          # K线数据根目录
-│   └── d/                         # 日线数据
-│       ├── {exchange}/            # 交易所目录
-│       │   ├── {sub_dir}/         # 子目录
-│       │   │   └── {symbol}_d.csv # K线数据文件
-│       │   └── ...
-│       └── ...
-├── last/                          # 最后交易日数据
-│   ├── lk_{exchange}_d.csv        # 各交易所最后交易日数据
-│   ├── last_date_klines.json      # 最后日期K线数据
-│   └── last_download_klines.json  # 最后下载K线数据
-├── main/                          # 主力合约数据
-│   └── main_future_{exchange}.json # 各交易所主力合约映射
-├── base/                          # 映射文件目录
-│   ├── stock_codes.csv            # 股票映射
-│   ├── fund_codes.csv             # 基金映射
-│   ├── future_config.csv          # 期货品种配置
-│   └── zscodes.csv                # 指数映射
-├── equity/                        # 分红送股数据
+├── code/                              # K线数据根目录
+│   ├── d/                             # 日线数据（1d）
+│   │   ├── {exchange}/                # 交易所目录
+│   │   │   ├── {sub_dir}/             # 子目录（按代码前缀分组）
+│   │   │   │   └── {symbol}_d.csv     # 标准化K线CSV文件
+│   │   │   └── ...
+│   │   └── ...
+│   ├── w/                             # 周线数据（1w）
+│   │   └── {exchange}/...             # 结构与日线相同
+│   └── m/                             # 月线/分钟线数据
+│       └── {exchange}/...             # 结构与日线相同
+├── last/                              # 最后交易日数据
+│   ├── lk_{exchange}_{period}.csv     # 最后交易日行情快照
+│   ├── last_date_klines.json          # 交易所级别最后转换日期
+│   └── last_download_klines.json      # 品种级别最后下载日期
+├── main/                              # 主力合约数据
+│   └── main_future_{exchange}.json    # 各交易所主力合约映射
+├── base/                              # 映射文件目录
+│   ├── stock_codes.csv                # 股票代码映射
+│   ├── fund_codes.csv                 # 基金代码映射
+│   ├── future_config.csv              # 期货品种配置（含保证金、手续费等）
+│   ├── futures_config_temp.csv        # 期货动态配置（运行时生成）
+│   └── zscodes.csv                    # 指数代码映射
+├── equity/                            # 分红送股数据
 │   ├── stock_equity_000.json
 │   ├── stock_equity_600.json
 │   └── ...
-└── holidays.json                  # 节假日数据
+├── original/                          # 原始下载数据
+│   └── new/
+│       └── d/
+│           └── {exchange}/
+│               └── {year}/
+│                   └── {exchange}_d_{YYYYMMDD}.txt  # 各交易所原始文件
+├── bak/                               # 备份目录（历史数据快照）
+│   ├── code/d/...、code/w/...、code/m/...
+│   ├── base/、last/、main/、equity/
+│   └── ...
+└── holidays.json                      # 节假日数据
 ```
+
+### 3.2 多周期支持
+
+| 周期代码 | 目录 | 后缀 | 说明 |
+|----------|------|------|------|
+| `1d` / `d` | `code/d/` | `_d.csv` | 日线 |
+| `1w` / `w` | `code/w/` | `_w.csv` | 周线 |
+| `1m` / `m` | `code/m/` | `_m.csv` | 月线（分钟线也用 m） |
+
+> **注意**：`data_loader.py` 的 `freq_suffix_map` 定义了 `{'1d': 'd', '1h': 'h', '1m': 'm'}`，但实际数据转换管线目前只生成 d/w/m 三种周期。小时线（h）预留但未实现。
 
 
 ## 四、数据文件格式
@@ -62,7 +91,7 @@
 
 **路径模板：**
 ```
-{DATA_ROOT}/code/d/{exchange}/{sub_dir}/{symbol}_d.csv
+{DATA_ROOT}/code/{period}/{exchange}/{sub_dir}/{symbol}_{period}.csv
 ```
 
 **路径拼接规则：**
@@ -70,11 +99,22 @@
 | 路径组成 | 来源 | 示例 |
 |----------|------|------|
 | `{DATA_ROOT}` | 系统配置 | `data/` |
-| `code/d/` | 固定路径，表示日线K线数据 | `code/d/` |
-| `{exchange}` | 交易所代码（小写） | `szse` |
-| `{sub_dir}` | 根据品种类型从代码中截取 | `000` |
-| `{symbol}` | 股票（基金、指数）采用原代码，期货采用品种代码+两位月份，期货加权采用品种代码+00 | `000001` |
-| `_d.csv` | 固定后缀，`d` 表示日线周期 | `_d.csv` |
+| `{period}` | 周期代码（d/w/m） | `d` |
+| `{exchange}` | 交易所代码（**小写**） | `szse` |
+| `{sub_dir}` | 品种分组目录 | `000` |
+| `{symbol}` | 证券简化代码（见下方规则） | `000001` |
+| `_{period}.csv` | 周期后缀 | `_d.csv` |
+
+**{symbol} 命名规则：**
+
+| 品种类型 | 规则 | 示例 |
+|----------|------|------|
+| 股票/基金/指数 | 使用**原代码** | `000001` → `000001_d.csv` |
+| 期货合约 | 品种代码 + **2位月份编号**（非4位年份+月份） | `rb2605` → `rb05_d.csv` |
+| 期货加权 | 品种代码 + `00` | `rb00_d.csv` |
+| 指数 | 去掉 `zs_` 后缀后的代码 | `zs_000001` → `zs_000001_d.csv` |
+
+> **重要**：期货合约文件名为 `品种代码+2位月份`（如 `rb05_d.csv`），而非 `品种代码+4位年月`（如 `rb2605_d.csv`）。这是为了将同一月份的不同年份合约（如 rb2605、rb2705）合并到同一文件中，便于主力合约切换。
 
 **sub_dir 截取规则：**
 
@@ -83,116 +123,195 @@
 | 股票（A股） | 取代码前3位 | `000001` | `000` |
 | 股票（A股） | 取代码前3位 | `600000` | `600` |
 | 基金 | 取代码前3位 | `510050` | `510` |
-| 期货 | 品种代码 | `rb2605` → `rb` | `rb` |
-| 期货 | 品种代码 | `CF2505` → `CF` | `CF` |
-| 指数 | 取代码前4位（含前缀） | `zs_000001` | `zs_0` |
+| 期货 | 品种代码，大小写按交易所约定 | `rb2605` → `rb` | `rb`（小写） |
+| 期货（CZCE/CFFEX） | 品种代码，大写 | `CF2505` → `CF` | `CF`（大写） |
+| 指数 | 代码前4位（含前缀） | `zs_000001` | `zs_0` |
 
 **完整示例：**
 
 | 品种 | 代码 | 交易所 | 文件路径 |
 |------|------|--------|----------|
-| 股票(A股) | 000001 | szse | `/code/d/szse/000/000001_d.csv` |
-| 股票(A股) | 600000 | sse | `/code/d/sse/600/600000_d.csv` |
-| 基金 | 510050 | sse | `/code/d/sse/510/510050_d.csv` |
-| 期货 | rb2605 | shfe | `/code/d/shfe/rb/rb05_d.csv` |
-| 期货 | CF2505 | czce | `/code/d/czce/CF/CF05_d.csv` |
-| 指数 | zs_000001 | idx | `/code/d/idx/zs_0/zs_000001_d.csv` |
+| 股票 | 000001 | szse | `code/d/szse/000/000001_d.csv` |
+| 股票 | 600000 | sse | `code/d/sse/600/600000_d.csv` |
+| 基金 | 510050 | sse | `code/d/sse/510/510050_d.csv` |
+| 期货 | rb2605 | shfe | `code/d/shfe/rb/rb05_d.csv` |
+| 期货 | CF2505 | czce | `code/d/czce/CF/CF05_d.csv` |
+| 指数 | zs_000001 | idx | `code/d/idx/zs_0/zs_000001_d.csv` |
 
-### 4.2 最后交易日数据路径
-
-**路径模板：**
-```
-{DATA_ROOT}/last/lk_{exchange}_d.csv
-```
-
-**其他最后数据文件：**
-- 主力合约映射：`{DATA_ROOT}/main/main_future_{exchange}.json`
-- 最后日期K线：`{DATA_ROOT}/last/last_date_klines.json`
-- 最后下载K线：`{DATA_ROOT}/last/last_download_klines.json`
-
-**完整示例：**
-
-| 交易所 | 文件名 | 完整路径 |
-|--------|--------|----------|
-| szse | `lk_szse_d.csv` | `/data/last/lk_szse_d.csv` |
-| sse | `lk_sse_d.csv` | `/data/last/lk_sse_d.csv` |
-| shfe | `lk_shfe_d.csv` | `/data/last/lk_shfe_d.csv` |
-
-### 4.3 K线数据字段说明
+### 4.2 K线数据字段说明（标准CSV）
 
 | 列名 | 类型 | 说明 |
 |------|------|------|
-| 日期 | date | 交易日期 |
+| 日期 | date | 交易日期（YYYYMMDD） |
 | 代码 | string | 证券代码 |
-| 交易所 | string | 交易所代码 |
+| 交易所 | string | 交易所代码（小写） |
 | 前收 | float | 前日收盘价 |
 | 前均 | float | 前日均价 |
 | 开盘 | float | 开盘价 |
 | 最高 | float | 最高价 |
 | 最低 | float | 最低价 |
 | 收盘 | float | 收盘价 |
-| 平均 | float | 均价（成交额/成交量） |
-| 涨跌 | float | 涨跌额（收盘-前收） |
+| 平均 | float | 均价（成交金额/成交量） |
+| 涨跌 | float | 涨跌额（收盘 - 前收） |
 | 均价涨跌 | float | 均价涨跌额 |
-| 换手率 | float | 换手率 |
+| 换手率 | float | 换手率（%） |
 | 成交量 | int | 成交量（股/手） |
-| 持仓量 | int | 股票：流通股本（手）；期货：持仓量（手） |
+| 持仓量 | int | 流通股本/持仓量（手） |
 | 仓差 | int | 持仓量变化 |
-| 成交金额 | float | 成交金额 |
-| 持仓市值 | float | 股票：流通市值；期货：持仓市值 |
+| 成交金额 | float | 成交金额（元） |
+| 持仓市值 | float | 流通市值/持仓市值 |
 | 涨跌幅度 | float | 涨跌幅（%） |
 | 均价涨跌幅度 | float | 均价涨跌幅（%） |
-| 振动价格 | float | 最高-最低 |
+| 振动价格 | float | 最高 - 最低 |
 | 振动幅度 | float | 振动幅度（%） |
-| secType | string | 证券类型（s=股票, d=基金, f=期货, i=指数） |
-| period | string | 周期（d=日线） |
+| secType | string | 证券类型（s/d/f/i） |
+| period | string | 周期（d/w/m） |
 
-### 4.4 持仓量与持仓市值说明
+### 4.3 持仓量与持仓市值说明
 
 | 证券类型 | 持仓量含义 | 持仓市值含义 |
 |----------|------------|--------------|
-| **股票（s）** | 流通股本（手） | 流通市值 |
-| **基金（d）** | 基金份额（手） | 基金规模（元） |
-| **期货（f）** | 持仓量（手） | 持仓市值（元） |
-| **指数（i）** | — | — |
+| 股票（s） | 流通股本（手） | 流通市值（元） |
+| 基金（d） | 基金份额（手） | 基金规模（元） |
+| 期货（f） | 持仓量（手） | 持仓市值（元） |
+| 指数（i） | — | — |
+
+### 4.4 数据写入时的去重与合并
+
+`DataWriter.append_to_csv()` 采用**按日期去重（keep='last'）**策略：
+- 若目标CSV已存在，先读取已有数据，与新数据合并后按日期去重，保留最新记录
+- 若目标CSV不存在，直接写入新数据
+- 通过 `AUTO_SAVE_CSV` 配置开关控制是否自动写入
 
 
-## 五、映射文件规范
+## 五、数据管道全链路
 
-### 5.1 股票映射 `stock_codes.csv`
+### 5.1 核心数据流
+
+```
+┌─────────────┐     ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+│ 下载原始数据  │ ──→ │  格式转换    │ ──→ │  写入CSV    │ ──→ │  加载使用    │
+│ kline_down-  │     │ kline_convert│     │ data_writer │     │ data_loader │
+│ load.py      │     │ .py          │     │ .py         │     │ .py         │
+└─────────────┘     └─────────────┘     └─────────────┘     └─────────────┘
+        │                   │                   │                   │
+   original/new/d/     data/code/d/       data/code/d/         回测/策略/
+   {ex}/{date}.txt     {ex}/{sub_dir}/    {ex}/{sub_dir}/       特征提取
+                       {symbol}_d.csv     {symbol}_d.csv
+```
+
+### 5.2 分品种管线差异
+
+#### 期货管线（完整：下载→转换→写入→加载）
+
+```
+kline_download.py          kline_convert.py           data_loader.py
+┌────────────────┐        ┌────────────────┐        ┌────────────────┐
+│ 交易所API下载    │        │ parse_kline_*  │        │ BuiltinData-   │
+│ (DCE/CZCE/     │ ──→   │ 解析原始txt     │ ──→   │ Loader         │
+│  SHFE/INE/     │        │ 生成标准CSV     │        │ 加载CSV到df    │
+│  CFFEX/GFEX)   │        │ (23个字段)      │        │ 缓存+时间筛选   │
+└────────────────┘        └────────────────┘        └────────────────┘
+        │                          │
+  original/new/d/           data/code/d/{ex}/
+  {ex}/{date}.txt           {sub_dir}/{sym}_d.csv
+```
+
+- 下载日期记录在 `last_download_klines.json`（键: `{exchange}_{period}`）
+- 转换日期记录在 `last_date_klines.json`（键: `{exchange}_{period}`）
+
+#### 股票历史管线（与期货类似，但有中间格式）
+
+```
+kline_download.py          kline_convert.py           data_loader.py
+┌────────────────┐        ┌────────────────┐        ┌────────────────┐
+│ 搜狐API逐只下载  │        │ parse_and_gen- │        │ BuiltinData-   │
+│ 写入中间CSV     │ ──→   │ erate_stock_*  │ ──→   │ Loader         │
+│ (13个字段)      │        │ 补充计算字段     │        │ 加载CSV到df    │
+│                │        │ 输出标准CSV     │        │                │
+└────────────────┘        └────────────────┘        └────────────────┘
+        │                          │
+  original/new/d/           data/code/d/{ex}/
+  {ex}/{date}.txt           {sub_dir}/{sym}_d.csv
+```
+
+- 下载日期记录在 `last_download_klines.json`（键: `{exchange}_{period}_{code}`）
+- 转换日期记录在 `last_date_klines.json`（键: `{exchange}_{period}`）
+
+#### 股票当日管线（增量，需外部触发转换）
+
+```
+kline_download.py          kline_convert.py           data_loader.py
+┌────────────────┐        ┌────────────────┐        ┌────────────────┐
+│ 腾讯/新浪API     │        │ parse_and_gen- │        │ BuiltinData-   │
+│ 获取当日行情      │ ──→   │ erate_stock_*  │ ──→   │ Loader         │
+│ 写入中间CSV     │        │ 整合到已有CSV   │        │ 加载CSV到df    │
+└────────────────┘        └────────────────┘        └────────────────┘
+```
+
+> **注意**：股票当日下载完成后，需要调用 `DataUpdater.convert_stock_klines()` 才会执行转换步骤。这在 `DataUpdater.download_today_stock_klines()` 中已自动串联。
+
+### 5.3 管线调度入口
+
+`DataUpdater` 类（`data_updater.py`）是统一调度入口，支持 CLI 和代码调用：
+
+| 任务 | 方法 | 定时建议 |
+|------|------|----------|
+| 除权除息更新 | `update_equity_data()` | 每日 5:00-6:00 |
+| 股票历史K线 | `download_his_stock_klines()` | 每日 5:00-6:00 |
+| 指数历史K线 | `download_his_zs_klines()` | 每日 5:00-6:00 |
+| 期货日线下载+转换 | `download_and_convert_future_klines()` | 收盘后 17:00-20:00 |
+| 今日股票K线 | `download_today_stock_klines()` | 收盘后 17:00-20:00 |
+| 今日指数K线 | `download_today_zs_kline()` | 收盘后 17:00-20:00 |
+| 主力合约更新 | `update_main_future()` | 每日 19:00-20:00 |
+| 早间全量 | `update_all_morning()` | 5:00-6:00 |
+| 晚间全量 | `update_all_evening()` | 17:00-20:00 |
+| 数据状态检查 | `check_status()` | 随时 |
+
+```bash
+# CLI 使用
+python -m src.core.data.data_updater --task=future_kline
+python -m src.core.data.data_updater --task=check
+python -m src.core.data.data_updater --task=all
+```
+
+
+## 六、映射文件规范
+
+### 6.1 股票映射 `stock_codes.csv`
 
 | 列名 | 类型 | 说明 | 示例 |
 |------|------|------|------|
-| 证券代码 | string | 股票代码 | 000001 |
+| 证券代码 | string | 6位数字代码 | 000001 |
 | 证券名称 | string | 股票名称 | 平安银行 |
 | 证券类型 | string | s=股票 | s |
-| 交易所代码 | string | 交易所 | szse |
+| 交易所代码 | string | sse/szse/bse | szse |
 | 交易状态 | string | E=正常, D=退市 | E |
 
-### 5.2 基金映射 `fund_codes.csv`
+### 6.2 基金映射 `fund_codes.csv`
 
 | 列名 | 类型 | 说明 | 示例 |
 |------|------|------|------|
-| 证券代码 | string | 基金代码 | 510050 |
+| 证券代码 | string | 6位数字代码 | 510050 |
 | 证券名称 | string | 基金名称 | 50ETF |
 | 证券类型 | string | d=基金 | d |
-| 交易所代码 | string | 交易所 | sse |
+| 交易所代码 | string | sse/szse | sse |
 | 交易状态 | string | E=正常, D=退市 | E |
 
-### 5.3 期货品种配置 `future_config.csv`
+### 6.3 期货品种配置 `future_config.csv`
 
 | 列名 | 类型 | 说明 | 示例 |
 |------|------|------|------|
 | 品种名称 | string | 品种名称 | 螺纹钢 |
-| 品种代码 | string | 品种代码（大写） | rb |
+| 品种代码 | string | 品种代码（**大写**） | rb |
 | 交易所代码 | string | 交易所代码 | SHFE |
-| 挂牌上市日期 | date | 挂牌上市日期 | 20090327 |
+| 挂牌上市日期 | date | 挂牌上市日期（YYYYMMDD） | 20090327 |
 | 交易状态 | string | E=正常 | E |
-| 连续交易时段 | string | 完整交易时段 | 09:00-10:15,10:30-11:30,13:30-15:00,21:00-23:00 |
+| 连续交易时段 | string | 完整交易时段 | 09:00-10:15,... |
 | 保证金比率 | float | 保证金比例 | 0.10 |
 | 报价单位 | string | 价格单位 | 元/吨 |
 | 最小变动价格 | float | 最小价格变动 | 1 |
-| 交易单位 | string | 每手数量代码 | TON10 |
+| 交易单位 | string | 每手数量代码（如 TON10） | TON10 |
 | 涨跌停板幅度 | float | 涨跌停比例 | 0.08 |
 | 手续费方式 | int | 0=按手, 1=按比例 | 0 |
 | 手续费率 | float | 手续费金额或费率 | 5.0 |
@@ -200,15 +319,15 @@
 | 禁止交易 | string | Y=禁止 | N |
 | 最少交易数量 | int | 最小交易手数 | 1 |
 
-### 5.4 指数映射 `zscodes.csv`
+### 6.4 指数映射 `zscodes.csv`
 
 | 列名 | 类型 | 说明 | 示例 |
 |------|------|------|------|
-| 股指代码 | string | 指数代码 | zs_000001 |
+| 股指代码 | string | 指数代码（含 `zs_` 前缀） | zs_000001 |
 | 股指名称 | string | 指数名称 | 上证指数 |
 
 
-## 六、证券类型枚举（SecType）
+## 七、证券类型枚举（SecType）
 
 | 枚举值 | 中文 | 英文 |
 |--------|------|------|
@@ -218,26 +337,26 @@
 | `i` | 指数 | index |
 
 
-## 七、品种识别规则
+## 八、品种识别规则
 
 | 代码特征 | 类型 | 交易所 | 说明 |
 |----------|------|--------|------|
 | `zs_` 开头 | 指数 | idx | 股票指数 |
 | 6位数字，0/3/6/8/9开头 | 股票 | sse/szse/bse | A股 |
 | 6位数字，1/5开头 | 基金 | sse/szse | 基金 |
-| 字母+数字，非00结尾 | 期货 | 各期货交易所 | 期货合约 |
-| 字母+00结尾 | 期货指数 | 各期货交易所 | 价格加权指数（自动过滤） |
+| 字母+数字，非00结尾 | 期货合约 | 各期货交易所 | 如 rb2605 |
+| 字母+00结尾 | 期货连续 | 各期货交易所 | 主力合约加权指数 |
 
 
-## 八、节假日数据
+## 九、节假日数据
 
-### 8.1 文件路径
+### 9.1 文件路径
 
 ```
 {DATA_ROOT}/holidays.json
 ```
 
-### 8.2 文件格式
+### 9.2 文件格式
 
 按年份分组，日期格式 YYYY-MM-DD：
 
@@ -248,53 +367,150 @@
 }
 ```
 
-
-## 九、交易所代码对照
-
-| 市场 | 交易所代码 | K线数据路径 | 最后交易日文件名 |
-|------|-----------|-------------|------------------|
-| 上海证券交易所 | `sse` | `/code/d/sse/{sub_dir}/` | `lk_sse_d.csv` |
-| 深圳证券交易所 | `szse` | `/code/d/szse/{sub_dir}/` | `lk_szse_d.csv` |
-| 北京证券交易所 | `bse` | `/code/d/bse/{sub_dir}/` | `lk_bse_d.csv` |
-| 上海期货交易所 | `shfe` | `/code/d/shfe/{sub_dir}/` | `lk_shfe_d.csv` |
-| 大连商品交易所 | `dce` | `/code/d/dce/{sub_dir}/` | `lk_dce_d.csv` |
-| 郑州商品交易所 | `czce` | `/code/d/czce/{sub_dir}/` | `lk_czce_d.csv` |
-| 中国金融期货交易所 | `cffex` | `/code/d/cffex/{sub_dir}/` | `lk_cffex_d.csv` |
-| 上海国际能源交易中心 | `ine` | `/code/d/ine/{sub_dir}/` | `lk_ine_d.csv` |
-| 广州期货交易所 | `gfex` | `/code/d/gfex/{sub_dir}/` | `lk_gfex_d.csv` |
+节假日管理由 `src/core/utils/holiday_fetcher.py` 统一提供，`data_date_mgr` 中的交易日计算函数均委托给 `holiday_manager`。
 
 
-## 十、配置路径汇总
+## 十、交易所代码对照
 
-| 配置项 | 路径 | 说明 |
-|--------|------|------|
-| `DATA_ROOT` | `data/`（默认） | 数据存储根目录 |
+| 市场 | 交易所代码 | K线数据路径 | 最后交易日文件 |
+|------|-----------|-------------|----------------|
+| 上海证券交易所 | `sse` | `code/d/sse/{sub_dir}/` | `lk_sse_d.csv` |
+| 深圳证券交易所 | `szse` | `code/d/szse/{sub_dir}/` | `lk_szse_d.csv` |
+| 北京证券交易所 | `bse` | `code/d/bse/{sub_dir}/` | `lk_bse_d.csv` |
+| 上海期货交易所 | `shfe` | `code/d/shfe/{sub_dir}/` | `lk_shfe_d.csv` |
+| 大连商品交易所 | `dce` | `code/d/dce/{sub_dir}/` | `lk_dce_d.csv` |
+| 郑州商品交易所 | `czce` | `code/d/czce/{sub_dir}/` | `lk_czce_d.csv` |
+| 中国金融期货交易所 | `cffex` | `code/d/cffex/{sub_dir}/` | `lk_cffex_d.csv` |
+| 上海国际能源交易中心 | `ine` | `code/d/ine/{sub_dir}/` | `lk_ine_d.csv` |
+| 广州期货交易所 | `gfex` | `code/d/gfex/{sub_dir}/` | `lk_gfex_d.csv` |
+| 指数 | `idx` | `code/d/idx/{sub_dir}/` | `lk_idx_d.csv` |
+
+> **注意**：CZCE 和 CFFEX 交易所的期货品种子目录使用**大写**（如 `czce/CF/`），其余交易所使用**小写**（如 `shfe/rb/`）。这一约定由 `SymbolRegistry` 基于实际文件系统自动检测。
+
+
+## 十一、配置路径与开关汇总
+
+| 配置项 | 默认值 | 说明 |
+|--------|--------|------|
+| `DATA_ROOT` | `data/` | 数据存储根目录 |
+| `AUTO_SAVE_CSV` | `True` | DataWriter 自动写入开关 |
 | `KLINE_DATA_ROOT` | `{DATA_ROOT}/code/` | K线数据根目录 |
 | `LAST_DATA_ROOT` | `{DATA_ROOT}/last/` | 最后交易日数据 |
 | `MAIN_DATA_ROOT` | `{DATA_ROOT}/main/` | 主力合约数据 |
 | `BASE_DATA_ROOT` | `{DATA_ROOT}/base/` | 映射文件目录 |
 | `EQUITY_ROOT` | `{DATA_ROOT}/equity/` | 分红送股数据 |
+| `ORIGINAL_DATA_ROOT` | `{DATA_ROOT}/original/` | 下载的原始数据 |
 | `HOLIDAY_JSON_FILE` | `{DATA_ROOT}/holidays.json` | 节假日数据 |
 | `STOCK_CODES_FILE` | `{DATA_ROOT}/base/stock_codes.csv` | 股票映射 |
 | `FUND_CODES_FILE` | `{DATA_ROOT}/base/fund_codes.csv` | 基金映射 |
 | `FUTURE_CONFIG_FILE` | `{DATA_ROOT}/base/future_config.csv` | 期货品种配置 |
 | `INDEX_CODES_FILE` | `{DATA_ROOT}/base/zscodes.csv` | 指数映射 |
 
-## 十一、代码引用
 
-本地K线数据由 `src/core/data/local_data/` 模块统一管理：
+## 十二、日期管理文件（last/目录）
 
-| 模块 | 文件 | 功能 |
-|------|------|------|
-| 数据加载 | `data_loader.py` | 从CSV文件加载K线数据到 DataFrame |
-| 数据写入 | `data_writer.py` | 将数据写入CSV文件 |
-| 数据更新 | `data_updater.py` | 增量更新本地K线数据 |
-| 周期转换 | `kline_convert.py` | K线周期转换（1m→1d等17种周期） |
-| K线下载 | `kline_download.py` | 从外部数据源下载K线 |
-| 主力合约 | `main_future.py` | 主力合约切换管理 |
-| 分红更新 | `equity_update.py` | 股票分红送股数据更新 |
+### 12.1 last_date_klines.json
 
-> **注意**：`simulated_adapter.py` 已重命名为 `builtin_adapter.py`，旧文件保留为 `.bak` 备份。
+记录**交易所级别**最后**转换**日期，由 `kline_convert.py` 在转换完成后写入。
+
+**键格式**：`{exchange}_{period}`，例如 `"sse_d"`, `"dce_d"`, `"czce_w"`
+
+**值格式**：`"YYYY-MM-DD HH:MM:SS"`
+
+### 12.2 last_download_klines.json
+
+记录最后**下载**日期，**采用了两种键格式**：
+
+| 键格式 | 含义 | 使用方 |
+|--------|------|--------|
+| `{exchange}_{period}_{code}` | 品种级别 | 只适用于股票、基金与指数的数据下载 |
+| `{exchange}_{period}` | 交易所级别 | 只适用于期货交易所的数据下载 |
+
+**值格式**：`"YYYY-MM-DD HH:MM:SS"`
+
+### 12.3 lk_{exchange}_{period}.csv
+
+最后交易日行情快照，记录各证券在最近交易日的OHLCV数据，用于快速获取最新行情。
+
+
+## 十三、模块索引
+
+本地K线数据由 `src/core/data/local_data/` 模块统一管理，各模块职责：
+
+| 模块 | 文件 | 核心类/函数 | 功能 |
+|------|------|------------|------|
+| 数据加载 | `data_loader.py` | `BuiltinDataLoader` | 从CSV加载K线到DataFrame，缓存+时间筛选 |
+| 数据写入 | `data_writer.py` | `DataWriter` | 按日期去重追加写入CSV |
+| 数据更新 | `data_updater.py` | `DataUpdater` | 定时任务调度统一入口（CLI+代码） |
+| 数据检查 | `data_checker.py` | `DataChecker` | 本地数据完整性状态检查 |
+| 日期管理 | `data_date_mgr.py` | 函数集合 | 统一管理下载/转换日期读写+交易日计算 |
+| K线下载 | `kline_download.py` | `download_future_klines()` 等 | 从交易所API下载原始数据 |
+| 格式转换 | `kline_convert.py` | `parse_and_generate_*()` | 原始数据→标准K线CSV转换 |
+| 主力合约 | `main_future.py` | `init_or_update_all_main_future()` | 主力合约切换+映射管理 |
+| 分红更新 | `equity_update.py` | `init_or_update_all_equity()` | 股票除权除息数据更新 |
+
+**关键依赖关系**：
+
+```
+data_updater (调度层)
+  ├── kline_download (下载)
+  │     ├── data_date_mgr (读写下载/转换日期)
+  │     └── holiday_manager (节假日判断)
+  ├── kline_convert (转换)
+  │     └── data_date_mgr (读写转换日期)
+  ├── data_checker (状态检查)
+  │     └── data_date_mgr (读取日期记录)
+  ├── data_loader (加载 - 供回测/策略使用)
+  │     └── SymbolRegistry (品种注册)
+  ├── data_writer (写入 - 供回测/策略使用)
+  ├── equity_update (除权除息)
+  └── main_future (主力合约)
+```
+
+
+## 十四、已知问题与优化建议
+
+### 14.1 `_parse_symbol` 重复实现
+
+**现状**：`data_loader.py:150-201` 和 `data_writer.py:89-114` 各有一套品种解析逻辑，功能类似但不完全一致。
+- `data_writer._parse_symbol` 缺少 IDX 指数支持
+- `data_writer._parse_symbol` 缺少 SSE/SZSE/BSE 别名映射
+- `data_writer._parse_symbol` 缺少 SymbolRegistry 回退
+- 两处硬编码了交易所字典和子目录截取规则
+
+**建议**：新建 `symbol_utils.py`，统一维护。
+
+### 14.2 BuiltinDataLoader 缓存永不过期
+
+**现状**：`data_loader.py:31` 的 `_cache` dict 加载后永不过期，新增数据后不会自动刷新，必须重启或手动清缓存。
+
+**建议**：添加基于文件修改时间（mtime）的缓存失效机制，或在 `load_data()` 中支持 `force_reload=True` 参数。
+
+### 14.3 文件头注释路径与实际不符
+
+**现状**：多个文件的文件头注释写的文件路径与实际磁盘路径不一致：
+
+| 文件头注释路径 | 实际路径 |
+|----------------|----------|
+| `src/core/data/kline_download.py` | `src/core/data/local_data/kline_download.py` |
+| `src/core/data/data_updater.py` | `src/core/data/local_data/data_updater.py` |
+| `src/core/data/kline_convert.py` | `src/core/data/local_data/kline_convert.py` |
+
+**建议**：统一修正文件头注释，使其与实际文件路径一致。
+
+
+### 14.4 硬编码路径 `data/original/new/d/{exchange}`
+
+**现状**：`data_date_mgr.py:325` 的 `scan_download_dir_date()` 直接硬编码了原始数据目录路径，而非复用 `kline_download.get_download_base_dir()`。
+
+**建议**：使用 `get_download_base_dir(exchange)` 替代硬编码路径，保持单一数据源。
+
+### 14.5 OHLC 列缺失时的静默回退
+
+**现状**：`data_loader.py:227-229` 中，若 `open/high/low/close` 任一列缺失，会用 `df.get('close', 0)` 填充为 0。这只用 close 列替代所有 OHLC 列，逻辑不精确，且可能静默损坏数据。
+
+**建议**：至少应明确警告，并对不同列的缺失采用不同处理策略（如 `open=close`, `high=close`, `low=close` 而非全部=0）。
+
 
 ---
 
