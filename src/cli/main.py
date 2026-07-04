@@ -146,7 +146,7 @@ def main():
             "all", "check", "morning", "evening",
             "future_kline", "equity", "main_future",
             "stock_kline", "zs_kline", "today_stock", "today_zs",
-            "convert",
+            "convert", "convert_zs", "convert_stock"
         ],
         default="all",
         help="要执行的任务类型（默认: all）",

@@ -64,6 +64,8 @@ class OrderModel(Base):
     filled_price = Column(Float, default=0)                     # 成交均价
     commission = Column(Float, default=0)                       # 手续费
     user_id = Column(String(64))                                 # 用户ID（多租户隔离）
+    plan_id = Column(String(64))                                 # 关联计划ID
+    sub_plan_id = Column(String(64))                             # 关联子计划ID
     idempotent_key = Column(String(64))                          # 幂等键
     order_ref = Column(String(64))                               # 外部引用号
     strategy_id = Column(String(64))                             # 策略ID
@@ -160,6 +162,7 @@ class FundingAccountModel(Base):
     available = Column(Float, default=0)                        # 可用资金
     frozen = Column(Float, default=0)                           # 冻结资金
     margin_used = Column(Float, default=0)                      # 已用保证金
+    tier = Column(String(8), default="L1")                       # 账户等级 L1/L2/L3
     last_connection = Column(DateTime)                           # 最后连接时间
     created_at = Column(DateTime, default=datetime.now)
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)

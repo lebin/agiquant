@@ -610,3 +610,36 @@ async def get_risk_dashboard(
             "stop_loss_monitor": [],
         }
     }
+
+
+@router.post("/risk/withdrawal/check", summary="检查强制提现")
+async def check_withdrawal(
+    current_user: dict = Depends(get_current_user)
+):
+    """检查是否需要强制提现"""
+    from src.core.risk.capital_withdrawal_manager import CapitalWithdrawalManager
+
+    user_id = current_user.get("user_id")
+    mgr = CapitalWithdrawalManager()
+
+    accounts = db_manager.fetch_all(text("""
+        SELECT id, balance FROM funding_accounts WHERE user_id = :user_id AND status = 'active'
+    """), {"user_id": user_id})
+
+    total_equity = sum(a.get("balance", 0) for a in accounts) if accounts else 0
+    monthly_start = total_equity * 0.95  # 简化：假设月初比当前低5%
+
+    result = mgr.check_withdrawal(user_id, total_equity, monthly_start)
+
+    if result:
+        return {
+            "code": 0,
+            "data": {
+                "needs_withdrawal": True,
+                "withdrawal_amount": result.withdrawal_amount,
+                "remaining_equity": result.remaining_equity,
+                "mecu_capacity": result.mecu_capacity,
+                "need_shrink": result.need_shrink,
+            }
+        }
+    return {"code": 0, "data": {"needs_withdrawal": False}}

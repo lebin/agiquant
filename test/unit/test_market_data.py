@@ -753,7 +753,8 @@ class TestDataWriter:
     @pytest.mark.p1
     def test_parse_symbol_valid(self, writer):
         """解析有效品种代码"""
-        parsed = writer._parse_symbol("000001.SZ")
+        from src.core.data.local_data.path_utils import parse_symbol
+        parsed = parse_symbol("000001.SZ")
         assert parsed is not None
         assert parsed['exchange'] == 'szse'
         assert parsed['code'] == '000001'
@@ -761,14 +762,16 @@ class TestDataWriter:
     @pytest.mark.p1
     def test_parse_symbol_futures(self, writer):
         """解析期货代码"""
-        parsed = writer._parse_symbol("rb2501.SHFE")
+        from src.core.data.local_data.path_utils import parse_symbol
+        parsed = parse_symbol("rb2501.SHFE")
         assert parsed is not None
         assert parsed['exchange'] == 'shfe'
 
     @pytest.mark.p1
     def test_parse_symbol_invalid(self, writer):
         """解析无效代码"""
-        parsed = writer._parse_symbol("invalid_code")
+        from src.core.data.local_data.path_utils import parse_symbol
+        parsed = parse_symbol("invalid_code")
         assert parsed is None
 
     @pytest.mark.p1
@@ -780,7 +783,8 @@ class TestDataWriter:
     @pytest.mark.p2
     def test_get_file_path(self, writer):
         """文件路径生成"""
-        parsed = writer._parse_symbol("000001.SZ")
+        from src.core.data.local_data.path_utils import parse_symbol
+        parsed = parse_symbol("000001.SZ")
         file_path = writer._get_file_path(parsed, "1d")
         assert file_path is not None
         assert "000001" in str(file_path)

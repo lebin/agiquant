@@ -105,20 +105,20 @@ class TestRiskManager:
 
     @pytest.mark.p1
     def test_validate_pyramid_add_small_qty(self, rm):
-        """小持仓加仓比例100%"""
-        ratio = rm.validate_pyramid_add(100, 100.0, 100.0)
+        """小持仓加仓比例100%（需满足5个江恩点间距）"""
+        ratio = rm.validate_pyramid_add(100, 150.0, 100.0)
         assert ratio == 1.0
 
     @pytest.mark.p1
     def test_validate_pyramid_add_medium_qty(self, rm):
         """中等持仓加仓比例50%"""
-        ratio = rm.validate_pyramid_add(300, 100.0, 100.0)
+        ratio = rm.validate_pyramid_add(300, 150.0, 100.0)
         assert ratio == 0.5
 
     @pytest.mark.p1
     def test_validate_pyramid_add_large_qty(self, rm):
         """大持仓加仓比例25%"""
-        ratio = rm.validate_pyramid_add(500, 100.0, 100.0)
+        ratio = rm.validate_pyramid_add(500, 150.0, 100.0)
         assert ratio == 0.25
 
     @pytest.mark.p1

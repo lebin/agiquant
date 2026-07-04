@@ -215,8 +215,27 @@ class AutoTrader:
         }
 
     def approve_signal(self, signal_id: str):
-        """审批通过信号（实盘手动模式）"""
-        return self.signal_router.approve(signal_id)
+        """审批通过信号（实盘手动模式）- 审批后自动执行"""
+        routed = self.signal_router.approve(signal_id)
+        if routed:
+            # 审批通过，自动执行交易
+            plan = self.plan_manager.get_plan(routed.plan_id) if self.plan_manager else None
+            plan_equity = plan.current_equity if plan else 100_000
+
+            order = self.pipeline.execute(
+                routed,
+                plan_equity=plan_equity,
+                contract_multiplier=self._get_multiplier(routed.signal.symbol),
+                prices_history=self._get_history(routed.signal.symbol),
+            )
+
+            if order:
+                logger.info(f"审批后执行: {routed.signal.symbol} {order['direction']} "
+                           f"{order['quantity']:.2f}手 @ {order['price']}")
+                # 记录月度开仓
+                self.pipeline.monthly_breaker.record_trade(routed.plan_id)
+            return routed
+        return None
 
     def reject_signal(self, signal_id: str):
         """审批拒绝信号"""

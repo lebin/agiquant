@@ -1001,6 +1001,22 @@ def parse_stock_kline(date_str: str, filepath: str) -> List[Dict]:
             k["振动价格"] = round(k["最高"] - k["最低"], 4)
             k["振动幅度"] = round(k["振动价格"] / k["开盘"], 6) if k["开盘"] else 0
 
+            if k["换手率"] > 0:
+                k["持仓量"] = round(k["成交量"] / k["换手率"], 2)
+                k["持仓市值"] = round(k["成交金额"] / k["换手率"], 0)
+            else:
+                k["持仓量"] = k["成交量"]
+                k["持仓市值"] = k["成交金额"]
+
+            # //通过换手率与成交量反推流通股本与流通市值
+			# if(k.getTurnoverRate() != null && k.getTurnoverRate().compareTo(BigDecimal.ZERO) > 0) {
+			# 	k.setHoldingVolume(k.getTurnoverVolume().divide(k.getTurnoverRate(), 0, RoundingMode.HALF_UP));
+			# 	k.setHoldingAmount(k.getTurnoverAmount().divide(k.getTurnoverRate(), 2, RoundingMode.HALF_UP));
+			# } else {
+			# 	k.setHoldingVolume(k.getTurnoverVolume());
+			# 	k.setHoldingAmount(k.getTurnoverAmount());
+			# }
+
             klines.append(k)
 
         except Exception as e:

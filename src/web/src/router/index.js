@@ -67,6 +67,7 @@ const routes = [
       { path: 'risk', name: 'Risk', component: () => import('../views/risk/index.vue'), meta: { title: '风控规则' } },
       { path: 'risk-dashboard', name: 'RiskDashboard', component: () => import('../views/risk/dashboard.vue'), meta: { title: '风控仪表盘' } },
       { path: 'risk-circuit-breaker', name: 'RiskCircuitBreaker', component: () => import('../views/risk/circuit-breaker.vue'), meta: { title: '熔断管理' } },
+      { path: 'risk-withdrawal', name: 'RiskWithdrawal', component: () => import('../views/risk/withdrawal.vue'), meta: { title: '提现管理' } },
     ]
   }
 ]

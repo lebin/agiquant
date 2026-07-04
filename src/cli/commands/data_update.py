@@ -68,6 +68,8 @@ def cmd_data(args) -> None:
         'today_stock': updater.download_today_stock_klines,
         'today_zs': updater.download_today_zs_kline,
         'convert': updater.convert_future_klines,
+        'convert_stock': updater.convert_stock_klines,
+        'convert_zs': updater.convert_index_klines,
         'morning': updater.update_all_morning,
         'evening': updater.update_all_evening,
         'all': updater.run_all,

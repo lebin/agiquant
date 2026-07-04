@@ -619,7 +619,7 @@ cmd_data() {
         dce|czce|shfe|ine|cffex|gfex)
             _run_cli "data" "--task" "future_kline" "--exchange" "$task" "$@"
             ;;
-        all|check|morning|evening|future_kline|equity|main_future|stock_kline|zs_kline|today_stock|today_zs|convert)
+        all|check|morning|evening|future_kline|equity|main_future|stock_kline|zs_kline|today_stock|today_zs|convert|convert_zs|convert_stock)
             _run_cli "data" "--task" "$task" "$@"
             ;;
         -h|--help)

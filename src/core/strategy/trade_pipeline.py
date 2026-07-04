@@ -28,6 +28,13 @@ from src.core.risk.circuit_breaker_engine import CircuitBreakerEngine, CircuitBr
 from src.core.risk.gap_detector import GapDetector
 from src.core.risk.reentry_gate import ReentryGate
 from src.core.risk.dynamic_position_engine import DynamicPositionEngine
+from src.core.risk.monthly_frequency_breaker import MonthlyFrequencyBreaker
+from src.core.risk.silent_period_manager import SilentPeriodManager
+from src.core.risk.profit_ratio_checker import ProfitRatioChecker
+from src.core.risk.sector_exposure import SectorExposureManager
+from src.core.risk.reserve_pool import ReservePoolManager
+from src.core.risk.pyramid_manager import PyramidManager
+from src.core.risk.reverse_position import ReversePositionManager
 from src.core.strategy.risk_manager import RiskManager
 from src.core.models.signal import TradingSignal, SignalAction
 from src.core.utils.logger import logger
@@ -62,6 +69,16 @@ class TradePipeline:
         self.gap_detector = GapDetector()
         self.reentry_gate = ReentryGate()
         self.risk_manager = RiskManager(config)
+        self.monthly_breaker = MonthlyFrequencyBreaker()
+        self.silent_period = SilentPeriodManager()
+        self.profit_ratio_checker = ProfitRatioChecker()
+        self.sector_exposure = SectorExposureManager()
+        self.reserve_pool = ReservePoolManager()
+        self.pyramid_manager = PyramidManager(self.gann_calculator)
+        self.reverse_manager = ReversePositionManager(
+            n_value_engine=self.n_value_engine,
+            gann_calculator=self.gann_calculator,
+        )
         self.position_engine = DynamicPositionEngine(
             n_value_engine=self.n_value_engine,
             gann_calculator=self.gann_calculator,
@@ -90,6 +107,12 @@ class TradePipeline:
             成功时返回订单信息dict，被拦截时返回None
         """
         signal = routed.signal
+
+        # Step 0: 月度频率检查（白皮书10.1节）
+        can_trade, reason = self.monthly_breaker.can_trade(routed.plan_id)
+        if not can_trade:
+            logger.warning(f"月度频率熔断: {reason}")
+            return None
 
         # Step 1: 熔断检查
         if not self._check_circuit_breaker(plan_equity):
@@ -165,26 +188,99 @@ class TradePipeline:
             f"price={signal.price:.2f} plan={routed.plan_id}"
         )
 
+        # Step 7: 调用executor发单
+        try:
+            from src.core.execution.executor_factory import ExecutorFactory
+            executor_factory = ExecutorFactory()
+            executor = executor_factory.get_executor(signal.symbol)
+            if executor:
+                result = executor.order_stock(
+                    account=routed.plan_id or "",
+                    stock_code=signal.symbol,
+                    order_type="limit",
+                    order_volume=position_qty,
+                    price=signal.price,
+                )
+                if result:
+                    order["order_id"] = result.get("order_id", "")
+                    order["status"] = "submitted"
+                    logger.info(f"订单已提交: {result.get('order_id', 'unknown')}")
+        except Exception as e:
+            logger.warning(f"executor调用失败(回退到返回order dict): {e}")
+
         return order
 
-    def record_trade_result(self, pnl: float, symbol: str = "") -> None:
-        """成交后记录结果（更新N值引擎状态）"""
+    def record_trade_result(self, pnl: float, symbol: str = "",
+                            plan_id: str = "") -> None:
+        """成交后记录结果（更新N值引擎状态 + 月度频率）"""
         self.n_value_engine.record_trade_result(pnl, symbol)
         if pnl < 0:
             self.reentry_gate.record_stop_loss(0)
         else:
             self.reentry_gate.record_profit()
+        # 记录月度开仓次数
+        if plan_id:
+            self.monthly_breaker.record_trade(plan_id)
+
+    def force_close_all(self, positions: list) -> list:
+        """L2全平：强制平掉所有持仓（白皮书10.1节）
+
+        Args:
+            positions: 持仓列表 [{"symbol": ..., "quantity": ..., "direction": ...}]
+
+        Returns:
+            平仓订单列表
+        """
+        from src.core.execution.executor_factory import ExecutorFactory
+        close_orders = []
+
+        for pos in positions:
+            try:
+                executor_factory = ExecutorFactory()
+                executor = executor_factory.get_executor(pos["symbol"])
+                if executor:
+                    # 反向平仓
+                    close_side = "sell" if pos.get("direction") == "long" else "buy"
+                    result = executor.order_stock(
+                        account=pos.get("plan_id", ""),
+                        stock_code=pos["symbol"],
+                        order_type="market",
+                        order_volume=pos["quantity"],
+                        price=0,
+                    )
+                    if result:
+                        close_orders.append({
+                            "symbol": pos["symbol"],
+                            "side": close_side,
+                            "quantity": pos["quantity"],
+                            "order_id": result.get("order_id", ""),
+                            "status": "submitted",
+                        })
+                        logger.warning(f"L2全平: {pos['symbol']} {close_side} {pos['quantity']}")
+            except Exception as e:
+                logger.error(f"L2全平失败: {pos['symbol']}, {e}")
+
+        return close_orders
 
     def on_new_bar(self) -> None:
         """新K线时调用"""
         self.reentry_gate.on_new_bar()
 
-    def _check_circuit_breaker(self, plan_equity: float) -> bool:
+    def _check_circuit_breaker(self, plan_equity: float,
+                                account_equity: float = None) -> bool:
         """熔断检查"""
-        level = self.circuit_breaker.update(plan_equity, plan_equity)
+        if account_equity is None:
+            account_equity = plan_equity
+        level = self.circuit_breaker.update(account_equity, plan_equity)
         if not self.circuit_breaker.can_open_position():
             logger.warning(f"熔断拦截: {level.value}")
             return False
+        # L2全平检查
+        if self.circuit_breaker.should_force_close_all():
+            logger.warning("触发L2全平: 需要平掉所有持仓")
+        # L3永久终止检查
+        if self.circuit_breaker.is_permanently_terminated():
+            logger.error("触发L3永久终止: 计划已冻结")
         return True
 
     def _check_gap(self, signal: TradingSignal, prices_history) -> bool:

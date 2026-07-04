@@ -1192,66 +1192,74 @@ async def trade_plans(
 async def trade_plan_create(
     data: dict, current_user: dict = Depends(get_current_user)
 ):
-    """创建交易计划"""
-    from src.core.storage.database import db_manager
-    from sqlalchemy import text
+    """创建交易计划（统一使用PlanManager ORM）"""
     try:
-        db_manager.execute(text("""
-            INSERT INTO trade_plans (user_id, name, template_id, template_name,
-                   account_id, account_name, mode, status, daily_pnl, total_pnl,
-                   capital_used, created_at)
-            VALUES (:uid, :name, :template_id, :template_name, :account_id,
-                    :account_name, :mode, 'editing', 0, 0, :capital, datetime('now'))
-        """), {
-            "uid": current_user.get("user_id", "admin"),
-            "name": data.get("name", ""),
-            "template_id": data.get("template_id"),
-            "template_name": data.get("template_name", ""),
-            "account_id": data.get("account_id"),
-            "account_name": data.get("account_name", ""),
-            "mode": data.get("mode", "simulated"),
-            "capital": data.get("capital_used", 0)
-        })
-        return {"code": 0, "message": "计划创建成功"}
+        from src.core.strategy.plan_manager import PlanManager
+        from src.core.storage.session import get_db_session
+
+        user_id = current_user.get("user_id", "admin")
+        with get_db_session() as session:
+            pm = PlanManager(session)
+            plan = pm.create_plan(
+                user_id=user_id,
+                name=data.get("name", ""),
+                initial_capital=float(data.get("capital_used", 0)),
+                strategy_ids=data.get("strategy_ids", []),
+                mode=data.get("mode", "simulation"),
+                sub_plan_configs=data.get("sub_plan_configs", []),
+            )
+        return {"code": 0, "message": "计划创建成功", "data": {"id": plan.id}}
     except Exception as e:
         return {"code": -1, "message": str(e)}
 
 
 @router.post("/trade/plans/{plan_id}/{action}")
 async def trade_plan_action(
-    plan_id: int, action: str,
+    plan_id: str, action: str,
     current_user: dict = Depends(get_current_user)
 ):
     """交易计划操作: start/pause/resume/stop"""
-    from src.core.storage.database import db_manager
-    from sqlalchemy import text
-    status_map = {
-        "start": "live", "pause": "paused", "resume": "live", "stop": "terminated"
-    }
-    new_status = status_map.get(action)
-    if not new_status:
-        return {"code": -1, "message": f"不支持的操作: {action}"}
     try:
-        db_manager.execute(text(
-            "UPDATE trade_plans SET status = :status, updated_at = datetime('now') WHERE id = :id"
-        ), {"id": plan_id, "status": new_status})
-        return {"code": 0, "message": f"计划已{action}"}
+        from src.core.strategy.plan_manager import PlanManager
+        from src.core.storage.session import get_db_session
+
+        with get_db_session() as session:
+            pm = PlanManager(session)
+            action_map = {
+                "start": pm.start_plan,
+                "pause": pm.pause_plan,
+                "resume": pm.start_plan,
+                "stop": pm.terminate_plan,
+            }
+            func = action_map.get(action)
+            if not func:
+                return {"code": -1, "message": f"不支持的操作: {action}"}
+            result = func(plan_id)
+            if result:
+                return {"code": 0, "message": f"计划已{action}"}
+            return {"code": -1, "message": "计划不存在"}
     except Exception as e:
         return {"code": -1, "message": str(e)}
 
 
 @router.get("/trade/plans/{plan_id}")
-async def trade_plan_detail(plan_id: int, current_user: dict = Depends(get_current_user)):
+async def trade_plan_detail(plan_id: str, current_user: dict = Depends(get_current_user)):
     """获取交易计划详情"""
-    from src.core.storage.database import db_manager
-    from sqlalchemy import text
     try:
-        row = db_manager.fetch_one(text(
-            "SELECT * FROM trade_plans WHERE id = :id"
-        ), {"id": plan_id})
-        if not row:
-            return {"code": -1, "message": "计划不存在"}
-        return {"code": 0, "data": dict(row)}
+        from src.core.strategy.plan_manager import PlanManager
+        from src.core.storage.session import get_db_session
+
+        with get_db_session() as session:
+            pm = PlanManager(session)
+            plan = pm.get_plan(plan_id)
+            if not plan:
+                return {"code": -1, "message": "计划不存在"}
+            return {"code": 0, "data": {
+                "id": plan.id, "name": plan.name,
+                "mode": plan.mode, "status": plan.status,
+                "initial_capital": plan.initial_capital,
+                "current_equity": plan.current_equity,
+            }}
     except Exception as e:
         return {"code": -1, "message": str(e)}
 
