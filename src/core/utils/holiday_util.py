@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/utils/holiday_fetcher.py
+# File: src/core/utils/holiday_util.py
 
 """
-节假日管理器 - 通用工具模块
+节假日工具 — 对标 Java HolidayUtil.java
 
 功能：
 1. 加载节假日数据（holidays.json）
-2. 判断指定日期是否为节假日/交易日/周末
-3. 获取最近已收盘交易日
-4. 手动添加/更新节假日数据
+2. 判断是否为节假日/交易日/周末/重大节假日
+3. 判断是否在重大节假日前/后
+4. 判断无数据周/特殊无数据日
+5. 手动添加/更新节假日数据
 
-设计原则：
-- 不依赖任何第三方数据源 SDK
-- 使用 JSON 文件存储节假日数据
-- 各模块统一复用此工具
+假日判断逻辑：
+  1. is_weekend(date)              → 周六/周日
+  2. is_official_holiday(date)     → 内置固定法定假日: 1/1(元旦), 5/1(劳动节), 10/1(国庆节)
+  3. is_other_holiday(date)        → 从文件加载的其他节假日（春节、清明、端午、中秋等）
+  4. is_holiday(date)              → 周末 OR 重大假日
+  5. is_great_holiday(date)        → 官方假日 OR 其他节假日（重大节假日）
+  6. is_trading_day(date)          → 非周末 且 非节假日
+
+特殊无数据日（对标 SP_NODATA_DAY_MAP / isSpecialNoDataDay）:
+  部分交易所的历史日期因特殊原因无数据（如 shfe 20040625 等）
 """
 
 import json
@@ -28,19 +35,7 @@ from src.core.utils.logger import logger
 
 
 class HolidayManager:
-    """节假日管理器（通用工具，各模块复用）
-
-    假日判断逻辑（对标 Java HolidayUtil.java）：
-      1. is_weekend(date)           → 周六/周日
-      2. is_official_holiday(date)  → 内置固定法定假日: 1/1(元旦), 5/1(劳动节), 10/1(国庆节)
-      3. is_other_holiday(date)     → 从文件加载的其他节假日（春节、清明、端午、中秋等）
-      4. is_holiday(date)           → 周末 OR 重大假日
-      5. is_great_holiday(date)     → 官方假日 OR 其他节假日（重大节假日）
-      6. is_trading_day(date)       → 非周末 且 非节假日
-
-    特殊无数据日（对标 SP_NODATA_DAY_MAP / isSpecialNoDataDay）:
-      部分交易所的历史日期因特殊原因无数据（如 shfe 20040625 等）
-    """
+    """节假日管理器（通用工具，各模块复用） — 对标 Java HolidayUtil"""
 
     # 上期所特殊无数据日（对标 Java: SP_NODATA_DAY_MAP）
     SP_NODATA_DAYS = {
@@ -294,44 +289,6 @@ class HolidayManager:
             if self.is_great_holiday(c):
                 return True
         return False
-
-    # ---- 交易日时间工具 ----
-
-    def get_last_closed_trade_day(self,
-                                   ref_time: Optional[datetime] = None) -> datetime:
-        """
-        获取截止指定时间的最近已收盘交易日
-
-        交易日收盘时间统一为 15:15:00。从参考时间往回找，
-        返回第一个已收盘的交易日 datetime。
-
-        Args:
-            ref_time: 参考时间，默认为当前时间
-
-        Returns:
-            datetime 对象，日期为最近已收盘交易日，时间固定为 15:15:00
-
-        Examples:
-            # 周五 16:00 → 返回周五 15:15:00
-            # 周一 10:00（未收盘）→ 返回上周五 15:15:00
-            # 周六 10:00 → 返回上周五 15:15:00（如果周五是交易日）
-        """
-        if ref_time is None:
-            ref_time = datetime.now()
-
-        close_time = ref_time.replace(hour=15, minute=15, second=0, microsecond=0)
-        current = ref_time.replace(hour=0, minute=0, second=0, microsecond=0)
-
-        # 如果当前已过收盘时间且今天是交易日，返回今天
-        if ref_time >= close_time and self.is_trading_day(current):
-            return current.replace(hour=15, minute=15, second=0)
-
-        # 从昨天开始往回找
-        current = current - timedelta(days=1)
-        while True:
-            if self.is_trading_day(current):
-                return current.replace(hour=15, minute=15, second=0)
-            current = current - timedelta(days=1)
 
     # ---- 写入方法 ----
 

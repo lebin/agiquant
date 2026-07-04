@@ -28,7 +28,7 @@ from .helpers import (
     calculate_drawdown,
     calculate_sharpe_ratio,
 )
-from .holiday_fetcher import HolidayManager, holiday_manager, HolidayFetcher
+from .holiday_util import HolidayManager, holiday_manager, HolidayFetcher
 from .constants import (
     MarketType,
     DataSourceType,

@@ -37,8 +37,8 @@ from .kline_download import (
     download_today_all_stock_klines,
 )
 
-# 节假日管理器（统一使用 holiday_fetcher 模块）
-from src.core.utils.holiday_fetcher import HolidayManager, holiday_manager
+# 节假日管理器（统一使用 holiday_util 模块）
+from src.core.utils.holiday_util import HolidayManager, holiday_manager
 
 # K线转换
 from .kline_convert import (
