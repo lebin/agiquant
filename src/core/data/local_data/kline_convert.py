@@ -1007,13 +1007,13 @@ def parse_stock_kline(date_str: str, filepath: str) -> List[Dict]:
                 "period": "d",
             }
 
-            # 计算派生字段（幅度保留6位小数）
+            # 计算派生字段（幅度保留6位小数，统一使用小数格式而非百分比）
             k["涨跌"] = round(k["收盘"] - k["前收"], 4)
             k["均价涨跌"] = round(k["平均"] - k["前均"], 4)
-            k["涨跌幅度"] = round(k["涨跌"] / k["前收"] * 100, 6) if k["前收"] else 0
-            k["均价涨跌幅度"] = round(k["均价涨跌"] / k["前均"] * 100, 6) if k["前均"] else 0
+            k["涨跌幅度"] = round(k["涨跌"] / k["前收"], 6) if k["前收"] else 0
+            k["均价涨跌幅度"] = round(k["均价涨跌"] / k["前均"], 6) if k["前均"] else 0
             k["振动价格"] = round(k["最高"] - k["最低"], 4)
-            k["振动幅度"] = round(k["振动价格"] / k["前收"] * 100, 6) if k["前收"] else 0
+            k["振动幅度"] = round(k["振动价格"] / k["开盘"], 6) if k["开盘"] else 0
 
             klines.append(k)
 
@@ -1104,7 +1104,7 @@ def _build_kline_dict(date_str: str, exchange: str, code: str,
     # average 对应结算价，Java 中也为 null 时回退到 open
     average_v = open_v if is_blank_or_zero(settle) else _safe_float(settle)
 
-    pre_v = _safe_float(pre_settle) if not is_blank_or_zero(pre_settle) else 0.0
+    pre_settle_v = _safe_float(pre_settle) if not is_blank_or_zero(pre_settle) else 0.0
     vol_v = _safe_int(volume)
     oi_v = _safe_int(open_interest)
     oi_c_v = _safe_int(oi_change) if not is_blank_or_zero(oi_change) else 0
@@ -1146,19 +1146,22 @@ def _build_kline_dict(date_str: str, exchange: str, code: str,
     avg = round(avg, 4)
     scale = get_price_scale(exchange, code)
 
-    # 前收前均补全（对应 Java LastKlineUtil.getLastDayKLine）
-    # 如果前收为空或0，从最后一根K线缓存中获取
-    if pre_v <= 0:
-        last_close = get_last_close(exchange, code)
-        if last_close and last_close > 0:
-            pre_v = last_close
+    # 从缓存获取上一交易日收盘价（用于前收）
+    cached_close = get_last_close(exchange, code)
+    if not cached_close or cached_close <= 0:
+        cached_close = None
+
+    # 前均 = 前结算价（数据源提供），若为空则用缓存收盘价兜底
+    pre_avg_v = pre_settle_v if pre_settle_v > 0 else (cached_close or 0)
+    # 前收 = 优先用缓存中上一交易日收盘价，回退到前结算价
+    pre_close_v = cached_close or pre_settle_v
 
     k = {
         "日期": date_str,
         "代码": code,
         "交易所": exchange.lower(),
-        "前收": round(pre_v, scale),
-        "前均": round(pre_v, scale),
+        "前收": round(pre_close_v, scale),
+        "前均": round(pre_avg_v, scale),
         "开盘": round(open_v, scale),
         "最高": round(high_v, scale),
         "最低": round(low_v, scale),
@@ -1180,17 +1183,20 @@ def _build_kline_dict(date_str: str, exchange: str, code: str,
         "period": "d",
     }
 
-    # 计算涨跌（幅度保留6位小数）
-    if pre_v > 0:
+    # 计算涨跌
+    # 涨跌 = 收盘 - 前收（基于上一交易日收盘价）
+    # 均价涨跌 = 平均(结算价) - 前均（基于前结算价）
+    if pre_close_v > 0:
         k["涨跌"] = round(k["收盘"] - k["前收"], scale)
-        k["涨跌幅度"] = round(k["涨跌"] / pre_v * 100, 6)
+        k["涨跌幅度"] = round(k["涨跌"] / pre_close_v, 6)
+    if pre_avg_v > 0:
         k["均价涨跌"] = round(k["平均"] - k["前均"], scale)
-        k["均价涨跌幅度"] = round(k["均价涨跌"] / pre_v * 100, 6)
+        k["均价涨跌幅度"] = round(k["均价涨跌"] / pre_avg_v, 6)
 
-    # 振动（幅度保留6位小数）
+    # 振动 = 最高 - 最低；振动幅度 = 振动 / 开盘
     k["振动价格"] = round(k["最高"] - k["最低"], scale)
-    if pre_v > 0:
-        k["振动幅度"] = round(k["振动价格"] / pre_v * 100, 6)
+    if open_v > 0:
+        k["振动幅度"] = round(k["振动价格"] / open_v, 6)
 
     # 交易单位（用于成交金额/持仓市值换算）
     unit = get_trade_unit(code)

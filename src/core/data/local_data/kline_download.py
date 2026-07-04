@@ -518,7 +518,7 @@ def download_kline(exchange: str) -> Tuple[int, int, int, float]:
     """
     if exchange not in _EXCHANGE_DOWNLOADERS:
         logger.error(f"不支持的交易所: {exchange}")
-        return
+        return 0, 0, 0, 0.0
 
     # 确保下载基础目录存在（即使无数据也不会在 convert 时报"未找到下载目录"）
     base_dir = get_download_base_dir(exchange)
@@ -570,13 +570,7 @@ def _download_kline_range(exchange: str, start_date: datetime,
     while current <= end_date:
         date_str = current.strftime("%Y%m%d")
 
-        # 跳过周末
-        if holiday_manager.is_weekend(current):
-            skip_count += 1
-            current += timedelta(days=1)
-            continue
-
-        # 跳过已知节假日
+        # 跳过非交易日（周末 + 节假日）
         if holiday_manager.is_holiday(current):
             skip_count += 1
             current += timedelta(days=1)
@@ -640,6 +634,27 @@ def download_today_stock_kline(exchange: str) -> None:
     last_date = data_date_mgr.get_exchange_last_date(exchange)
     if last_date is None:
         return
+    
+    # Date endDate = TradeDayUtil.getLastTradeDayCloseTime();
+	# 	boolean isTradeDayClose = TradeDayUtil.isTradeDayClose(endDate);
+	# 	if(!isTradeDayClose) {
+	# 		StaticLog.info("还未到收盘时间[{}]，不允许通过本接口下载今天的K线数据！", DateUtil.formatDate(endDate));
+	# 		return;
+	# 	}
+		
+	# 	Period p = Period.d;
+	# 	Date lastUpdateDate = LastKlineUtil.getLastUpdateDate(exchange, p, null);
+	# 	if(lastUpdateDate == null) {
+	# 		return;
+	# 	}
+	# 	Date startDate = TradeDayUtil.getNextTradeDate(lastUpdateDate);
+	# 	if(startDate.after(endDate)) {
+	# 		StaticLog.info("[{}]的K线历史数据已经是最新日期[{}]，无需下载！", exchange.getNameCn(), DateUtil.formatDate(endDate));
+	# 		return;
+	# 	}
+	# 	if(!DateUtil.isSameDay(startDate, endDate)) {
+	# 		return;
+	# 	}
 
     next_day = data_date_mgr.get_next_day(last_date)
     end_date = now
@@ -685,8 +700,29 @@ def download_today_zs_kline() -> None:
 
     next_day = data_date_mgr.get_next_day(last_date)
     if next_day.date() != now.date():
-        logger.info("指数历史数据尚未完全下载")
+        logger.info(f"指数历史数据尚未完全下载, next_day: {next_day}")
         return
+
+# Date endDate = TradeDayUtil.getLastTradeDayCloseTime();
+# boolean isTradeDayClose = TradeDayUtil.isTradeDayClose(endDate);
+# if(!isTradeDayClose) {
+# 	StaticLog.info("还未到收盘时间[{}]，不允许通过本接口下载今天的K线数据！", DateUtil.formatDate(endDate));
+# 	return;
+# }
+# Exchange exchange = Exchange.idx;
+# Period p = Period.d;
+# Date lastUpdateDate = LastKlineUtil.getLastUpdateDate(exchange, p, null);
+# if(lastUpdateDate == null) {
+# 	return;
+# }
+# Date startDate = TradeDayUtil.getNextTradeDate(lastUpdateDate);
+# if(startDate.after(endDate)) {
+# 	StaticLog.info("[{}]的K线历史数据已经是最新日期[{}]，无需下载！", exchange.getNameCn(), DateUtil.formatDate(endDate));
+# 	return;
+# }
+# if(!DateUtil.isSameDay(startDate, endDate)) {
+# 	return;
+# }
 
     date_str = now.strftime("%Y%m%d")
     logger.info(f"开始下载今日 {date_str} 指数K线数据")
@@ -769,12 +805,24 @@ def _download_stock_kline_single(exchange: str, code: str,
                                   start_date: datetime,
                                   end_date: datetime) -> None:
     """
-    下载单只股票/基金的历史K线数据（通过搜狐接口）
+    下载单只股票/基金/指数的历史K线数据（通过搜狐接口）
 
     URL: https://q.stock.sohu.com/hisHq?code=cn_{code}&start={start}&end={end}&period=d&stat=1
+
+    搜狐K线API返回格式 (q.stock.sohu.com/hisHq):
+      [日期, 开盘, 收盘, 涨跌额, 涨跌幅(%), 最低, 最高, 成交量(手), 成交额(万), 换手率(%)]
+      [0]          [1]    [2]    [3]      [4]       [5]    [6]     [7]        [8]         [9]
+
+    CSV输出格式 (日期,代码,类型,交易所,前收,开盘,最高,最低,收盘,平均,换手率,成交量,成交金额):
+      - 成交额: row[8] 万元 → 元 (* 10000)
+      - 换手率: row[9] 百分比 → 小数 (/ 100)
+      - 类型: stock/fund → "s", index → "i"
     """
+    is_index = (exchange == "idx")
+    sec_type = "i" if is_index else "s"
+
     # 构建搜狐代码前缀
-    if exchange == "idx":
+    if is_index:
         sohu_code = f"zs_{code.replace('zs_', '')}"
     else:
         sohu_code = f"cn_{code}"
@@ -807,8 +855,6 @@ def _download_stock_kline_single(exchange: str, code: str,
 
         # 保存到文件
         for row in hq:
-            # row格式: ["2026-05-22", "10.70", "10.68", "-0.02", "-0.19%",
-            #           "10.65", "10.73", "954133", "102005.71", "0.49%"]
             date_str = row[0].replace("-", "")
             dt = datetime.strptime(date_str, "%Y%m%d")
             year = dt.year
@@ -816,14 +862,45 @@ def _download_stock_kline_single(exchange: str, code: str,
             filepath = get_download_filepath(exchange, date_str)
             _ensure_dir(filepath)
 
+            # 前收盘 = 收盘 - 涨跌额（搜狐无直接前收盘字段）
+            open_v = _parse_float(row[1])
+            close_v = _parse_float(row[2])
+            change_v = _parse_float(row[3])
+            pre_close_v = close_v - change_v
+            # 修正精度问题导致的负值或异常（新上市首日涨跌额可能为0）
+            if pre_close_v <= 0:
+                pre_close_v = open_v
+
+            # 最高(row[6])、最低(row[5])
+            high_v = _parse_float(row[6])
+            low_v = _parse_float(row[5])
+
+            # 成交量(row[7]) 单位: 手（指数同样为手）
+            volume_v = int(_parse_float(row[7]))
+
+            # 成交额(row[8]) 单位: 万元 → 转换为元 (* 10000)
+            amount_v = _parse_float(row[8]) * 10000
+
+            # 换手率(row[9]) 搜狐返回百分比格式(如 "1.94" 表示 1.94%)
+            # → 转换为小数 (如 0.0194)
+            turnover_rate_raw = _parse_float(row[9]) if len(row) > 9 else 0
+            turnover_rate = turnover_rate_raw / 100.0
+
+            # 均价: 股票= VWAP(成交金额/(成交量*100)), 指数= (O+H+L+C)/4
+            if is_index:
+                avg_v = (open_v + high_v + low_v + close_v) / 4
+            else:
+                avg_v = amount_v / (volume_v * 100) if volume_v > 0 and amount_v > 0 else (
+                    (open_v + close_v) / 2)
+
             # 追加到已有文件或创建新文件
             mode = "a" if os.path.exists(filepath) else "w"
             with open(filepath, mode, encoding="utf-8") as f:
                 if mode == "w":
                     f.write("日期,代码,类型,交易所,前收,开盘,最高,最低,收盘,平均,换手率,成交量,成交金额\n")
-                f.write(f"{date_str},{code},s,{exchange},{row[1]},{row[2]},"
-                        f"{row[5]},{row[4]},{row[1]},{row[1]},"
-                        f"{row[9] if len(row) > 9 else '0'},{row[6]},{row[7]}\n")
+                f.write(f"{date_str},{code},{sec_type},{exchange},{pre_close_v},{open_v},"
+                        f"{high_v},{low_v},{close_v},{avg_v},"
+                        f"{turnover_rate},{volume_v},{amount_v}\n")
 
         # 更新最后下载日期
         data_date_mgr.set_download_date(exchange, "d", code, end_date)
@@ -962,6 +1039,16 @@ def _fetch_today_stock_quotations(codes: List[str], exchange: str,
     """
     通过腾讯行情接口获取当日股票行情
     将行情转为K线格式
+
+    使用新版 UTF-8 API (web.sqt.gtimg.cn)，字段索引与 tencent_utils.py 保持一致：
+      [3]  最新价           [4]  昨收
+      [5]  今开             [33] 最高
+      [34] 最低             [36] 成交量(手)
+      [38] 换手率(百分比值)   [57] 成交金额(万元)
+
+    CSV 输出单位约定：
+      - 换手率: 需要 /100 转为小数（如 0.21% → 0.0021）
+      - 成交金额: 需要 *10000 转为元（如 60429 万元 → 604290000 元）
     """
     klines = []
     batch_size = 30
@@ -969,12 +1056,12 @@ def _fetch_today_stock_quotations(codes: List[str], exchange: str,
     for i in range(0, len(codes), batch_size):
         batch = codes[i:i + batch_size]
         try:
-            # 腾讯行情接口
+            # 腾讯行情接口（新版 UTF-8）
             codes_str = ",".join([f"sh{c}" if exchange == "sse"
                                   else f"sz{c}" if exchange == "szse"
                                   else f"bj{c}"
                                   for c in batch])
-            url = f"http://qt.gtimg.cn/q={codes_str}"
+            url = f"https://web.sqt.gtimg.cn/utf8/q={codes_str}"
 
             headers = {
                 "User-Agent": USER_AGENT,
@@ -983,22 +1070,21 @@ def _fetch_today_stock_quotations(codes: List[str], exchange: str,
             resp = requests.get(url, headers=headers, stream=True, timeout=(3, 10))
             raw_bytes = resp.content
             resp.raise_for_status()
-            text = raw_bytes.decode("gbk", errors="replace")
+            text = raw_bytes.decode("utf-8", errors="replace")
 
             # 解析: v_sh600000="1~平安银行~000001~10.70~..."
             for line in text.strip().split("\n"):
-                if "=" not in line or line.startswith("v_sz399"):
+                if "=" not in line:
                     continue
                 try:
                     name_part, data_part = line.split("=", 1)
-                    code_part = name_part.split("_")[-1] if "_" in name_part else ""
                     data = data_part.strip('";').split("~")
 
-                    if len(data) < 40:
+                    if len(data) < 58:
                         continue
 
                     sec_code = data[2]  # 代码
-                    volume = _parse_float(data[6])  # 成交量
+                    volume = _parse_float(data[36])  # 成交量(手)，索引36
                     if volume <= 0:
                         continue
 
@@ -1012,8 +1098,10 @@ def _fetch_today_stock_quotations(codes: List[str], exchange: str,
                         "最低": _parse_float(data[34]),
                         "收盘": _parse_float(data[3]),
                         "成交量": int(volume),
-                        "成交金额": _parse_float(data[37]),
-                        "换手率": _parse_float(data[38]),
+                        # data[57] 实际返回万元，需 *10000 转为元
+                        "成交金额": _parse_float(data[57]) * 10000,
+                        # data[38] 返回百分比值(如 0.21 表示 0.21%)，需 /100 转为小数
+                        "换手率": _parse_float(data[38]) / 100,
                         "secType": "s",
                         "period": "d",
                     }
@@ -1031,7 +1119,20 @@ def _fetch_today_stock_quotations(codes: List[str], exchange: str,
 
 
 def _fetch_today_zs_quotation(code: str) -> Optional[dict]:
-    """获取当日指数行情"""
+    """
+    获取当日指数行情（通过新浪行情接口）
+
+    Sina JS API 指数格式（交易时段）与股票格式不同：
+      [0]名称 [1]今开 [2]昨收 [3]当前 [4]最高 [5]最低
+      [6~N-6] 零值填充（指数无买卖盘）—— 字段数量因上交所/深交所而异
+      最后: ...成交量 成交额 [0...] 日期 时间 ...
+
+    上交所(s_sh): 约34字段, 成交量≈data[28], 成交额≈data[29]
+    深交所(s_sz): 约38字段, 成交量≈data[30], 成交额≈data[31]
+
+    为避免位置硬编码，从 data[6] 向后扫描前两个非零数值作为成交量/成交额。
+    休市日返回精简格式(仅6字段)时同样兼容。
+    """
     try:
         zs_code = code.replace("zs_", "")
         url = f"http://hq.sinajs.cn/list=s_sh{zs_code},s_sz{zs_code}"
@@ -1052,6 +1153,19 @@ def _fetch_today_zs_quotation(code: str) -> Optional[dict]:
             if len(data) < 6:
                 continue
 
+            # 提取成交量/成交额: 扫描 data[6:] 找前两个 >0 的数值
+            # 指数数据中 [6] 开始多为零值填充，成交量/成交额是首批非零字段
+            vol_val = 0
+            amt_val = 0
+            for j in range(6, len(data)):
+                val = _parse_float(data[j])
+                if val > 0:
+                    if vol_val == 0:
+                        vol_val = int(val)
+                    elif amt_val == 0:
+                        amt_val = val
+                        break
+
             return {
                 "日期": datetime.now().strftime("%Y%m%d"),
                 "代码": code,
@@ -1061,8 +1175,8 @@ def _fetch_today_zs_quotation(code: str) -> Optional[dict]:
                 "最高": _parse_float(data[4]) if len(data) > 4 else 0,
                 "最低": _parse_float(data[5]) if len(data) > 5 else 0,
                 "收盘": _parse_float(data[3]) if len(data) > 3 else 0,
-                "成交量": 0,
-                "成交金额": _parse_float(data[9]) if len(data) > 9 else 0,
+                "成交量": vol_val,
+                "成交金额": amt_val,
                 "换手率": 0,
                 "secType": "i",
                 "period": "d",
@@ -1087,9 +1201,22 @@ def _save_stock_klines(klines: List[dict], exchange: str,
 
     lines = ["日期,代码,类型,交易所,前收,开盘,最高,最低,收盘,平均,换手率,成交量,成交金额"]
     for k in klines:
-        line = (f"{k['日期']},{k['代码']},s,{k['交易所']},"
+        sec_type = k.get("secType", "s")
+        # 计算均价:
+        # - 股票/基金: VWAP = 成交金额 / (成交量 * 100)
+        # - 指数: (开盘 + 最高 + 最低 + 收盘) / 4
+        if sec_type == "i":
+            avg_v = (k['开盘'] + k['最高'] + k['最低'] + k['收盘']) / 4 if all(
+                k.get(f) for f in ['开盘', '最高', '最低', '收盘']) else 0
+        else:
+            vol = k.get('成交量', 0)
+            amt = k.get('成交金额', 0)
+            avg_v = amt / (vol * 100) if vol > 0 and amt > 0 else (
+                (k['开盘'] + k['收盘']) / 2 if k.get('开盘') and k.get('收盘') else 0)
+
+        line = (f"{k['日期']},{k['代码']},{sec_type},{k['交易所']},"
                 f"{k['前收']},{k['开盘']},{k['最高']},{k['最低']},{k['收盘']},"
-                f"{(k['开盘'] + k['收盘']) / 2 if k['开盘'] and k['收盘'] else 0},"
+                f"{avg_v},"
                 f"{k.get('换手率', 0)},{k['成交量']},{k['成交金额']}")
         lines.append(line)
 
@@ -1162,8 +1289,6 @@ def download_future_klines(exchange: str = None):
 def download_today_all_stock_klines():
     """下载今日所有股票交易所K线数据"""
     download_today_stock_kline("bse")
-    download_today_stock_kline("szse")
-    download_today_stock_kline("sse")
     download_today_stock_kline("szse")
     download_today_stock_kline("sse")
 
