@@ -133,20 +133,41 @@ class DataUpdater:
         parse_and_generate_index_klines()
         logger.info("指数K线数据转换完成")
 
-    def download_and_convert_future_klines(self) -> None:
+    def download_and_convert_future_klines(self, exchange: str = None) -> None:
         """
         下载并转换期货K线数据
 
         完整流程：下载 -> 转换 -> 生成CSV
+
+        Args:
+            exchange: 可选，指定交易所代码（如 'dce', 'czce'），为None则处理全部期货交易所
         """
         total_start = time.time()
-        self.download_future_klines()
-        self.convert_future_klines()
+        if exchange:
+            self._download_future_by_exchange(exchange)
+            self._convert_future_by_exchange(exchange)
+        else:
+            self.download_future_klines()
+            self.convert_future_klines()
         total_elapsed = time.time() - total_start
         logger.info(
             f"期货K线下载+转换总耗时: {total_elapsed:.1f}秒 "
             f"({total_elapsed/60:.1f}分钟)"
         )
+
+    def _download_future_by_exchange(self, exchange: str) -> None:
+        """下载指定交易所的期货日线数据"""
+        from src.core.data.local_data.kline_download import download_future_klines as _download
+        logger.info(f"开始下载 {exchange.upper()} 期货日线数据...")
+        _download(exchange)
+        logger.info(f"{exchange.upper()} 期货日线数据下载完成")
+
+    def _convert_future_by_exchange(self, exchange: str) -> None:
+        """转换指定交易所的期货K线数据"""
+        from src.core.data.local_data.kline_convert import parse_and_generate_klines
+        logger.info(f"开始转换 {exchange.upper()} K线数据...")
+        parse_and_generate_klines(exchange)
+        logger.info(f"{exchange.upper()} K线数据转换完成")
 
     # ==================== 股票K线 ====================
 

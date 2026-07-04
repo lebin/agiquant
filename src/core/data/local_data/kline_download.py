@@ -1093,9 +1093,16 @@ def _parse_float(val) -> float:
 # 公开API
 # ============================================================
 
-def download_future_klines():
-    """下载所有期货交易所日线数据（并行下载各交易所）"""
-    exchanges = ["dce", "czce", "shfe", "ine", "cffex", "gfex"]
+def download_future_klines(exchange: str = None):
+    """下载期货交易所日线数据
+
+    Args:
+        exchange: 可选，指定交易所代码（如 'dce', 'czce'），为None则下载全部
+    """
+    if exchange:
+        exchanges = [exchange]
+    else:
+        exchanges = ["dce", "czce", "shfe", "ine", "cffex", "gfex"]
     total_start = time.time()
 
     # 并行下载各交易所

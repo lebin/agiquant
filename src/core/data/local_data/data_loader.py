@@ -101,20 +101,6 @@ class BuiltinDataLoader:
 
         return df
 
-        if df.empty:
-            return df
-
-        if start_time:
-            df = df[df.index >= pd.to_datetime(start_time)]
-        if end_time:
-            df = df[df.index <= pd.to_datetime(end_time)]
-
-        if fields:
-            available_fields = [f for f in fields if f in df.columns]
-            df = df[available_fields]
-
-        return df
-
     def _load(self, symbol: str, frequency: str) -> pd.DataFrame:
         """
         从本地文件加载数据，文件不存在返回空DataFrame
@@ -146,14 +132,16 @@ class BuiltinDataLoader:
         sub_dir = parsed['sub_dir']
         code = parsed['code']
 
-        # 频率映射到文件名后缀（仅日线/小时/分钟有本地文件）
-        freq_suffix_map = {'1d': 'd', '1h': 'h', '1m': 'm'}
+        # 频率映射到文件名后缀（本地仅存日/周/月线，分钟线实时获取）
+        # 1d → d（日线目录）, 1w → w（周线目录）, 1M → m（月线目录）
+        # 其他频率（1m/5m/15m/1h等）本地无文件，通过外部接口获取
+        freq_suffix_map = {'1d': 'd', '1w': 'w', '1M': 'm'}
         suffix = freq_suffix_map.get(frequency)
         if suffix is None:
             return None  # 不支持的频率，不默默回退到日线
 
         # 在子目录中查找匹配的文件（大小写不敏感）
-        base_dir = self.data_root / "code" / "d" / exchange
+        base_dir = self.data_root / "code" / suffix / exchange
         sub_dir_path = self._find_dir_insensitive(base_dir, sub_dir)
         if sub_dir_path is None:
             return None

@@ -6,8 +6,6 @@
 **项目名称：AgiQuant（吉宽）**
 **系统版本：V5.3.0**
 
-> V3.0 变更：补充完整数据目录结构（含 m/w/bak/original）、新增数据管道全链路说明、补充 data_checker/data_date_mgr 模块、修正 sub_dir 规则细节、新增优化建议章节。
-> V3.1 变更：第十四章优化建议 14.1~14.5 全部实施——新增 `path_utils.py` 统一品种解析与路径工具、`_cache` 增加 mtime 自动失效、修正文件头注释、消除硬编码路径、OHLC 缺失列增加告警。
 
 
 ## 一、适用范围
@@ -330,12 +328,85 @@ python -m src.core.data.data_updater --task=all
 
 ## 七、证券类型枚举（SecType）
 
-| 枚举值 | 中文 | 英文 |
-|--------|------|------|
-| `s` | 股票 | stock |
-| `d` | 基金 | fund |
-| `f` | 期货 | future |
-| `i` | 指数 | index |
+| 枚举值 | 中文 | 英文 | 说明 |
+|--------|------|------|------|
+| `f` | 期货 | future | 期货合约 |
+| `s` | 股票 | stock | A股 |
+| `d` | 基金 | fund | ETF/LOF |
+| `i` | 指数 | index | 股票指数 |
+| `t` | 模板 | template | 期货品种模板（**仅Java侧使用**） |
+| `o` | 期权 | option | 预留，暂未实现 |
+
+> 对应 Java: `cn.agiquant.core.enums.SecType`，Python 枚举定义于 `src/core/enums/sec_type.py`。
+
+
+### 7.1 交易单位枚举（TradeUnit）
+
+用于成交金额、持仓市值等字段的换算（成交量 × 均价 × 交易单位）。
+
+| 枚举常量 | 说明 | 每手数量 | 关联报价单位 |
+|----------|------|----------|-------------|
+| `TON1` | 1吨/手 | 1 | TON |
+| `TON5` | 5吨/手 | 5 | TON |
+| `TON10` | 10吨/手 | 10 | TON |
+| `TON15` | 15吨/手 | 15 | TON |
+| `TON20` | 20吨/手 | 20 | TON |
+| `TON50` | 50吨/手 | 50 | TON |
+| `TON100` | 100吨/手 | 100 | TON |
+| `KG15` | 15千克/手 | 15 | KG |
+| `G1000` | 1000克/手 | 1000 | G |
+| `B1000` | 1000桶/手 | 1000 | B |
+| `CM10` | 10立方米/手 | 10 | CM |
+| `SHEET500` | 500张/手 | 500 | SHEET |
+| `P50` | 50元/指数点 | 50 | P |
+| `P200` | 200元/指数点 | 200 | P |
+| `P300` | 300元/指数点 | 300 | P |
+| `BY10000` | 100万元面值/手 | 10000 | BY |
+| `S100` | 100股(份)/手 | 100 | S |
+
+> 对应 Java: `cn.agiquant.core.enums.TradeUnit`，Python 枚举定义于 `src/core/enums/trade_unit.py`。
+> 期货品种到 TradeUnit 的映射见 `kline_convert.py` 中的 `TRADE_UNITS` 字典。
+
+### 7.2 交易类型枚举（TradeType）
+
+| 枚举常量 | 英文 | 中文 | 大写标识 | 平今标记 |
+|----------|------|------|----------|----------|
+| `OPEN` | Open | 开仓 | OPEN | OPEN |
+| `CLOSE` | Close | 平仓 | CLOSE | CLOSETODAY |
+
+> 对应 Java: `cn.agiquant.core.enums.TradeType`，Python 枚举定义于 `src/core/enums/trade_type.py`。
+
+### 7.3 报价单位枚举（PriceUnit）
+
+| 枚举常量 | 含义 | 典型品种 |
+|----------|------|----------|
+| `TON` | 元/吨 | 螺纹钢、铁矿石、焦煤等 |
+| `KG` | 元/千克 | 白银 |
+| `G` | 元/克 | 黄金 |
+| `B` | 元/桶 | 原油 |
+| `CM` | 元/立方米 | 纤维板、胶合板 |
+| `SHEET` | 元/张 | 聚丙烯（部分） |
+| `P` | 元/指数点 | 股指期货（IF/IC/IH/IM） |
+| `S` | 元/股(份) | 股票 |
+| `BY` | 元/百元面值 | 国债期货 |
+| `KJ` | 元/500千克 | 鸡蛋 |
+| `D` | 元/点 | （预留） |
+
+> 对应 Java: `cn.agiquant.core.enums.PriceUnit`，Python 枚举定义于 `src/core/enums/price_unit.py`。
+
+### 7.4 K线周期枚举（Period）
+
+| 枚举常量 | 英文 | 中文 | 类型编码 |
+|----------|------|------|----------|
+| `DAY` | day | 日 | 101 |
+| `WEEK` | week | 周 | 102 |
+| `MONTH` | month | 月 | 103 |
+| `HOUR_1` | 1hour | 1小时 | 60 |
+| `MINUTE_15` | 15minute | 15分钟 | 15 |
+| `MINUTE_5` | 5minute | 5分钟 | 5 |
+
+> 对应 Java: `cn.agiquant.core.enums.Period`，Python 枚举定义于 `src/core/enums/period.py`。
+> 类型编码（type_code）用于与 tqsdk 等数据源保持兼容。
 
 
 ## 八、品种识别规则
@@ -387,6 +458,10 @@ python -m src.core.data.data_updater --task=all
 | 指数 | `idx` | `code/d/idx/{sub_dir}/` | `lk_idx_d.csv` |
 
 > **注意**：CZCE 和 CFFEX 交易所的期货品种子目录使用**大写**（如 `czce/CF/`），其余交易所使用**小写**（如 `shfe/rb/`）。这一约定由 `SymbolRegistry` 基于实际文件系统自动检测。
+>
+> 交易所枚举定义于 `src/core/enums/exchange.py`，每个枚举成员包含 `name_cn`（中文名）、`upper_name`（大写代码）、`lower_name`（小写目录名）、`prefix`（前缀）。其中 `prefix` 用于 CLI 智能补全：SSE→"sh"、SZSE→"sz"、BSE→"bj"，其余 prefix 等同于 lower_name。
+>
+> 预定义的期货交易所 lower_name 列表：`FUTURE_EXCHANGE_LOWER_NAMES = ["dce", "czce", "shfe", "ine", "cffex", "gfex"]`，供代码中全局复用。
 
 
 ## 十一、配置路径与开关汇总

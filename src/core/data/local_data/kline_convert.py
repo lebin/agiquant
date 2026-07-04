@@ -96,6 +96,7 @@ TRADE_UNITS = {
     "IC": 200, "IF": 300, "IH": 300, "IM": 200,
     "T": 10000, "TF": 10000, "TL": 10000, "TS": 20000,
     "lc": 1, "si": 5,
+    "AP": 10, "PR": 15, "PL": 20,
 }
 
 
@@ -349,6 +350,36 @@ def to_month_code(code: str) -> str:
     return code
 
 
+def normalize_czce_code(code: str, date_str: str) -> str:
+    """
+    将CZCE的3位数字年月代码标准化为4位格式
+
+    CZCE原始数据使用「品种+3位数字」编码，首位为年份末位，后2位为月份。
+    例如 AP610 → AP2610（基于date_str 2026推断）。
+
+    Args:
+        code: CZCE原始代码，如 "AP610"
+        date_str: 交易日期 YYYYMMDD，如 "20260701"，用于推断世纪
+
+    Returns:
+        标准化后的4位数字代码，如 "AP2610"；非3位格式则原样返回
+    """
+    m = re.match(r'^([a-zA-Z]+)(\d{3})$', code)
+    if not m:
+        return code
+
+    product = m.group(1).upper()
+    digits = m.group(2)
+    year_digit = digits[0]       # 年份末位，如 "6"
+    month = digits[1:]            # 2位月份，如 "10"
+
+    # 用 date_str 的首2位年份确定世纪，与 date_str 保持同一十年
+    date_year_2d = date_str[2:4]  # "26"
+    year_2d = date_year_2d[0] + year_digit  # "2" + "6" = "26"
+
+    return f"{product}{year_2d}{month}"
+
+
 def get_product_code(code: str) -> str:
     """获取期货品种代码"""
     return re.sub(r"\d+", "", code)
@@ -391,6 +422,58 @@ def get_trade_unit(code: str) -> int:
     return TRADE_UNITS.get(product, 1)
 
 
+def estimate_kline_amount(df: pd.DataFrame, symbol: str = None) -> pd.Series:
+    """
+    估算K线DataFrame的成交金额（amount）列。
+
+    原则上 amount 应从原始数据源获取，但部分数据源（如新浪K线、
+    TickFlow）不提供 amount 字段，需要根据 OHLCV 推算。
+
+    计算方式：
+    - 均价 = (open + high + low + close) / 4
+    - 股票/指数：amount = volume × 均价 （volume 为股数）
+    - 期货：amount = volume × 均价 × 交易单位 （volume 为手数）
+
+    Args:
+        df: K线DataFrame（含 open/high/low/close/volume 列）
+        symbol: 标准化品种代码（用于检测期货并获取交易单位），
+                如 rb2610.SHFE，可选
+
+    Returns:
+        与 df 行数对应的 amount Series
+    """
+    import numpy as np
+
+    if 'volume' not in df.columns:
+        return pd.Series([0.0] * len(df), index=df.index, dtype=float)
+
+    volume = pd.to_numeric(df['volume'], errors='coerce').fillna(0)
+
+    # 计算均价：优先用 (open+high+low+close)/4
+    ohlc_cols = ['open', 'high', 'low', 'close']
+    if all(c in df.columns for c in ohlc_cols):
+        avg_price = (pd.to_numeric(df['open'], errors='coerce').fillna(0) +
+                     pd.to_numeric(df['high'], errors='coerce').fillna(0) +
+                     pd.to_numeric(df['low'], errors='coerce').fillna(0) +
+                     pd.to_numeric(df['close'], errors='coerce').fillna(0)) / 4
+    elif 'close' in df.columns:
+        avg_price = pd.to_numeric(df['close'], errors='coerce').fillna(0)
+    else:
+        avg_price = pd.Series([1.0] * len(df), index=df.index)
+
+    # 判断是否期货：symbol 格式如 rb2610.SHFE
+    multiplier = 1
+    if symbol and '.' in symbol:
+        exchange = symbol.split('.', 1)[1].upper()
+        if exchange in ('SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX'):
+            code = symbol.split('.', 1)[0]
+            multiplier = get_trade_unit(code)
+
+    amount = volume * avg_price * multiplier
+    # 四舍五入到2位小数
+    return amount.round(2)
+
+
 # ============================================================
 # 价格精度
 # ============================================================
@@ -410,6 +493,8 @@ _PRODUCT_SCALE = {
     "OI": 0, "PF": 0, "PK": 0, "PX": 0, "RM": 0,
     "SA": 0, "SF": 0, "SH": 0, "SM": 0, "SR": 0,
     "TA": 0, "UR": 0, "ZC": 0,
+    "AP": 0, "JR": 0, "LR": 0, "PM": 0, "PR": 0,
+    "PL": 0, "RI": 0, "RS": 0, "WH": 0,
     "cu": 0, "al": 0, "zn": 0, "pb": 0, "ni": 0,
     "sn": 0, "au": 0, "ag": 0, "rb": 0, "wr": 0,
     "hc": 0, "ss": 0, "bu": 0, "ru": 0, "sp": 0,
@@ -546,12 +631,15 @@ def parse_kline_czce(date_str: str, filepath: str) -> List[Dict]:
             if not contract_id or len(contract_id) < 3:
                 continue
 
+            # 标准化CZCE代码：3位数字 → 4位数字（如 AP610 → AP2610）
+            normalized_code = normalize_czce_code(contract_id, date_str)
+
             # CZCE字段映射（可能变化）:
             # 0=合约, 1=前结算, 2=开盘, 3=最高, 4=最低, 5=收盘, 6=结算, 7=涨跌
             k = _build_kline_dict(
                 date_str=date_str,
                 exchange="czce",
-                code=contract_id.upper(),
+                code=normalized_code,
                 open_price=cols[2] if len(cols) > 2 else None,
                 high_price=cols[3] if len(cols) > 3 else None,
                 low_price=cols[4] if len(cols) > 4 else None,
@@ -873,13 +961,13 @@ def parse_stock_kline(date_str: str, filepath: str) -> List[Dict]:
                 "period": "d",
             }
 
-            # 计算派生字段
+            # 计算派生字段（幅度保留6位小数）
             k["涨跌"] = round(k["收盘"] - k["前收"], 4)
             k["均价涨跌"] = round(k["平均"] - k["前均"], 4)
-            k["涨跌幅度"] = round(k["涨跌"] / k["前收"] * 100, 2) if k["前收"] else 0
-            k["均价涨跌幅度"] = round(k["均价涨跌"] / k["前均"] * 100, 2) if k["前均"] else 0
+            k["涨跌幅度"] = round(k["涨跌"] / k["前收"] * 100, 6) if k["前收"] else 0
+            k["均价涨跌幅度"] = round(k["均价涨跌"] / k["前均"] * 100, 6) if k["前均"] else 0
             k["振动价格"] = round(k["最高"] - k["最低"], 4)
-            k["振动幅度"] = round(k["振动价格"] / k["前收"] * 100, 2) if k["前收"] else 0
+            k["振动幅度"] = round(k["振动价格"] / k["前收"] * 100, 6) if k["前收"] else 0
 
             klines.append(k)
 
@@ -1046,20 +1134,28 @@ def _build_kline_dict(date_str: str, exchange: str, code: str,
         "period": "d",
     }
 
-    # 计算涨跌
+    # 计算涨跌（幅度保留6位小数）
     if pre_v > 0:
         k["涨跌"] = round(k["收盘"] - k["前收"], scale)
-        k["涨跌幅度"] = round(k["涨跌"] / pre_v * 100, 2)
+        k["涨跌幅度"] = round(k["涨跌"] / pre_v * 100, 6)
         k["均价涨跌"] = round(k["平均"] - k["前均"], scale)
-        k["均价涨跌幅度"] = round(k["均价涨跌"] / pre_v * 100, 2)
+        k["均价涨跌幅度"] = round(k["均价涨跌"] / pre_v * 100, 6)
 
-    # 振动
+    # 振动（幅度保留6位小数）
     k["振动价格"] = round(k["最高"] - k["最低"], scale)
     if pre_v > 0:
-        k["振动幅度"] = round(k["振动价格"] / pre_v * 100, 2)
+        k["振动幅度"] = round(k["振动价格"] / pre_v * 100, 6)
+
+    # 交易单位（用于成交金额/持仓市值换算）
+    unit = get_trade_unit(code)
+
+    # 成交金额 = 成交量 * 均价 * 交易单位（自主计算，不依赖原始数据，保证换算一致性）
+    if vol_v > 0 and avg > 0:
+        k["成交金额"] = round(vol_v * avg * unit, 2)
+    else:
+        k["成交金额"] = amt_v
 
     # 持仓市值 = 持仓量 * 均价 * 交易单位
-    unit = get_trade_unit(code)
     k["持仓市值"] = round(oi_v * k["平均"] * unit, 2)
 
     # 将收盘价添加到缓存（对应 Java LastKlineUtil.addLastDayKLineToCache）

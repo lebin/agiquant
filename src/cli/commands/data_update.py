@@ -40,6 +40,16 @@ def cmd_data(args) -> None:
         updater.update_equity_data(prefixes=prefixes)
         return
 
+    # future_kline / convert 任务支持 --exchange 参数，按交易所过滤
+    exchange = getattr(args, 'exchange', None)
+
+    if exchange and args.task == 'future_kline':
+        updater.download_and_convert_future_klines(exchange=exchange)
+        return
+    if exchange and args.task == 'convert':
+        updater._convert_future_by_exchange(exchange)
+        return
+
     task_map = {
         'check': updater.check_status,
         'future_kline': updater.download_and_convert_future_klines,

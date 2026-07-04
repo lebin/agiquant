@@ -123,8 +123,12 @@ class TickFlowDataSource(BaseDataSource):
                 df['datetime'] = pd.to_datetime(df['datetime'])
 
             # ---- 补充缺失的 amount 列 ----
+            # TickFlow 不返回 amount，需自主推算
+            # 股票：amount = volume × 均价
+            # 期货：amount = volume × 均价 × 合约乘数
             if 'amount' not in df.columns and 'volume' in df.columns and 'close' in df.columns:
-                df['amount'] = df['volume'] * df['close']
+                from src.core.data.local_data.kline_convert import estimate_kline_amount
+                df['amount'] = estimate_kline_amount(df, symbol)
 
             # ---- 设置 datetime 为索引 ----
             if 'datetime' in df.columns:

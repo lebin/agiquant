@@ -751,7 +751,12 @@ cmd_data() {
 
     local task="${1:-all}"
     shift
+
+    # 交易所快捷命令：dce/czce/shfe/ine/cffex/gfex → future_kline --exchange
     case "$task" in
+        dce|czce|shfe|ine|cffex|gfex)
+            _run_cli "data" "--task" "future_kline" "--exchange" "$task" "$@"
+            ;;
         all|check|morning|evening|future_kline|equity|main_future|stock_kline|zs_kline|today_stock|today_zs|convert)
             _run_cli "data" "--task" "$task" "$@"
             ;;
@@ -777,7 +782,7 @@ show_data_help() {
     echo "  check           检查本地数据状态"
     echo "  morning         早间更新（除权除息+股票/指数历史K线）"
     echo "  evening         晚间更新（期货/股票当日K线+转换+主力合约）"
-    echo "  future_kline    期货日线下载"
+    echo "  future_kline    期货日线下载（全部期货交易所）"
     echo "  equity          除权除息更新"
     echo "  main_future     主力合约更新"
     echo "  stock_kline     股票历史K线"
@@ -786,12 +791,22 @@ show_data_help() {
     echo "  today_zs        今日指数K线"
     echo "  convert         转换K线数据"
     echo ""
+    echo "交易所快捷命令（仅下载+转换指定交易所）:"
+    echo "  dce             大商所"
+    echo "  czce            郑商所"
+    echo "  shfe            上期所"
+    echo "  ine             上海国际能源交易中心"
+    echo "  cffex           中金所"
+    echo "  gfex            广期所"
+    echo ""
     echo "示例:"
     echo "  $0 data                          # 全量更新"
     echo "  $0 data check                    # 检查数据状态"
     echo "  $0 data morning                  # 早间更新"
     echo "  $0 data evening                  # 晚间更新"
-    echo "  $0 data future_kline             # 仅下载期货日线"
+    echo "  $0 data future_kline             # 下载所有期货日线"
+    echo "  $0 data dce                      # 仅下载大商所"
+    echo "  $0 data czce                     # 仅下载郑商所"
     echo "  $0 data equity                   # 仅更新除权除息"
     echo "  $0 data equity --prefix 600      # 仅更新600开头的除权除息"
     echo "  $0 data equity --prefix 600,000  # 仅更新指定前缀"

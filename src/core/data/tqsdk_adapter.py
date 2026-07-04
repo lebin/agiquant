@@ -233,6 +233,11 @@ class TqSdkDataSource(BaseDataSource):
             df.set_index('datetime', inplace=True)
             df.index.name = 'datetime'
 
+            # 补充 amount 列（tqsdk 的 get_kline_serial 不返回成交金额）
+            if 'amount' not in df.columns and 'volume' in df.columns and 'close' in df.columns:
+                from src.core.data.local_data.kline_convert import estimate_kline_amount
+                df['amount'] = estimate_kline_amount(df, symbol)
+
             if fields:
                 df = df[[f for f in fields if f in df.columns]]
 

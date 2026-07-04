@@ -186,6 +186,14 @@ def main():
         help="仅用于 equity 任务：只更新指定前缀的证券代码（如 600、000、30）。"
              "支持逗号分隔多个前缀（如 600,000,30）",
     )
+    data_p.add_argument(
+        "--exchange", "-e",
+        metavar="EXCHANGE",
+        choices=['dce', 'czce', 'shfe', 'ine', 'cffex', 'gfex'],
+        default=None,
+        help="仅用于 future_kline / convert 任务：只处理指定交易所（如 dce、czce）。"
+             "不指定则处理全部期货交易所",
+    )
 
     # ==================== 解析并分发 ====================
     args = parser.parse_args()

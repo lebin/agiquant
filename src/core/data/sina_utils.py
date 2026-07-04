@@ -549,11 +549,14 @@ def get_kline(symbol: str, frequency: str = "1d",
         if "volume" in df.columns:
             df["volume"] = pd.to_numeric(df["volume"], errors="coerce")
 
-        # 补充 amount
+        # 补充 amount（新浪K线不返回成交金额，需自主推算）
+        # 使用均价而非收盘价，比 volume × close 更准确
         if ("amount" not in df.columns
                 and "volume" in df.columns
+                and "open" in df.columns
                 and "close" in df.columns):
-            df["amount"] = df["volume"] * df["close"]
+            from src.core.data.local_data.kline_convert import estimate_kline_amount
+            df["amount"] = estimate_kline_amount(df, symbol)
 
         # 过滤成交量为 0 的无效K线
         if "volume" in df.columns:
