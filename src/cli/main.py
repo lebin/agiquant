@@ -12,13 +12,10 @@ AgiQuant CLI 命令行工具入口
     python -m src.cli kline --symbol 000001.SZ --frequency 5m
     python -m src.cli intraday --symbol 000001.SZ
     python -m src.cli quote --symbols AU2506.SHFE,rb2510.SHFE
-    python -m src.cli backtest --strategy s01_trend_follow --symbol rb2510.SHFE
-    python -m src.cli backtest --list
 
 设计原则：
 - 不依赖 Web 服务（FastAPI/uvicorn），纯 CLI 独立运行
 - 日线K线数据从本地CSV文件加载，其他频率通过外部接口获取
-- 策略回测使用项目自带的回测引擎
 """
 
 import argparse
@@ -63,9 +60,6 @@ def main():
   agiquant intraday --symbol 000001.SZ                   查询分时图行情数据
   agiquant intraday --symbol 000001.SZ --period 5       查询5分钟频分时图
   agiquant quote --symbols AU2506.SHFE,rb2510.SHFE     查询多品种实时行情
-  agiquant backtest --list                               列出所有内置策略
-  agiquant backtest --strategy s01_trend_follow          运行策略回测
-           --symbol rb2510.SHFE --capital 500000
         """,
     )
     subparsers = parser.add_subparsers(dest="command", help="可用子命令")
@@ -122,31 +116,6 @@ def main():
                          help="品种代码，逗号分隔，如 AU2506.SHFE,rb2510.SHFE")
     quote_p.add_argument("--format", choices=["table", "json"], default="table",
                          help="输出格式（默认 table）")
-
-    # ==================== 策略回测 ====================
-    bt_p = subparsers.add_parser("backtest", help="内置策略回测分析",
-                                  formatter_class=argparse.RawDescriptionHelpFormatter,
-                                  epilog="示例:\n  agiquant backtest --list\n  agiquant backtest --strategy s01_trend_follow --symbol rb2510.SHFE\n  agiquant backtest --strategy s01 --symbol rb00.SHFE --capital 500000 --compare")
-    bt_p.add_argument("--strategy", metavar="ID", help="策略ID，如 s01_trend_follow 或简写 s01")
-    bt_p.add_argument("--symbol", "-s", metavar="CODE", help="品种代码")
-    bt_p.add_argument("--start", metavar="DATE",
-                      help="回测开始日期。支持多种格式: yyyyMMdd(默认), "
-                           "yyyy-MM-dd, yyyy/MM/dd, yyyy.MM.dd 等")
-    bt_p.add_argument("--end", metavar="DATE",
-                      help="回测结束日期，格式同 --start")
-    bt_p.add_argument("--frequency", "-f", default="1d", metavar="FREQ",
-                      choices=["1d", "1h", "1m", "5m", "15m", "30m"],
-                      help="K线周期（默认 1d）")
-    bt_p.add_argument("--capital", "-c", type=float, default=100000.0, metavar="AMT",
-                      help="初始资金（默认 100000）")
-    bt_p.add_argument("--params", metavar="JSON",
-                      help='策略参数JSON，如 \'{"fast_ma":10,"slow_ma":30}\'')
-    bt_p.add_argument("--list", action="store_true", help="列出所有可用内置策略")
-    bt_p.add_argument("--compare", action="store_true",
-                      help="对比所有内置策略在同一品种上的表现")
-    bt_p.add_argument("--format", choices=["table", "json"], default="table",
-                      help="输出格式（默认 table）")
-    bt_p.add_argument("--signals", action="store_true", help="显示详细交易信号列表")
 
     # ==================== 数据下载与更新 ====================
     data_p = subparsers.add_parser(
@@ -228,9 +197,6 @@ def main():
     elif args.command == "quote":
         from src.cli.commands.quote import cmd_quote
         cmd_quote(args)
-    elif args.command == "backtest":
-        from src.cli.commands.backtest import cmd_backtest
-        cmd_backtest(args)
     elif args.command == "data":
         from src.cli.commands.data_update import cmd_data
         cmd_data(args)

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # 文件名: agiquant-cli.sh
 # 相对路径: sh/agiquant-cli.sh
-# 功能: AgiQuant CLI 工具统一入口，封装 kline / quote / backtest 命令
+# 功能: AgiQuant CLI 工具统一入口，封装 kline / quote / intraday / data 命令
 
 set -e
 
@@ -582,144 +582,6 @@ show_intraday_help() {
     echo "  $0 intraday 600519.SH --format json # 贵州茅台JSON输出"
 }
 
-# ==================== 策略回测 ====================
-
-cmd_backtest() {
-    check_python || exit 1
-
-    local strategy=""
-    local symbol=""
-    local start_date=""
-    local end_date=""
-    local frequency="1d"
-    local capital=""
-    local params=""
-    local format="table"
-    local do_list=false
-    local do_compare=false
-    local do_signals=false
-
-    # 如果没有参数，显示帮助
-    if [ $# -eq 0 ]; then
-        show_backtest_help
-        return 0
-    fi
-
-    # 解析参数
-    while [[ $# -gt 0 ]]; do
-        case "$1" in
-            --strategy)
-                strategy="$2"; shift 2 ;;
-            -s|--symbol)
-                symbol="$2"; shift 2 ;;
-            --start)
-                start_date="$2"; shift 2 ;;
-            --end)
-                end_date="$2"; shift 2 ;;
-            -f|--frequency)
-                frequency="$2"; shift 2 ;;
-            -c|--capital)
-                capital="$2"; shift 2 ;;
-            --params)
-                params="$2"; shift 2 ;;
-            --format)
-                format="$2"; shift 2 ;;
-            --list)
-                do_list=true; shift ;;
-            --compare)
-                do_compare=true; shift ;;
-            --signals)
-                do_signals=true; shift ;;
-            -h|--help)
-                show_backtest_help
-                return 0 ;;
-            *)
-                warn "未知参数: $1"
-                shift ;;
-        esac
-    done
-
-    # --list 不需要其他参数
-    if [ "$do_list" = true ]; then
-        _run_cli "backtest" "--list"
-        return $?
-    fi
-
-    # --compare 只需要 symbol
-    if [ "$do_compare" = true ]; then
-        if [ -z "$symbol" ]; then
-            error "策略对比需要指定 --symbol 品种代码"
-            return 1
-        fi
-        local cmd_args=("backtest" "--compare" "-s" "$symbol")
-        [ -n "$start_date" ]  && cmd_args+=("--start" "$start_date")
-        [ -n "$end_date" ]    && cmd_args+=("--end" "$end_date")
-        [ -n "$frequency" ]   && cmd_args+=("-f" "$frequency")
-        [ -n "$capital" ]     && cmd_args+=("-c" "$capital")
-        [ -n "$format" ]      && cmd_args+=("--format" "$format")
-        [ "$do_signals" = true ] && cmd_args+=("--signals")
-        _run_cli "${cmd_args[@]}"
-        return $?
-    fi
-
-    # 单策略回测
-    if [ -z "$strategy" ]; then
-        error "请指定 --strategy 策略ID"
-        echo ""
-        echo "提示: 使用 '$0 backtest --list' 查看可用策略"
-        return 1
-    fi
-    if [ -z "$symbol" ]; then
-        error "请指定 --symbol 品种代码"
-        return 1
-    fi
-
-    local cmd_args=("backtest" "--strategy" "$strategy" "-s" "$symbol")
-    [ -n "$start_date" ]  && cmd_args+=("--start" "$start_date")
-    [ -n "$end_date" ]    && cmd_args+=("--end" "$end_date")
-    [ -n "$frequency" ]   && cmd_args+=("-f" "$frequency")
-    [ -n "$capital" ]     && cmd_args+=("-c" "$capital")
-    [ -n "$params" ]      && cmd_args+=("--params" "$params")
-    [ -n "$format" ]      && cmd_args+=("--format" "$format")
-    [ "$do_signals" = true ] && cmd_args+=("--signals")
-
-    _run_cli "${cmd_args[@]}"
-}
-
-show_backtest_help() {
-    echo "用法: $0 backtest [选项]"
-    echo ""
-    echo "子命令:"
-    echo "  --list                        列出所有可用内置策略"
-    echo "  --compare                     对比所有内置策略的表现（需 --symbol）"
-    echo "  --strategy ID                 指定策略ID 运行单策略回测（需 --symbol）"
-    echo ""
-    echo "选项:"
-    echo "  --strategy ID       策略ID，如 s01_trend_follow 或简写 s01"
-    echo "  -s, --symbol CODE   品种代码"
-    echo "  --start DATE        回测开始日期"
-    echo "  --end DATE          回测结束日期"
-    echo "  -f, --frequency FREQ  K线周期: 1d(日) 1h(时) 1m/5m/15m/30m(分)"
-    echo "  -c, --capital AMT   初始资金（默认 100000）"
-    echo "  --params JSON       策略参数JSON，如 '{\"fast_ma\":10,\"slow_ma\":30}'"
-    echo "  --format FORMAT     输出格式: table/json"
-    echo "  --signals           显示详细交易信号列表"
-    echo "  --compare           对比所有策略在同一品种上的表现"
-    echo ""
-    echo "示例:"
-    echo "  $0 backtest --list                              # 列出所有策略"
-    echo "  $0 backtest --strategy s01 -s rb00.SHFE \\"
-    echo "            --start 2026-01-01 -c 500000            # 单策略回测"
-    echo "  $0 backtest --strategy s01 -s rb00.SHFE \\"
-    echo "            --start 2026-06-01 --signals            # 显示交易信号"
-    echo "  $0 backtest --compare -s rb00.SHFE \\"
-    echo "            --start 2026-06-01                      # 策略对比"
-    echo "  $0 backtest --strategy s03 -s 000001.SZ \\"
-    echo "            --start 2026-01-01 --params '{\"rsi_period\":7}'"
-    echo "  $0 backtest --compare -s IF00.CFFEX \\"
-    echo "            --start 2026-06-01 --format json        # JSON格式对比"
-}
-
 # ==================== 便捷快捷方式 ====================
 
 # 快速查看主流品种行情（一键查看多个预设组合）
@@ -857,7 +719,6 @@ show_main_help() {
     echo "  kline         K线历史数据查询（日/周/月/季/年/分钟/小时，支持批量代码）"
     echo "  intraday      日内分时图数据查询（akshare 分钟级 OHLCV，股票/ETF）"
     echo "  quote         实时行情查询（tqsdk / akshare / 新浪财经）"
-    echo "  backtest      内置策略回测分析"
     echo "  data          本地数据下载与更新（手工执行定时任务）"
     echo "  recent        快速查看近期K线（便捷命令）"
     echo "  quick         一键查看主流品种行情（便捷命令）"
@@ -881,10 +742,6 @@ show_main_help() {
     echo "  # 实时行情"
     echo "  $0 quote metals                                   # 贵金属行情"
     echo "  $0 quote hs300                                    # 沪深300成分股"
-    echo ""
-    echo "  # 回测分析"
-    echo "  $0 backtest --list                                # 查看内置策略"
-    echo "  $0 backtest --strategy s01 -s rb00.SHFE --start 2026-06-01"
     echo ""
     echo "  # 数据管理"
     echo "  $0 data                                            # 全量更新"
@@ -930,12 +787,6 @@ case "${1:-}" in
     intraday)
         shift
         cmd_intraday "$@"
-        ;;
-
-    # ---- 策略回测 ----
-    backtest|bt)
-        shift
-        cmd_backtest "$@"
         ;;
 
     # ---- 快捷命令 ----
