@@ -21,7 +21,7 @@ import pandas as pd
 
 from src.cli.commands.kline import parse_date, _format_date_display
 
-from src.cli.commands.kline import _resolve_symbol_name, _resolve_exchange_name, _resolve_symbol_type, _TYPE_NAME_MAP, _normalize_kline_symbol
+from src.cli.commands.kline import resolve_symbol_name, resolve_exchange_name, resolve_symbol_type, _TYPE_NAME_MAP, normalize_kline_symbol
 
 
 # ==================== 策略发现 ====================
@@ -240,9 +240,9 @@ def _format_single_result(result: Dict) -> str:
     error = result.get("error")
 
     # 解析品种名称、类型和交易所
-    prod_name = _resolve_symbol_name(symbol)
-    ex_name = _resolve_exchange_name(symbol)
-    type_en = _resolve_symbol_type(symbol)
+    prod_name = resolve_symbol_name(symbol)
+    ex_name = resolve_exchange_name(symbol)
+    type_en = resolve_symbol_type(symbol)
     type_str = _TYPE_NAME_MAP.get(type_en, type_en)
 
     lines = []
@@ -407,18 +407,18 @@ def cmd_backtest(args):
             sys.exit(1)
 
         # 标准化 symbol（裸品种→主力合约，月份缩写→完整合约，00→加权指数）
-        normalized_symbol = _normalize_kline_symbol(symbol)
+        normalized_symbol = normalize_kline_symbol(symbol)
 
         strategies = _discover_strategies()
         if not strategies:
             print("[错误] 未发现任何策略", file=sys.stderr)
             sys.exit(1)
 
-        prod_name = _resolve_symbol_name(normalized_symbol)
+        prod_name = resolve_symbol_name(normalized_symbol)
         name_suffix = f" ({prod_name})" if prod_name else ""
-        type_en = _resolve_symbol_type(normalized_symbol)
+        type_en = resolve_symbol_type(normalized_symbol)
         type_suffix = f" 类型: {_TYPE_NAME_MAP.get(type_en, type_en)}"
-        ex_name = _resolve_exchange_name(normalized_symbol)
+        ex_name = resolve_exchange_name(normalized_symbol)
         if ex_name:
             ex_code = normalized_symbol.split(".")[1].upper() if "." in normalized_symbol else ""
             ex_suffix = f" 交易所: {ex_code} ({ex_name})"
@@ -454,17 +454,17 @@ def cmd_backtest(args):
     strategy_cls = _resolve_strategy(strategy_arg)
 
     # 标准化 symbol
-    normalized_symbol = _normalize_kline_symbol(symbol)
+    normalized_symbol = normalize_kline_symbol(symbol)
 
     sid = getattr(strategy_cls, "STRATEGY_ID", strategy_cls.__name__)
     sname = getattr(strategy_cls, "STRATEGY_NAME", sid)
 
     print(f"策略: {sname} ({sid})")
-    prod_name = _resolve_symbol_name(normalized_symbol)
+    prod_name = resolve_symbol_name(normalized_symbol)
     name_suffix = f" ({prod_name})" if prod_name else ""
-    type_en = _resolve_symbol_type(normalized_symbol)
+    type_en = resolve_symbol_type(normalized_symbol)
     type_suffix = f" 类型: {_TYPE_NAME_MAP.get(type_en, type_en)}"
-    ex_name = _resolve_exchange_name(normalized_symbol)
+    ex_name = resolve_exchange_name(normalized_symbol)
     if ex_name:
         ex_code = normalized_symbol.split(".")[1].upper() if "." in normalized_symbol else ""
         ex_suffix = f" 交易所: {ex_code} ({ex_name})"
