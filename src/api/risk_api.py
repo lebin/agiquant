@@ -608,6 +608,12 @@ async def get_risk_dashboard(
                 "is_valid": False,
             },
             "stop_loss_monitor": [],
+            "sector_exposure": {},
+            "performance_radar": {
+                "win_rate_score": 0, "profit_ratio_score": 0,
+                "drawdown_score": 0, "frequency_score": 0,
+                "withdrawal_score": 0, "total_score": 0,
+            },
         }
     }
 
