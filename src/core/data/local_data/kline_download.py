@@ -707,7 +707,8 @@ def download_today_zs_kline() -> None:
     _save_stock_klines(klines, "idx", now)
 
 
-def download_his_stock_kline_list(exchange: str = None) -> None:
+def download_his_stock_kline_list(exchange: str = None,
+                                  asset_type: str = None) -> None:
     """
     下载股票/基金历史K线数据
 
@@ -716,6 +717,7 @@ def download_his_stock_kline_list(exchange: str = None) -> None:
 
     Args:
         exchange: 可选，指定交易所。None表示下载所有(sse/szse/bse)
+        asset_type: 可选，品种类型过滤。'stock' 仅股票，'fund' 仅基金，None 全部
     """
     exchanges = [exchange] if exchange else ["sse", "szse", "bse"]
     period = "d"
@@ -725,8 +727,9 @@ def download_his_stock_kline_list(exchange: str = None) -> None:
         if ex not in ("sse", "szse", "bse"):
             continue
 
-        codes = _get_stock_fund_codes(ex)
-        logger.info(f"开始下载 {ex} 历史K线，代码数={len(codes)}")
+        codes = _get_stock_fund_codes(ex, asset_type=asset_type)
+        logger.info(f"开始下载 {ex} 历史K线，代码数={len(codes)}"
+                     + (f" (asset_type={asset_type})" if asset_type else ""))
 
         for code in codes:
             last_dl_date = data_date_mgr.get_download_date(ex, period, code)
@@ -900,15 +903,32 @@ def _download_stock_kline_single(exchange: str, code: str,
 #         return product.lower()
 
 
-def _get_stock_fund_codes(exchange: str) -> List[str]:
-    """获取指定交易所的股票和基金代码列表"""
+def _get_stock_fund_codes(exchange: str,
+                          asset_type: str = None) -> List[str]:
+    """
+    获取指定交易所的股票和/或基金代码列表。
+
+    Args:
+        exchange: 交易所标识（sse/szse/bse）
+        asset_type: 品种类型过滤。'stock' 仅股票，'fund' 仅基金，None 全部
+
+    Returns:
+        代码列表
+    """
     codes = []
     stock_file = os.path.join(settings.DATA_ROOT, "base", "stock_codes.csv")
     fund_file = os.path.join(settings.DATA_ROOT, "base", "fund_codes.csv")
 
     exchange_map = {"sse": "sse", "szse": "szse", "bse": "bse"}
 
-    for filepath in [stock_file, fund_file]:
+    # 根据 asset_type 决定加载哪些 CSV
+    files_to_load = []
+    if asset_type is None or asset_type == "stock":
+        files_to_load.append(stock_file)
+    if asset_type is None or asset_type == "fund":
+        files_to_load.append(fund_file)
+
+    for filepath in files_to_load:
         if os.path.exists(filepath):
             try:
                 df = pd.read_csv(filepath, encoding="utf-8")
@@ -1142,6 +1162,8 @@ def download_future_klines(exchange: str = None):
 def download_today_all_stock_klines():
     """下载今日所有股票交易所K线数据"""
     download_today_stock_kline("bse")
+    download_today_stock_kline("szse")
+    download_today_stock_kline("sse")
     download_today_stock_kline("szse")
     download_today_stock_kline("sse")
 

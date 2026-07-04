@@ -185,17 +185,24 @@ class DataUpdater:
         logger.info("今日股票K线数据下载完成")
         self.convert_stock_klines()
 
-    def download_his_stock_klines(self) -> None:
+    def download_his_stock_klines(self, exchange: str = None,
+                                   asset_type: str = None) -> None:
         """
         下载股票历史K线数据
 
         定时：每个交易日上午5~6点执行一次
+
+        Args:
+            exchange: 可选，指定交易所（sse/szse/bse）。None 表示全部
+            asset_type: 可选，品种类型过滤（stock/fund）。None 表示全部
         """
         from src.core.data.local_data.kline_download import download_his_stock_kline_list
         logger.info("=" * 50)
-        logger.info("开始下载股票历史K线数据...")
+        desc = f"开始下载股票历史K线数据... (exchange={exchange}, asset_type={asset_type})" \
+            if exchange or asset_type else "开始下载股票历史K线数据..."
+        logger.info(desc)
         logger.info("=" * 50)
-        download_his_stock_kline_list()
+        download_his_stock_kline_list(exchange=exchange, asset_type=asset_type)
         logger.info("股票历史K线数据下载完成")
 
     def download_his_zs_klines(self) -> None:

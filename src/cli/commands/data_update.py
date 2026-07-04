@@ -40,6 +40,14 @@ def cmd_data(args) -> None:
         updater.update_equity_data(prefixes=prefixes)
         return
 
+    # stock_kline 支持 --market 和 --type 参数
+    market = getattr(args, 'market', None)
+    asset_type = getattr(args, 'type', None)
+
+    if (market or asset_type) and args.task == 'stock_kline':
+        updater.download_his_stock_klines(exchange=market, asset_type=asset_type)
+        return
+
     # future_kline / convert 任务支持 --exchange 参数，按交易所过滤
     exchange = getattr(args, 'exchange', None)
 

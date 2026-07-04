@@ -162,6 +162,9 @@ def main():
   agiquant data --task equity            除权除息更新
   agiquant data --task main_future       主力合约更新
   agiquant data --task stock_kline       股票历史K线
+  agiquant data --task stock_kline --market sse            仅下载上交所
+  agiquant data --task stock_kline --type fund              仅下载基金
+  agiquant data --task stock_kline --market szse --type stock  深交所股票
   agiquant data --task zs_kline          指数历史K线
   agiquant data --task today_stock       今日股票K线
   agiquant data --task today_zs          今日指数K线
@@ -185,6 +188,24 @@ def main():
         default=None,
         help="仅用于 equity 任务：只更新指定前缀的证券代码（如 600、000、30）。"
              "支持逗号分隔多个前缀（如 600,000,30）",
+    )
+    data_p.add_argument(
+        "--market", "-m",
+        metavar="MARKET",
+        choices=['sse', 'szse', 'bse'],
+        default=None,
+        help="仅用于 stock_kline 任务：只下载指定证券交易所的股票/基金。"
+             "交易所根据代码前缀判断（60/68/50/51/52/53/56/58=上交所, "
+             "00/30/15/16=深交所, 92/82=北交所）。不指定则处理全部",
+    )
+    data_p.add_argument(
+        "--type",
+        metavar="ASSET_TYPE",
+        choices=['stock', 'fund'],
+        default=None,
+        help="仅用于 stock_kline 任务：只下载股票或只下载基金。"
+             "根据代码前缀判断（00/30/60/68/92/83/87/43=股票, "
+             "15/16/50/51/52/53/56/58/82=基金）。不指定则全部下载",
     )
     data_p.add_argument(
         "--exchange", "-e",
