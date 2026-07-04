@@ -483,9 +483,98 @@ python -m src.core.data.data_updater --task=all
 | `INDEX_CODES_FILE` | `{DATA_ROOT}/base/zscodes.csv` | 指数映射 |
 
 
-## 十二、日期管理文件（last/目录）
+## 十二、前复权计算
 
-### 12.1 last_date_klines.json
+### 12.1 分红送股数据文件路径
+
+```
+{DATA_ROOT}/equity/stock_equity_{prefix}.json
+```
+
+### 12.2 prefix 规则
+
+| 规则 | 说明 | 示例 |
+|------|------|------|
+| 取股票代码前3位 | 用于分组存储分红送股数据 | `000001` → `stock_equity_000.json` |
+
+**文件命名示例：**
+
+| 股票代码 | prefix | 文件名 |
+|----------|--------|--------|
+| 000001 | 000 | `stock_equity_000.json` |
+| 600000 | 600 | `stock_equity_600.json` |
+| 300001 | 300 | `stock_equity_300.json` |
+| 688001 | 688 | `stock_equity_688.json` |
+| 920000 | 920 | `stock_equity_920.json` |
+
+### 12.3 文件格式
+
+```json
+{
+  "000001": [
+    {
+      "exDate": "20240610",
+      "eachBonus": 2.0,
+      "eachGiveShares": 0.0
+    }
+  ]
+}
+```
+
+### 12.4 字段说明
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| exDate | string | ✅ | 除权除息日期，格式 YYYYMMDD |
+| eachBonus | float | ✅ | 每股派息（元/股），2.0 表示每10股派20元 |
+| eachGiveShares | float | ✅ | 每股送转股数（股/股），0.5 表示每10股送转5股 |
+
+### 12.5 复权计算公式
+
+| 公式 | 说明 |
+|------|------|
+| `理论除权价 = (除权前收盘价 - 每股派息) / (1 + 每股送转股数)` | 除权除息后的理论价格 |
+| `复权因子 = 除权前收盘价 / 理论除权价` | 该除权事件的复权因子 |
+| `前复权价格 = 原始价格 / 累积复权因子` | 历史价格前复权调整 |
+
+### 12.6 计算示例
+
+| 日期 | 原始收盘 | 事件 |
+|------|----------|------|
+| 2024-06-07 | 12.00 | 除权前一日 |
+| 2024-06-10 | 10.00 | 除权日（派息2.0元/股，送转0.5股/股） |
+
+**计算过程：**
+```
+理论除权价 = (12.00 - 2.0) / (1 + 0.5) = 6.67
+复权因子 = 12.00 / 6.67 = 1.8
+```
+
+**复权结果：**
+
+| 日期 | 原始收盘 | 复权因子 | 前复权收盘 |
+|------|----------|----------|------------|
+| 2024-06-07（除权前） | 12.00 | 1.8 | 6.67 |
+| 2024-06-10（除权后） | 10.00 | 1.0 | 10.00 |
+
+### 12.7 复权适用品种
+
+| 品种 | 是否支持 |
+|------|:--------:|
+| 股票 | ✅ |
+| 基金 | ✅ |
+| 期货 | ❌ |
+| 指数 | ❌ |
+
+### 12.8 复权因子累乘规则
+
+```
+累积复权因子（除权前）= 累积复权因子（除权后）× 该次除权事件的复权因子
+```
+
+## 十三、日期管理文件（last/目录）
+
+### 13.1 last_date_klines.json
 
 记录**交易所级别**最后**转换**日期，由 `kline_convert.py` 在转换完成后写入。
 
@@ -493,7 +582,7 @@ python -m src.core.data.data_updater --task=all
 
 **值格式**：`"YYYY-MM-DD HH:MM:SS"`
 
-### 12.2 last_download_klines.json
+### 13.2 last_download_klines.json
 
 记录最后**下载**日期，**采用了两种键格式**：
 
@@ -504,12 +593,14 @@ python -m src.core.data.data_updater --task=all
 
 **值格式**：`"YYYY-MM-DD HH:MM:SS"`
 
-### 12.3 lk_{exchange}_{period}.csv
+### 13.3 lk_{exchange}_{period}.csv
 
 最后交易日行情快照，记录各证券在最近交易日的OHLCV数据，用于快速获取最新行情。
 
 
-## 十三、模块索引
+
+
+## 十四、模块索引
 
 本地K线数据由 `src/core/data/local_data/` 模块统一管理，各模块职责：
 
@@ -547,46 +638,6 @@ data_updater (调度层)
   ├── equity_update (除权除息)
   └── main_future (主力合约)
 ```
-
-
-## 十四、已知问题与优化建议
-
-> **V3.1 更新（2026年7月4日）**：14.1~14.5 已全部实施完成。
-
-### 14.1 `_parse_symbol` 重复实现 ✅ 已完成
-
-**原问题**：`data_loader.py` 和 `data_writer.py` 各有一套品种解析逻辑，功能类似但不完全一致。
-
-**解决方案**：新建 `path_utils.py`，提供统一的 `parse_symbol()` 函数，同时提供 `get_download_base_dir()` 路径工具。`data_loader`、`data_writer`、`kline_download`、`kline_convert`、`data_date_mgr` 均复用同一实现。
-
-- `parse_symbol(symbol)` → `{exchange, sub_dir, code}`
-- `get_download_base_dir(exchange)` → 原始数据下载基础目录
-
-### 14.2 BuiltinDataLoader 缓存永不过期 ✅ 已完成
-
-**原问题**：`_cache` dict 加载后永不过期，新增数据后不会自动刷新。
-
-**解决方案**：缓存改为 `(df, file_mtime)` 元组，每次命中缓存时对比文件 mtime，若文件已更新则自动失效。新增 `force_reload=True` 参数支持强制重新加载。
-
-### 14.3 文件头注释路径与实际不符 ✅ 已完成
-
-**原问题**：`kline_download.py`、`kline_convert.py`、`data_updater.py` 文件头 `# File:` 注释写的路径缺少 `local_data/`。
-
-**解决方案**：已修正为 `src/core/data/local_data/xxx.py`。
-
-### 14.4 硬编码路径 `data/original/new/d/{exchange}` ✅ 已完成
-
-**原问题**：`data_date_mgr.py` 的 `scan_download_dir_date()` 直接硬编码原始数据目录路径。
-
-**解决方案**：改用 `path_utils.get_download_base_dir(exchange)` 替代硬编码路径，保持单一数据源。
-
-### 14.5 OHLC 列缺失时的静默回退 ✅ 已完成
-
-**原问题**：`open/high/low/close` 任一列缺失时，用 `df.get('close', 0)` 静默填充，可能损坏数据。
-
-**解决方案**：缺失列现在输出 `logger.warning`，策略为：
-- 有 `close` 列时：`open/high/low` 用 `close` 值填充
-- 无 `close` 列时：全部填充为 0 并告警
 
 
 ---
