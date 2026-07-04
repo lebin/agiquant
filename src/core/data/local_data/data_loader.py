@@ -82,6 +82,57 @@ class BuiltinDataLoader:
         self._cache[cache_key] = (df, mtime)
         return self._filter_dataframe(df.copy(), start_time, end_time, fields)
 
+    def load_adjusted_data(self, symbol: str, frequency: str = "1d",
+                           start_time: Optional[str] = None,
+                           end_time: Optional[str] = None,
+                           fields: Optional[List[str]] = None,
+                           force_reload: bool = False) -> pd.DataFrame:
+        """
+        加载前复权K线数据（股票/基金专用）
+
+        自动判断品种类型：
+        - 股票/基金：应用前复权计算
+        - 期货/指数：直接返回原始数据（不复权）
+
+        Args:
+            symbol: 品种代码
+            frequency: K线周期
+            start_time: 开始时间
+            end_time: 结束时间
+            fields: 需要的字段
+            force_reload: 强制重新加载
+
+        Returns:
+            前复权后的K线DataFrame
+        """
+        df = self.load_data(symbol, frequency, start_time, end_time,
+                            fields, force_reload)
+        if df.empty:
+            return df
+
+        # 判断是否需要复权（股票/基金需要，期货/指数不需要）
+        if self._needs_adjustment(symbol):
+            from src.core.data.local_data.forward_adjust import ForwardAdjuster
+            adj = ForwardAdjuster()
+            df = adj.adjust(df, symbol)
+
+        return df
+
+    def _needs_adjustment(self, symbol: str) -> bool:
+        """判断品种是否需要前复权"""
+        # 指数：不复权
+        if symbol.upper().startswith('ZS_') or '.IDX' in symbol.upper():
+            return False
+        # 期货：不复权（包含字母+数字格式）
+        import re
+        pure = symbol.split('.')[0] if '.' in symbol else symbol
+        if re.match(r'^[A-Za-z]+\d+$', pure):
+            return False
+        # 6位数字：股票/基金，需要复权
+        if re.match(r'^\d{6}$', pure):
+            return True
+        return False
+
     def _filter_dataframe(self, df: pd.DataFrame,
                           start_time: Optional[str],
                           end_time: Optional[str],

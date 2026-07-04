@@ -63,6 +63,10 @@ const routes = [
       { path: 'user', name: 'User', component: () => import('../views/system/user.vue'), meta: { title: '用户管理' } },
       { path: 'role', name: 'Role', component: () => import('../views/system/role.vue'), meta: { title: '角色权限' } },
       { path: 'audit', name: 'Audit', component: () => import('../views/system/audit.vue'), meta: { title: '审计日志' } },
+      // 风控管理
+      { path: 'risk', name: 'Risk', component: () => import('../views/risk/index.vue'), meta: { title: '风控规则' } },
+      { path: 'risk-dashboard', name: 'RiskDashboard', component: () => import('../views/risk/dashboard.vue'), meta: { title: '风控仪表盘' } },
+      { path: 'risk-circuit-breaker', name: 'RiskCircuitBreaker', component: () => import('../views/risk/circuit-breaker.vue'), meta: { title: '熔断管理' } },
     ]
   }
 ]

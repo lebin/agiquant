@@ -69,20 +69,25 @@ class BarGenerator:
         if isinstance(target_freq, str):
             target_freq = Frequency(target_freq)
 
-        # 标准化索引
-        if 'datetime' not in df.columns and df.index.name != 'datetime':
-            if isinstance(df.index, pd.DatetimeIndex):
-                df = df.reset_index()
-                df.rename(columns={'index': 'datetime'}, inplace=True)
-
-        # 如果已经是 DatetimeIndex，直接使用；否则从 datetime 列转换
+        # 标准化索引（确保最终是 DatetimeIndex）
         if not isinstance(df.index, pd.DatetimeIndex):
-            if 'datetime' in df.columns:
-                df['datetime'] = pd.to_datetime(df['datetime'])
-                df.set_index('datetime', inplace=True)
+            # 查找第一个 DatetimeIndex 兼容的列
+            datetime_col = None
+            for col in ['datetime', 'date', 'Date', 'Datetime']:
+                if col in df.columns:
+                    datetime_col = col
+                    break
+            if datetime_col:
+                df[datetime_col] = pd.to_datetime(df[datetime_col])
+                df.set_index(datetime_col, inplace=True)
+            elif isinstance(df.index, pd.DatetimeIndex):
+                pass  # 已经是 DatetimeIndex
             else:
                 # 尝试转换现有索引
-                df.index = pd.to_datetime(df.index)
+                try:
+                    df.index = pd.to_datetime(df.index)
+                except Exception:
+                    pass
 
         # 聚合到目标周期
         target_offset = target_freq.to_pandas_offset()

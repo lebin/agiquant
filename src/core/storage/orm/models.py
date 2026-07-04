@@ -483,3 +483,75 @@ class AuditLogModel(Base):
         Index("idx_audit_logs_created_at", "created_at"),
         Index("idx_audit_logs_action", "action"),
     )
+
+
+# ==================== V9.5 交易管道模型 ====================
+
+
+class TradePlanModel(Base):
+    """交易计划表"""
+    __tablename__ = "trade_plans"
+
+    id = Column(String(64), primary_key=True)                    # 计划UUID
+    user_id = Column(String(64), nullable=False)                 # 用户ID
+    name = Column(String(200), nullable=False)                   # 计划名称
+    description = Column(Text)                                   # 描述
+    mode = Column(String(20), nullable=False, default="simulation")  # backtest/simulation/live
+    status = Column(String(20), nullable=False, default="draft")     # draft/active/paused/terminated
+    initial_capital = Column(Float, nullable=False, default=0)       # 初始资金
+    current_equity = Column(Float, nullable=False, default=0)        # 当前权益
+    strategy_ids = Column(Text)                                     # JSON: 绑定的策略ID列表
+    symbol_filter = Column(Text)                                    # JSON: 品种白名单（空=全允许）
+    auto_approve = Column(Boolean, default=False)                   # 是否自动审批（实盘模式）
+    risk_config = Column(Text)                                      # JSON: 风控参数覆盖
+    account_id = Column(String(64))                                 # 关联资金账户ID
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+    __table_args__ = (
+        Index("idx_trade_plans_user", "user_id"),
+        Index("idx_trade_plans_status", "status"),
+    )
+
+
+class SubPlanModel(Base):
+    """子计划表（MECU）"""
+    __tablename__ = "sub_plans"
+
+    id = Column(String(64), primary_key=True)                    # 子计划UUID
+    plan_id = Column(String(64), nullable=False, index=True)     # 所属计划ID
+    name = Column(String(200), nullable=False)                   # 子计划名称
+    allocated_capital = Column(Float, nullable=False, default=0)  # 分配资金
+    current_equity = Column(Float, nullable=False, default=0)    # 当前权益
+    weight = Column(Float, nullable=False, default=1.0)          # 权重
+    assigned_markets = Column(Text)                              # JSON: 分配的市场列表
+    assigned_symbols = Column(Text)                              # JSON: 分配的品种列表
+    status = Column(String(20), nullable=False, default="active")  # active/paused/terminated
+    tier = Column(String(8), default="L1")                       # L1/L2/L3 账户等级
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+    __table_args__ = (
+        Index("idx_sub_plans_plan", "plan_id"),
+    )
+
+
+class SignalApprovalModel(Base):
+    """信号审批记录表"""
+    __tablename__ = "signal_approvals"
+
+    id = Column(String(64), primary_key=True)                    # 审批记录ID
+    signal_id = Column(String(64), nullable=False)               # 信号UUID
+    signal_data = Column(Text, nullable=False)                   # JSON: 完整信号数据
+    plan_id = Column(String(64))                                 # 匹配的计划ID
+    sub_plan_id = Column(String(64))                             # 匹配的子计划ID
+    user_id = Column(String(64), nullable=False)                 # 用户ID
+    status = Column(String(20), nullable=False, default="pending")  # pending/approved/rejected/expired
+    reviewed_by = Column(String(64))                             # 审批人
+    reviewed_at = Column(DateTime)                               # 审批时间
+    created_at = Column(DateTime, default=datetime.now)
+    expires_at = Column(DateTime)                                # 过期时间
+
+    __table_args__ = (
+        Index("idx_signal_approvals_status", "status", "user_id"),
+    )

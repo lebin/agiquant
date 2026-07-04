@@ -4,37 +4,45 @@
 # File: src/core/strategy/strategy_manager.py
 
 """
-多策略管理器
+多策略管理器（V9.5版）
 
 功能：
 1. 加载策略配置
 2. 管理多个策略实例
 3. 启动/停止所有策略
-4. 获取策略状态
+4. 支持 ExecutionMode 传递
 
 设计原则：
 - 从 YAML 配置文件加载策略配置
 - 支持策略的动态启用/禁用
+- 向后兼容旧版构造函数
 """
 
 from typing import Dict, List, Optional
 import yaml
 from pathlib import Path
 from src.core.strategy.auto_trader import AutoTrader
+from src.core.strategy.signal_router import ExecutionMode
 from src.core.utils.logger import logger
 
 
 class StrategyManager:
     """多策略管理器"""
 
-    def __init__(self, config_file: str = "src/config/strategies.yaml"):
+    def __init__(self, config_file: str = "src/config/strategies.yaml",
+                 mode: str = ExecutionMode.LIVE_MANUAL,
+                 plan_manager=None):
         """
         初始化策略管理器
 
         Args:
             config_file: 策略配置文件路径
+            mode: 执行模式
+            plan_manager: 计划管理器（可选）
         """
         self.config_file = Path(config_file)
+        self.mode = mode
+        self.plan_manager = plan_manager
         self.strategies: Dict[str, AutoTrader] = {}
         self._load_strategies()
 
@@ -50,7 +58,11 @@ class StrategyManager:
 
             for strategy_id, strategy_config in config.get('strategies', {}).items():
                 if strategy_config.get('enabled', False):
-                    self.strategies[strategy_id] = AutoTrader(strategy_config)
+                    self.strategies[strategy_id] = AutoTrader(
+                        strategy_config,
+                        mode=self.mode,
+                        plan_manager=self.plan_manager,
+                    )
                     logger.info(f"策略加载: {strategy_id}")
 
         except Exception as e:

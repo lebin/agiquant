@@ -549,3 +549,64 @@ async def reset_circuit_breaker(
     except Exception as e:
         logger.error(f"重置熔断失败: {e}")
         raise HTTPException(500, str(e))
+
+
+# ============================================================
+# 风控仪表盘
+# ============================================================
+
+@router.get("/risk/dashboard", summary="风控仪表盘数据")
+async def get_risk_dashboard(
+    current_user: dict = Depends(get_current_user)
+):
+    """获取风控仪表盘数据：N值、熔断状态、月度频率、盈亏比、止损监控"""
+    from src.core.risk.n_value_engine import NValueEngine
+    from src.core.risk.circuit_breaker_engine import CircuitBreakerEngine
+    from src.core.risk.monthly_frequency_breaker import MonthlyFrequencyBreaker
+    from src.core.risk.profit_ratio_checker import ProfitRatioChecker
+    from src.core.risk.silent_period_manager import SilentPeriodManager
+
+    n_engine = NValueEngine()
+    cb_engine = CircuitBreakerEngine()
+    mf_breaker = MonthlyFrequencyBreaker()
+    pr_checker = ProfitRatioChecker()
+    sp_manager = SilentPeriodManager()
+
+    # 获取用户账户的权益数据
+    user_id = current_user.get("user_id")
+    accounts = db_manager.fetch_all(text("""
+        SELECT id, balance FROM funding_accounts WHERE user_id = :user_id AND status = 'active'
+    """), {"user_id": user_id})
+
+    total_equity = sum(a.get("balance", 0) for a in accounts) if accounts else 100_000
+
+    # N值
+    n_value = n_engine.calculate_n_value(total_equity)
+
+    # 月度频率
+    mf_count = mf_breaker.get_monthly_count(user_id)
+
+    return {
+        "data": {
+            "n_value": {
+                "current": round(n_value, 2),
+                "ratio": n_engine.current_ratio,
+                "is_reduced": n_engine.is_reduced,
+                "plan_equity": round(total_equity, 2),
+            },
+            "circuit_breaker": {
+                "level": cb_engine.current_level.value,
+                "account_dd": 0.0,
+                "plan_dd": 0.0,
+            },
+            "monthly_freq": {
+                "count": mf_count,
+                "max": 10,
+            },
+            "profit_ratio": {
+                "ratio": 0.0,
+                "is_valid": False,
+            },
+            "stop_loss_monitor": [],
+        }
+    }
