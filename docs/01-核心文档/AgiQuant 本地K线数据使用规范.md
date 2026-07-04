@@ -1,12 +1,13 @@
 # AgiQuant 本地K线数据使用规范
 
-**版本：V3.0**
+**版本：V3.1**
 **制定日期：2026年6月26日**
 **最后更新：2026年7月4日**
 **项目名称：AgiQuant（吉宽）**
 **系统版本：V5.3.0**
 
 > V3.0 变更：补充完整数据目录结构（含 m/w/bak/original）、新增数据管道全链路说明、补充 data_checker/data_date_mgr 模块、修正 sub_dir 规则细节、新增优化建议章节。
+> V3.1 变更：第十四章优化建议 14.1~14.5 全部实施——新增 `path_utils.py` 统一品种解析与路径工具、`_cache` 增加 mtime 自动失效、修正文件头注释、消除硬编码路径、OHLC 缺失列增加告警。
 
 
 ## 一、适用范围
@@ -448,21 +449,26 @@ python -m src.core.data.data_updater --task=all
 | 格式转换 | `kline_convert.py` | `parse_and_generate_*()` | 原始数据→标准K线CSV转换 |
 | 主力合约 | `main_future.py` | `init_or_update_all_main_future()` | 主力合约切换+映射管理 |
 | 分红更新 | `equity_update.py` | `init_or_update_all_equity()` | 股票除权除息数据更新 |
+| 路径工具 | `path_utils.py` | `parse_symbol()`, `get_download_base_dir()` | 品种代码→文件路径解析、原始数据下载目录 |
 
 **关键依赖关系**：
 
 ```
 data_updater (调度层)
   ├── kline_download (下载)
+  │     ├── path_utils (统一解析+下载路径)
   │     ├── data_date_mgr (读写下载/转换日期)
   │     └── holiday_manager (节假日判断)
   ├── kline_convert (转换)
+  │     ├── path_utils (统一解析+下载路径)
   │     └── data_date_mgr (读写转换日期)
   ├── data_checker (状态检查)
   │     └── data_date_mgr (读取日期记录)
   ├── data_loader (加载 - 供回测/策略使用)
+  │     ├── path_utils (统一解析)
   │     └── SymbolRegistry (品种注册)
   ├── data_writer (写入 - 供回测/策略使用)
+  │     └── path_utils (统一解析)
   ├── equity_update (除权除息)
   └── main_future (主力合约)
 ```
@@ -470,46 +476,42 @@ data_updater (调度层)
 
 ## 十四、已知问题与优化建议
 
-### 14.1 `_parse_symbol` 重复实现
+> **V3.1 更新（2026年7月4日）**：14.1~14.5 已全部实施完成。
 
-**现状**：`data_loader.py:150-201` 和 `data_writer.py:89-114` 各有一套品种解析逻辑，功能类似但不完全一致。
-- `data_writer._parse_symbol` 缺少 IDX 指数支持
-- `data_writer._parse_symbol` 缺少 SSE/SZSE/BSE 别名映射
-- `data_writer._parse_symbol` 缺少 SymbolRegistry 回退
-- 两处硬编码了交易所字典和子目录截取规则
+### 14.1 `_parse_symbol` 重复实现 ✅ 已完成
 
-**建议**：新建 `symbol_utils.py`，统一维护。
+**原问题**：`data_loader.py` 和 `data_writer.py` 各有一套品种解析逻辑，功能类似但不完全一致。
 
-### 14.2 BuiltinDataLoader 缓存永不过期
+**解决方案**：新建 `path_utils.py`，提供统一的 `parse_symbol()` 函数，同时提供 `get_download_base_dir()` 路径工具。`data_loader`、`data_writer`、`kline_download`、`kline_convert`、`data_date_mgr` 均复用同一实现。
 
-**现状**：`data_loader.py:31` 的 `_cache` dict 加载后永不过期，新增数据后不会自动刷新，必须重启或手动清缓存。
+- `parse_symbol(symbol)` → `{exchange, sub_dir, code}`
+- `get_download_base_dir(exchange)` → 原始数据下载基础目录
 
-**建议**：添加基于文件修改时间（mtime）的缓存失效机制，或在 `load_data()` 中支持 `force_reload=True` 参数。
+### 14.2 BuiltinDataLoader 缓存永不过期 ✅ 已完成
 
-### 14.3 文件头注释路径与实际不符
+**原问题**：`_cache` dict 加载后永不过期，新增数据后不会自动刷新。
 
-**现状**：多个文件的文件头注释写的文件路径与实际磁盘路径不一致：
+**解决方案**：缓存改为 `(df, file_mtime)` 元组，每次命中缓存时对比文件 mtime，若文件已更新则自动失效。新增 `force_reload=True` 参数支持强制重新加载。
 
-| 文件头注释路径 | 实际路径 |
-|----------------|----------|
-| `src/core/data/kline_download.py` | `src/core/data/local_data/kline_download.py` |
-| `src/core/data/data_updater.py` | `src/core/data/local_data/data_updater.py` |
-| `src/core/data/kline_convert.py` | `src/core/data/local_data/kline_convert.py` |
+### 14.3 文件头注释路径与实际不符 ✅ 已完成
 
-**建议**：统一修正文件头注释，使其与实际文件路径一致。
+**原问题**：`kline_download.py`、`kline_convert.py`、`data_updater.py` 文件头 `# File:` 注释写的路径缺少 `local_data/`。
 
+**解决方案**：已修正为 `src/core/data/local_data/xxx.py`。
 
-### 14.4 硬编码路径 `data/original/new/d/{exchange}`
+### 14.4 硬编码路径 `data/original/new/d/{exchange}` ✅ 已完成
 
-**现状**：`data_date_mgr.py:325` 的 `scan_download_dir_date()` 直接硬编码了原始数据目录路径，而非复用 `kline_download.get_download_base_dir()`。
+**原问题**：`data_date_mgr.py` 的 `scan_download_dir_date()` 直接硬编码原始数据目录路径。
 
-**建议**：使用 `get_download_base_dir(exchange)` 替代硬编码路径，保持单一数据源。
+**解决方案**：改用 `path_utils.get_download_base_dir(exchange)` 替代硬编码路径，保持单一数据源。
 
-### 14.5 OHLC 列缺失时的静默回退
+### 14.5 OHLC 列缺失时的静默回退 ✅ 已完成
 
-**现状**：`data_loader.py:227-229` 中，若 `open/high/low/close` 任一列缺失，会用 `df.get('close', 0)` 填充为 0。这只用 close 列替代所有 OHLC 列，逻辑不精确，且可能静默损坏数据。
+**原问题**：`open/high/low/close` 任一列缺失时，用 `df.get('close', 0)` 静默填充，可能损坏数据。
 
-**建议**：至少应明确警告，并对不同列的缺失采用不同处理策略（如 `open=close`, `high=close`, `low=close` 而非全部=0）。
+**解决方案**：缺失列现在输出 `logger.warning`，策略为：
+- 有 `close` 列时：`open/high/low` 用 `close` 值填充
+- 无 `close` 列时：全部填充为 0 并告警
 
 
 ---

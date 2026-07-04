@@ -30,6 +30,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["AITRADING_MASTER_KEY"] = "test_key"
 
+from src.core.data.local_data.path_utils import parse_symbol
+
 
 # ============================================================
 # TestBuiltinDataLoaderReal - 真实数据加载测试
@@ -119,7 +121,7 @@ class TestBuiltinDataLoaderReal:
 
     def test_parse_symbol_stock(self, loader):
         """p0: 解析股票代码"""
-        result = loader._parse_symbol('600000.SH')
+        result = parse_symbol('600000.SH')
         assert result is not None
         assert result['exchange'] == 'sse'
         assert result['sub_dir'] == '600'
@@ -127,7 +129,7 @@ class TestBuiltinDataLoaderReal:
 
     def test_parse_symbol_szse(self, loader):
         """p1: 解析深交所股票代码"""
-        result = loader._parse_symbol('000001.SZ')
+        result = parse_symbol('000001.SZ')
         assert result is not None
         assert result['exchange'] == 'szse'
         assert result['sub_dir'] == '000'
@@ -135,7 +137,7 @@ class TestBuiltinDataLoaderReal:
 
     def test_parse_symbol_futures(self, loader):
         """p1: 解析期货代码"""
-        result = loader._parse_symbol('rb2501.SHFE')
+        result = parse_symbol('rb2501.SHFE')
         assert result is not None
         assert result['exchange'] == 'shfe'
         assert result['sub_dir'] == 'rb'
@@ -143,14 +145,14 @@ class TestBuiltinDataLoaderReal:
 
     def test_parse_symbol_dce(self, loader):
         """p2: 解析大商所期货代码"""
-        result = loader._parse_symbol('m2501.DCE')
+        result = parse_symbol('m2501.DCE')
         assert result is not None
         assert result['exchange'] == 'dce'
         assert result['code'] == 'm2501'
 
     def test_parse_symbol_invalid(self, loader):
         """p1: 解析无效代码"""
-        result = loader._parse_symbol('INVALID')
+        result = parse_symbol('INVALID')
         assert result is None
 
     def test_find_data_file_exists(self, loader):
@@ -232,7 +234,7 @@ class TestDataWriterDetail:
 
         # 验证文件已创建
         file_path = writer._get_file_path(
-            writer._parse_symbol('600001.SH'), '1d'
+            parse_symbol('600001.SH'), '1d'
         )
         assert file_path.exists()
 
@@ -263,7 +265,7 @@ class TestDataWriterDetail:
 
         # 验证去重：总共应有12条（10 + 5 - 3重叠日期）
         file_path = writer._get_file_path(
-            writer._parse_symbol('600001.SH'), '1d'
+            parse_symbol('600001.SH'), '1d'
         )
         loaded = pd.read_csv(file_path)
         assert len(loaded) == 12
@@ -287,7 +289,7 @@ class TestDataWriterDetail:
 
     def test_parse_symbol_stock(self, writer):
         """p0: 解析股票代码"""
-        result = writer._parse_symbol('000001.SZ')
+        result = parse_symbol('000001.SZ')
         assert result is not None
         assert result['exchange'] == 'szse'
         assert result['sub_dir'] == '000'
@@ -295,31 +297,31 @@ class TestDataWriterDetail:
 
     def test_parse_symbol_futures(self, writer):
         """p1: 解析期货代码"""
-        result = writer._parse_symbol('rb2501.SHFE')
+        result = parse_symbol('rb2501.SHFE')
         assert result is not None
         assert result['exchange'] == 'shfe'
         assert result['code'] == 'rb2501'
 
     def test_parse_symbol_invalid(self, writer):
         """p1: 解析无效代码"""
-        result = writer._parse_symbol('NO_DOT')
+        result = parse_symbol('NO_DOT')
         assert result is None
 
     def test_get_file_path(self, writer):
         """p1: 生成文件路径"""
-        parsed = writer._parse_symbol('600001.SH')
+        parsed = parse_symbol('600001.SH')
         path = writer._get_file_path(parsed, '1d')
         assert path is not None
         assert path.name == '600001_d.csv'
 
     def test_get_file_path_futures_month_code(self, writer):
         """p1: 期货文件路径使用月份代码"""
-        parsed = writer._parse_symbol('jm2609.DCE')
+        parsed = parse_symbol('jm2609.DCE')
         path = writer._get_file_path(parsed, '1d')
         assert path is not None
         assert path.name == 'jm09_d.csv'
 
-        parsed = writer._parse_symbol('rb2505.SHFE')
+        parsed = parse_symbol('rb2505.SHFE')
         path = writer._get_file_path(parsed, '1d')
         assert path is not None
         assert path.name == 'rb05_d.csv'
@@ -327,14 +329,14 @@ class TestDataWriterDetail:
     def test_parse_symbol_futures_subdir_case(self, writer):
         """p1: 期货子目录大小写规范化"""
         # SHFE/DCE/INE/GFEX 小写
-        parsed = writer._parse_symbol('rb2505.SHFE')
+        parsed = parse_symbol('rb2505.SHFE')
         assert parsed['sub_dir'] == 'rb'
-        parsed = writer._parse_symbol('JM2609.DCE')  # 大写输入也转小写
+        parsed = parse_symbol('JM2609.DCE')  # 大写输入也转小写
         assert parsed['sub_dir'] == 'jm'
         # CZCE/CFFEX 大写
-        parsed = writer._parse_symbol('CF609.CZCE')
+        parsed = parse_symbol('CF609.CZCE')
         assert parsed['sub_dir'] == 'CF'
-        parsed = writer._parse_symbol('if2609.CFFEX')  # 小写输入也转大写
+        parsed = parse_symbol('if2609.CFFEX')  # 小写输入也转大写
         assert parsed['sub_dir'] == 'IF'
 
     def test_append_to_csv_datetime_index(self, writer):
@@ -354,7 +356,7 @@ class TestDataWriterDetail:
         result = writer.append_to_csv(df, '600001.SH', frequency='1d')
         assert result is True
 
-        parsed = writer._parse_symbol('600001.SH')
+        parsed = parse_symbol('600001.SH')
         path = writer._get_file_path(parsed, '1d')
         assert path.exists()
 
@@ -755,7 +757,7 @@ class TestKlineDataIntegration:
             assert result is True
 
             # 验证写入的内容可读
-            parsed = w._parse_symbol('600000.SH')
+            parsed = parse_symbol('600000.SH')
             path = w._get_file_path(parsed, '1d')
             assert path.exists()
             loaded = pd.read_csv(path)

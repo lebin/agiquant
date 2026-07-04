@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Optional
 from src.config.settings import settings
 from src.core.utils.logger import logger
+from src.core.data.local_data.path_utils import parse_symbol
 
 
 class DataWriter:
@@ -41,7 +42,7 @@ class DataWriter:
             logger.warning("数据为空，跳过写入")
             return False
 
-        parsed = self._parse_symbol(symbol)
+        parsed = parse_symbol(symbol)
         if not parsed:
             logger.warning(f"无法解析品种代码: {symbol}")
             return False
@@ -85,33 +86,6 @@ class DataWriter:
         except Exception as e:
             logger.error(f"写入CSV失败: {e}")
             return False
-
-    def _parse_symbol(self, symbol: str) -> Optional[dict]:
-        if '.' not in symbol:
-            return None
-
-        code, exchange = symbol.split('.')
-        exchange = exchange.upper()
-
-        exchange_map = {
-            'SH': 'sse', 'SZ': 'szse', 'BJ': 'bse',
-            'SHFE': 'shfe', 'DCE': 'dce', 'CZCE': 'czce',
-            'CFFEX': 'cffex', 'INE': 'ine', 'GFEX': 'gfex'
-        }
-        exchange_dir = exchange_map.get(exchange, exchange.lower())
-
-        import re
-        sub_dir = re.sub(r'\d+', '', code)
-        if exchange in ['SH', 'SZ', 'BJ']:
-            sub_dir = code[:3]
-        elif exchange in ['SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX']:
-            # 期货：CZCE/CFFEX 子目录大写，其余小写
-            if exchange in ('CZCE', 'CFFEX'):
-                sub_dir = sub_dir.upper()
-            else:
-                sub_dir = sub_dir.lower()
-
-        return {'exchange': exchange_dir, 'sub_dir': sub_dir, 'code': code}
 
     def _get_file_path(self, parsed: dict, frequency: str) -> Optional[Path]:
         freq_map = {'1d': 'd', '1h': 'h', '1m': 'm'}

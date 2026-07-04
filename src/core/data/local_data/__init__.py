@@ -22,6 +22,9 @@
 - 历史K线和实时行情永不生成模拟数据
 """
 
+# 品种代码解析工具
+from .path_utils import parse_symbol, get_download_base_dir
+
 # 原有内置数据模块
 from .data_loader import BuiltinDataLoader
 from .data_writer import DataWriter
@@ -81,6 +84,8 @@ from .data_checker import DataChecker
 from .data_updater import DataUpdater
 
 __all__ = [
+    # 品种代码解析
+    'parse_symbol', 'get_download_base_dir',
     # 原有
     'BuiltinDataLoader',
     'DataWriter',

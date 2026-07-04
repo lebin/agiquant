@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/data/kline_download.py
+# File: src/core/data/local_data/kline_download.py
 
 """
 K线数据下载工具
@@ -141,9 +141,8 @@ from src.core.utils.holiday_fetcher import holiday_manager
 # 下载路径工具
 # ============================================================
 
-def get_download_base_dir(exchange: str) -> str:
-    """获取交易所原始数据下载基础目录"""
-    return os.path.join(ORIGINAL_DATA_ROOT, "new", "d", exchange.lower())
+# get_download_base_dir 统一由 path_utils 提供
+from src.core.data.local_data.path_utils import get_download_base_dir
 
 
 def get_download_filepath(exchange: str, date_str: str) -> str:

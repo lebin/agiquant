@@ -322,7 +322,8 @@ def scan_download_dir_date(exchange: str) -> Optional[str]:
         return last_date
 
     # fallback: 扫描原始下载目录
-    base_dir = os.path.join(settings.DATA_ROOT, "original", "new", "d", exchange)
+    from src.core.data.local_data.path_utils import get_download_base_dir
+    base_dir = get_download_base_dir(exchange)
     if not os.path.exists(base_dir):
         return None
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Zheng Lie Bin <lebin_zheng@foxmail.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# File: src/core/data/kline_convert.py
+# File: src/core/data/local_data/kline_convert.py
 
 """
 K线数据转换与生成工具
@@ -269,9 +269,7 @@ def clear_last_kline_cache():
 # 路径工具
 # ============================================================
 
-def get_download_base_dir(exchange: str) -> str:
-    """原始数据下载根目录"""
-    return os.path.join(ORIGINAL_DATA_ROOT, "new", "d", exchange.lower())
+from src.core.data.local_data.path_utils import get_download_base_dir
 
 
 def get_code_data_dir(exchange: str, sub_dir: str) -> str:

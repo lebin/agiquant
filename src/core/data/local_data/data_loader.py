@@ -18,9 +18,10 @@
 import pandas as pd
 from pathlib import Path
 from datetime import datetime, timedelta
-from typing import Optional, List
+from typing import Optional, List, Tuple
 from src.config.settings import settings
 from src.core.utils.logger import logger
+from src.core.data.local_data.path_utils import parse_symbol
 
 
 class BuiltinDataLoader:
@@ -29,12 +30,15 @@ class BuiltinDataLoader:
     def __init__(self):
         """初始化数据加载器"""
         self.data_root = Path(settings.DATA_ROOT).expanduser()
-        self._cache = {}
+        # 缓存格式: {cache_key: (df, file_mtime)}
+        # file_mtime 用于检测文件更新，自动使缓存失效
+        self._cache: dict = {}
 
     def load_data(self, symbol: str, frequency: str = "1d",
                   start_time: Optional[str] = None,
                   end_time: Optional[str] = None,
-                  fields: Optional[List[str]] = None) -> pd.DataFrame:
+                  fields: Optional[List[str]] = None,
+                  force_reload: bool = False) -> pd.DataFrame:
         """
         加载原始K线数据
 
@@ -47,16 +51,55 @@ class BuiltinDataLoader:
             start_time: 开始时间
             end_time: 结束时间
             fields: 需要的字段
+            force_reload: 强制重新加载（跳过缓存）
 
         Returns:
             原始K线DataFrame，数据不存在时返回空DataFrame
         """
         cache_key = f"{symbol}_{frequency}"
-        if cache_key not in self._cache:
-            df = self._load(symbol, frequency)
-            self._cache[cache_key] = df
+        if force_reload:
+            self._cache.pop(cache_key, None)
 
-        df = self._cache[cache_key].copy()
+        cached = self._cache.get(cache_key)
+        if cached is not None:
+            df, mtime = cached
+            # 检查文件是否被更新（mtime 变化则缓存失效）
+            file_path = self._find_data_file(symbol, frequency)
+            if file_path and file_path.exists():
+                current_mtime = file_path.stat().st_mtime
+                if current_mtime > mtime:
+                    self._cache.pop(cache_key, None)
+                else:
+                    df = df.copy()
+                    return self._filter_dataframe(df, start_time, end_time, fields)
+            else:
+                # 文件已被删除，清除缓存
+                self._cache.pop(cache_key, None)
+
+        df = self._load(symbol, frequency)
+        file_path = self._find_data_file(symbol, frequency)
+        mtime = file_path.stat().st_mtime if file_path and file_path.exists() else 0
+        self._cache[cache_key] = (df, mtime)
+        return self._filter_dataframe(df.copy(), start_time, end_time, fields)
+
+    def _filter_dataframe(self, df: pd.DataFrame,
+                          start_time: Optional[str],
+                          end_time: Optional[str],
+                          fields: Optional[List[str]]) -> pd.DataFrame:
+        """对已加载的 DataFrame 按时间和字段过滤"""
+        if df.empty:
+            return df
+
+        if start_time:
+            df = df[df.index >= pd.to_datetime(start_time)]
+        if end_time:
+            df = df[df.index <= pd.to_datetime(end_time)]
+
+        if fields:
+            available_fields = [f for f in fields if f in df.columns]
+            df = df[available_fields]
+
+        return df
 
         if df.empty:
             return df
@@ -95,7 +138,7 @@ class BuiltinDataLoader:
           因本地数据文件统一使用月份编号命名（jm09_d.csv 而非 jm2609_d.csv）
         """
         import re as _re
-        parsed = self._parse_symbol(symbol)
+        parsed = parse_symbol(symbol)
         if not parsed:
             return None
 
@@ -147,59 +190,6 @@ class BuiltinDataLoader:
             pass
         return None
 
-    def _parse_symbol(self, symbol: str) -> Optional[dict]:
-        """解析品种代码（子目录大小写依据交易所约定自动检测，不硬编码）"""
-        # 防御：zs_ 前缀无后缀时自动补全 .IDX
-        # （如 zs_000001 → zs_000001.IDX，确保调用方未标准化时也能正常工作）
-        if '.' not in symbol:
-            if symbol.startswith('zs_'):
-                symbol = f"{symbol}.IDX"
-            else:
-                return None
-
-        code, exchange = symbol.split('.')
-        exchange = exchange.upper()
-
-        exchange_map = {
-            'SH': 'sse', 'SZ': 'szse', 'BJ': 'bse',
-            'SHFE': 'shfe', 'DCE': 'dce', 'CZCE': 'czce',
-            'CFFEX': 'cffex', 'INE': 'ine', 'GFEX': 'gfex',
-            # 实际使用的交易所后缀
-            'SSE': 'sse', 'SZSE': 'szse', 'BSE': 'bse',
-            # 指数
-            'IDX': 'idx',
-        }
-        exchange_dir = exchange_map.get(exchange, exchange.lower())
-
-        import re
-        sub_dir = re.sub(r'\d+', '', code)
-        # 股票类交易所：子目录为代码前3位
-        _STOCK_EXCHANGES = {'SH', 'SZ', 'BJ', 'SSE', 'SZSE', 'BSE'}
-        # 期货类交易所（列表仅用于识别是否为期货，大小写约定由 SymbolRegistry 动态提供）
-        _FUTURE_EXCHANGES = {'SHFE', 'DCE', 'CZCE', 'CFFEX', 'INE', 'GFEX'}
-        # 指数：子目录取代码前4位（如 zs_000001 → zs_0）
-        if exchange == 'IDX':
-            sub_dir = code[:4]
-        elif exchange in _STOCK_EXCHANGES:
-            sub_dir = code[:3]
-        elif exchange in _FUTURE_EXCHANGES:
-            # 从 SymbolRegistry 获取该交易所的品种代码大小写约定（基于文件系统自动检测）
-            try:
-                from src.core.utils.symbol_registry import SymbolRegistry
-                reg = SymbolRegistry()
-                if reg.is_exchange_uppercase(exchange):
-                    sub_dir = sub_dir.upper()
-                else:
-                    sub_dir = sub_dir.lower()
-            except Exception:
-                # 回退：根据交易所名推断（CZCE/CFFEX 大写，其余小写）
-                if exchange in ('CZCE', 'CFFEX'):
-                    sub_dir = sub_dir.upper()
-                else:
-                    sub_dir = sub_dir.lower()
-
-        return {'exchange': exchange_dir, 'sub_dir': sub_dir, 'code': code}
-
     def _load_from_file(self, file_path: Path) -> pd.DataFrame:
         """从CSV文件加载数据"""
         df = pd.read_csv(file_path, encoding='utf-8')
@@ -226,6 +216,20 @@ class BuiltinDataLoader:
 
         for col in ['open', 'high', 'low', 'close']:
             if col not in df.columns:
-                df[col] = df.get('close', 0)
+                if 'close' in df.columns:
+                    fill_val = df['close']
+                else:
+                    fill_val = 0
+                    if col == 'close':
+                        logger.warning(f"close 列缺失，填充为0: {file_path}")
+                    else:
+                        logger.warning(f"{col} 列缺失，用0填充: {file_path}")
+                if col != 'close' and 'close' not in df.columns:
+                    logger.warning(f"{col} 列缺失且无close列，填充为0: {file_path}")
+                    df[col] = 0
+                else:
+                    if col != 'close':
+                        logger.warning(f"{col} 列缺失，用close列填充: {file_path}")
+                    df[col] = fill_val
 
         return df
