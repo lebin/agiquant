@@ -68,17 +68,6 @@ EXCHANGE_MAP = {
     "GFEX": "gfex",    # 广州期货交易所
 }
 
-# 交易单位枚举映射（合约乘数 -> TradeUnit）
-MULTIPLIER_TO_TRADE_UNIT = {
-    1: "TON1", 3: "TON3", 5: "TON5", 10: "TON10",
-    15: "TON15", 16: "TON16", 20: "TON20", 30: "TON30",
-    40: "TON40", 50: "TON50", 60: "TON60", 100: "TON100",
-    200: "P200", 300: "P300", 500: "SHEET500",
-    1000: "G1000", 10000: "BY10000", 20000: "BY20000",
-    90: "CM90",
-}
-
-
 # ==================== openctp DC API 客户端 ====================
 
 class OpenCtpDCClient:
@@ -217,6 +206,58 @@ def extract_base_product(instrument_id: str) -> str:
     return re.sub(r'\d+$', '', instrument_id)
 
 
+def _resolve_trade_unit(product_code: str, volume_multiple: int) -> str:
+    """
+    生成交易单位字符串，优先保留现有CSV中的前缀。
+
+    不写死任何品种的映射。从现有 future_config.csv 中读取该品种的
+    交易单位前缀（如 KG、B、P、BY、SHEET 等），与新的合约乘数组合。
+    如果是新品种，默认使用 TON 前缀。
+
+    Args:
+        product_code: 品种代码（大写）
+        volume_multiple: openctp 返回的合约乘数
+
+    Returns:
+        交易单位字符串，如 'TON10', 'KG15', 'P300'
+    """
+    prefix = _get_existing_trade_unit_prefix(product_code)
+    return f"{prefix}{volume_multiple}" if prefix else f"TON{volume_multiple}"
+
+
+def _get_existing_trade_unit_prefix(product_code: str) -> Optional[str]:
+    """
+    从现有 CSV 获取某品种的交易单位前缀。
+
+    例如 AG 的 'KG15' → 返回 'KG', SC 的 'B1000' → 返回 'B'。
+
+    Args:
+        product_code: 品种代码（大写）
+
+    Returns:
+        前缀字符串，或 None（品种不存在或无交易单位）
+    """
+    try:
+        data_root = Path(settings.DATA_ROOT).expanduser()
+        config_path = data_root / "base" / "future_config.csv"
+        if not config_path.exists():
+            return None
+        with open(config_path, 'r', encoding='utf-8') as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                code = (row.get('品种代码') or '').strip().upper()
+                if code == product_code.upper():
+                    tu_str = (row.get('交易单位') or '').strip()
+                    if tu_str:
+                        m = re.match(r'^([A-Za-z]+)', tu_str)
+                        if m:
+                            return m.group(1)
+                    break
+    except Exception:
+        pass
+    return None
+
+
 def parse_instrument(instrument: Dict) -> Optional[Dict]:
     """
     解析单条 openctp DC 合约数据为 agiquant 配置格式
@@ -276,36 +317,9 @@ def parse_instrument(instrument: Dict) -> Optional[Dict]:
     else:
         margin_rate = 0.10
 
-    # 交易单位枚举
-    trade_unit = MULTIPLIER_TO_TRADE_UNIT.get(volume_multiple, f"TON{volume_multiple}")
-
-    # 特殊品种的交易单位修正（KG15 白银, CM90 原木, SHEET500 胶合板等）
-    # 白银 ag 在 SHFE，合约乘数15，报价单位元/千克 -> KG15
-    # 但 MULTIPLIER_TO_TRADE_UNIT 中 15 已经映射为 TON15
-    # 需要通过 product_code 做特殊映射
-    SPECIAL_TRADE_UNITS = {
-        "AG": "KG15",       # 白银 15 千克/手
-        "JD": "KJ10",       # 鸡蛋 10 吨/手（元/500千克）
-        "LH": "TON16",      # 生猪 16 吨/手
-        "LG": "CM90",       # 原木 90 立方米/手
-        "BB": "SHEET500",   # 胶合板 500 张/手
-        "FB": "CM10",       # 纤维板 10 立方米/手
-        "SC": "B1000",      # 原油 1000 桶/手
-        "AU": "G1000",      # 黄金 1000 克/手
-        "PT": "G1000",      # 铂 1000 克/手
-        "PD": "G1000",      # 钯 1000 克/手
-        "TS": "BY20000",    # 2 年国债
-        "TF": "BY10000",    # 5 年国债
-        "T": "BY10000",     # 10 年国债
-        "TL": "BY10000",    # 30 年国债
-        "IF": "P300",       # 沪深300 股指
-        "IH": "P300",       # 上证50 股指
-        "IC": "P200",       # 中证500 股指
-        "IM": "P200",       # 中证1000 股指
-        "EC": "P50",        # 集运指数
-    }
-    if product_code in SPECIAL_TRADE_UNITS:
-        trade_unit = SPECIAL_TRADE_UNITS[product_code]
+    # 交易单位：优先保留现有CSV中的前缀（如KG, B, P等），否则默认TON
+    # 不写死任何品种的映射，通过解析现有CSV的「交易单位」列前缀动态生成
+    trade_unit = _resolve_trade_unit(product_code, volume_multiple)
 
     # 交易所代码映射
     exchange = EXCHANGE_MAP.get(exchange_id, exchange_id.lower())

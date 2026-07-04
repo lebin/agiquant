@@ -223,33 +223,20 @@ class FuturesConfigManager:
 
     def get_contract_multiplier(self, symbol: str) -> int:
         """
-        从 trade_unit 解析合约乘数
+        从 trade_unit 解析合约乘数（动态解析，不写死任何品种）。
 
-        TradeUnit 枚举映射表：
-            TON1: 1, TON3: 3, TON5: 5, TON10: 10, TON15: 15,
-            TON16: 16, TON20: 20, TON30: 30, TON40: 40, TON50: 50,
-            TON60: 60, TON100: 100, KJ10: 10, KG15: 15,
-            G1000: 1000, B1000: 1000, CM10: 10, CM90: 90,
-            SHEET500: 500, P50: 50, P200: 200, P300: 300,
-            BY10000: 10000, BY20000: 20000, S100: 100
+        依赖 data/base/future_config.csv 中的「交易单位」列，
+        使用 parse_trade_unit_str 提取数字部分。
 
         Args:
             symbol: 完整合约代码
 
         Returns:
-            合约乘数（默认 10）
+            合约乘数（无法解析时默认 10）
         """
+        from src.core.data.local_data.kline_convert import parse_trade_unit_str
         trade_unit = self.get_trade_unit(symbol)
-
-        trade_unit_map = {
-            'TON1': 1, 'TON3': 3, 'TON5': 5, 'TON10': 10, 'TON15': 15,
-            'TON16': 16, 'TON20': 20, 'TON30': 30, 'TON40': 40, 'TON50': 50,
-            'TON60': 60, 'TON100': 100, 'KJ10': 10, 'KG15': 15,
-            'G1000': 1000, 'B1000': 1000, 'CM10': 10, 'CM90': 90,
-            'SHEET500': 500, 'P50': 50, 'P200': 200, 'P300': 300,
-            'BY10000': 10000, 'BY20000': 20000, 'S100': 100,
-        }
-        return trade_unit_map.get(trade_unit, 10)
+        return parse_trade_unit_str(trade_unit) if trade_unit else 10
 
     # ==================== 回测专用接口 ====================
 

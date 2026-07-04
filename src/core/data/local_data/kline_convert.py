@@ -77,27 +77,59 @@ INE_PRODUCT_CODES = {"SC", "NR", "LU", "BC", "EC"}
 # 期货合约代码模式（用于CFFEX校验，对应 Java CommConstant.FUTURE_PATTERN）
 FUTURE_PATTERN = re.compile(r'^[A-Za-z]+\d+$')
 
-# 交易单位映射 (每手数量)
-TRADE_UNITS = {
-    "a": 10, "b": 10, "bb": 500, "c": 10, "cs": 10,
-    "eb": 5, "eg": 10, "fb": 10, "i": 100, "j": 100,
-    "jd": 10, "jm": 60, "l": 5, "lh": 16, "m": 10,
-    "p": 10, "pg": 20, "pp": 5, "rr": 10, "y": 10,
-    "CF": 5, "CJ": 5, "CY": 5, "FG": 20, "JR": 20,
-    "LR": 20, "MA": 10, "OI": 10, "PF": 5, "PK": 5,
-    "PM": 50, "PX": 5, "RI": 20, "RM": 10, "RS": 10,
-    "SA": 20, "SF": 5, "SH": 20, "SM": 5, "SR": 10,
-    "TA": 5, "UR": 20, "WH": 20, "ZC": 100,
-    "cu": 5, "al": 5, "zn": 5, "pb": 5, "ni": 1,
-    "sn": 1, "au": 1000, "ag": 15, "rb": 10, "wr": 10,
-    "hc": 10, "ss": 5, "bu": 10, "ru": 10, "sp": 10,
-    "fu": 10, "ao": 20, "br": 5,
-    "sc": 1000, "lu": 10, "nr": 10, "bc": 5, "ec": 1,
-    "IC": 200, "IF": 300, "IH": 300, "IM": 200,
-    "T": 10000, "TF": 10000, "TL": 10000, "TS": 20000,
-    "lc": 1, "si": 5,
-    "AP": 10, "PR": 15, "PL": 20,
-}
+def parse_trade_unit_str(tu_str: str) -> int:
+    """
+    解析交易单位字符串，提取合约乘数。
+
+    从 future_config.csv 的「交易单位」列读取，
+    如 'TON50' → 50, 'KG15' → 15, 'P300' → 300, 'BY10000' → 10000。
+
+    Args:
+        tu_str: 交易单位字符串，如 'TON50', 'KG15', 'B1000'
+
+    Returns:
+        合约乘数（每手基础单位数量）
+    """
+    if not tu_str or not isinstance(tu_str, str):
+        return 1
+    m = re.search(r'(\d+)$', tu_str.strip())
+    return int(m.group(1)) if m else 1
+
+
+def _load_trade_units_from_csv() -> Dict[str, int]:
+    """
+    从 data/base/future_config.csv 加载品种代码 → 合约乘数映射。
+
+    不写死任何品种的乘数，全部动态从 CSV 计算。
+    """
+    import csv as _csv
+    config_path = Path(settings.DATA_ROOT).expanduser() / "base" / "future_config.csv"
+    result: Dict[str, int] = {}
+    if not config_path.exists():
+        logger.warning(f"期货配置文件不存在: {config_path}")
+        return result
+    try:
+        with open(config_path, 'r', encoding='utf-8') as f:
+            reader = _csv.DictReader(f)
+            for row in reader:
+                code = (row.get('品种代码') or '').strip().upper()
+                tu_str = (row.get('交易单位') or '').strip()
+                if code and tu_str:
+                    result[code] = parse_trade_unit_str(tu_str)
+        logger.info(f"从CSV加载合约乘数: {len(result)} 个品种")
+    except Exception as e:
+        logger.warning(f"加载合约乘数失败: {e}")
+    return result
+
+
+# 模块级缓存
+_TRADE_UNIT_CACHE: Optional[Dict[str, int]] = None
+
+
+def invalidate_trade_unit_cache():
+    """清除合约乘数缓存（CSV变更后调用）"""
+    global _TRADE_UNIT_CACHE
+    _TRADE_UNIT_CACHE = None
 
 
 # ============================================================
@@ -417,9 +449,23 @@ def get_delivery_info(code: str) -> Tuple[Optional[int], Optional[int]]:
 
 
 def get_trade_unit(code: str) -> int:
-    """获取交易单位（每手数量）"""
-    product = get_product_code(code)
-    return TRADE_UNITS.get(product, 1)
+    """
+    获取合约乘数（每手对应多少基础单位）。
+
+    - 期货：从 data/base/future_config.csv 读取交易单位并解析。
+    - 股票/基金：默认 100 股/手。
+    """
+    global _TRADE_UNIT_CACHE
+    # 去除交易所后缀（如 .SHFE、.DCE）
+    if '.' in code:
+        code = code.split('.', 1)[0]
+    product = get_product_code(code).upper()
+    if _TRADE_UNIT_CACHE is None:
+        _TRADE_UNIT_CACHE = _load_trade_units_from_csv()
+    if product in _TRADE_UNIT_CACHE:
+        return _TRADE_UNIT_CACHE[product]
+    # 非期货品种（股票、基金等）默认 100 股/手
+    return 100
 
 
 def estimate_kline_amount(df: pd.DataFrame, symbol: str = None) -> pd.Series:

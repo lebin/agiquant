@@ -427,9 +427,9 @@ class TestKlineConvertUtils:
         assert get_trade_unit('sc2503') == 1000
 
     def test_get_trade_unit_unknown(self):
-        """p1: 未知品种默认交易单位为1"""
+        """p1: 未知品种（股票/基金）默认 100 股/手"""
         from src.core.data.local_data.kline_convert import get_trade_unit
-        assert get_trade_unit('UNKNOWN') == 1
+        assert get_trade_unit('UNKNOWN') == 100
 
     def test_get_price_scale(self):
         """p0: 获取价格精度"""
