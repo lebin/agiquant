@@ -175,17 +175,21 @@ class Quotation(Kline):
             KlineCalculateUtils.calculateAndUpdateChangeValue(q)
             KlineCalculateUtils.calculateAndUpdateVibrateValue(q)
         """
-        # 涨跌
+        # 涨跌（Java: preClose==null||<=0 时用 open 做分母）
         self.change_value = self.close - self.pre_close
-        self.change_rate = _calc_rate(self.change_value, self.pre_close)
+        if self.open > 0:
+            _denom = self.pre_close if self.pre_close > 0 else self.open
+            self.change_rate = _calc_rate(self.change_value, _denom)
+        else:
+            self.change_rate = ZERO
         
         # 均价涨跌
         self.avg_change_value = self.average - self.pre_average
         self.avg_change_rate = _calc_rate(self.avg_change_value, self.pre_average)
         
-        # 振动
+        # 振动（Java: vibrateRate = vibrateValue / open）
         self.vibrate_value = self.highest - self.lowest
-        self.vibrate_rate = _calc_rate(self.vibrate_value, self.pre_close)
+        self.vibrate_rate = _calc_rate(self.vibrate_value, self.open)
         
         # 中间价
         hl = self.highest + self.lowest
@@ -209,13 +213,14 @@ class Quotation(Kline):
         """
         计算均价 = 成交金额 / (成交量 * 股数换算)
         
-        对应 Java: KlineCalculateUtils.calculateAveragePrice(q)
+        对应 Java: KlineCalculateUtils.calculateAveragePrice(q, TradeUnit.S100)
+        Java: average = turnoverAmount / (turnoverVolume * unit.getQuantity())，精度按 scale
         """
         tv = self.turnover_volume
         if tv > 0:
-            # 对于股票/ETF，成交量单位是手，需要换算
+            # 股票/ETF: unit=S100(100股/手), volume 单位是手
             self.average = (self.turnover_amount / (tv * YB)).quantize(
-                Decimal("0.000001"), ROUND_HALF_UP
+                Decimal("0.01"), ROUND_HALF_UP  # scale=2（与Java getScale(stock)一致）
             )
     
     def compute_holding_info_by_turnover_rate(self):

@@ -236,26 +236,12 @@ _last_kline_loaded: set = set()
 
 
 def _load_last_klines(exchange: str):
-    """加载指定交易所的最后K线收盘价缓存"""
-    if exchange in _last_kline_loaded:
-        return
-    _last_kline_loaded.add(exchange)
-    # 优先从 last 目录加载
-    last_file = get_last_data_filepath(exchange)
-    if os.path.exists(last_file):
-        try:
-            df = pd.read_csv(last_file, encoding='utf-8')
-            if '代码' in df.columns and '收盘' in df.columns:
-                for _, row in df.iterrows():
-                    code = str(row['代码'])
-                    close = _safe_float(row['收盘'])
-                    if close > 0:
-                        _last_kline_cache[f"{exchange}:{code}"] = close
-            return
-        except Exception as e:
-            logger.debug(f"加载最后K线缓存失败: {e}")
-    # fallback: 从 code 目录加载
-    _load_last_klines_from_code_dir(exchange)
+    """加载指定交易所的最后K线收盘价缓存
+    
+    转换过程中不预加载缓存（CSV最后一行是最终状态，不适合历史处理）。
+    缓存由 _build_kline_dict 中的 add_last_close_to_cache 增量构建。
+    """
+    pass  # 不预加载，由转换过程增量构建
 
 
 def _load_last_klines_from_code_dir(exchange: str):
@@ -1138,23 +1124,34 @@ def _build_kline_dict(date_str: str, exchange: str, code: str,
         except (ValueError, TypeError):
             pass
 
-    # 均价：使用结算价（对应 Java average），若无法获取则用 (O+H+L+C)/4
-    # Java 中 average = isBlankOrZero(cols.get(8)) ? open : cols.get(8)
+    # 均价：使用结算价（对应 Java average），若无法获取则用 open 回退
+    # Java: String average = isBlankOrZero(cols.get(8)) ? open : cols.get(8);
     avg = average_v
     if avg <= 0:
-        avg = (open_v + high_v + low_v + close_v) / 4
-    avg = round(avg, 4)
+        avg = open_v  # Java 中均价为0时回退到开盘价，而非(O+H+L+C)/4
+
     scale = get_price_scale(exchange, code)
+    avg = round(avg, scale)
 
     # 从缓存获取上一交易日收盘价（用于前收）
     cached_close = get_last_close(exchange, code)
     if not cached_close or cached_close <= 0:
         cached_close = None
 
-    # 前均 = 前结算价（数据源提供），若为空则用缓存收盘价兜底
-    pre_avg_v = pre_settle_v if pre_settle_v > 0 else (cached_close or 0)
-    # 前收 = 优先用缓存中上一交易日收盘价，回退到前结算价
+    # 前收回退逻辑（对齐 Java KlineCalculateUtils.updatePreCloseAndPreAverage）
+    # Java:
+    #   if(preClose == null || preClose == 0) {
+    #     if(preAverage != null && preAverage > 0) preClose = preAverage;
+    #     else preClose = open;
+    #   }
+    #   if(preAverage == null || preAverage == 0) preAverage = preClose;
+    #
+    # 即：preClose 优先用缓存收盘价，其次用前结算价，最后用开盘价
+    # preAverage 优先用前结算价，其次用缓存收盘价，最后用 preClose
     pre_close_v = cached_close or pre_settle_v
+    if pre_close_v <= 0:
+        pre_close_v = open_v
+    pre_avg_v = pre_settle_v if pre_settle_v > 0 else (cached_close or pre_close_v)
 
     k = {
         "日期": date_str,
@@ -1193,10 +1190,27 @@ def _build_kline_dict(date_str: str, exchange: str, code: str,
         k["均价涨跌"] = round(k["平均"] - k["前均"], scale)
         k["均价涨跌幅度"] = round(k["均价涨跌"] / pre_avg_v, 6)
 
-    # 振动 = 最高 - 最低；振动幅度 = 振动 / 开盘
+    # 振动 = 最高 - 最低；振动幅度 = 振动 / 开盘价
+    # Java: vibrateRate = vibrateValue / open （对齐 KlineCalculateUtils.calculateAndUpdateVibrateValue）
     k["振动价格"] = round(k["最高"] - k["最低"], scale)
     if open_v > 0:
         k["振动幅度"] = round(k["振动价格"] / open_v, 6)
+
+    # 换手率（对齐 Java KlineCalculateUtils.calculateTurnoverRate）
+    # Java: if(holdingChange >= 0) holding = holdingVolume;
+    #        else holding = holdingVolume - holdingChange;  // 负仓差时回退到前日持仓
+    #        turnoverRate = turnoverVolume / holding;
+    if vol_v > 0 and oi_v > 0:
+        if oi_c_v >= 0:
+            holding = oi_v
+        else:
+            holding = oi_v - oi_c_v  # 负仓差 → 前日持仓量 = 当前持仓 - 仓差
+        if holding > 0:
+            k["换手率"] = round(vol_v / holding, 6)
+        else:
+            k["换手率"] = 0.0
+    else:
+        k["换手率"] = 0.0
 
     # 交易单位（用于成交金额/持仓市值换算）
     unit = get_trade_unit(code)
