@@ -30,12 +30,14 @@
 - **本地K线数据管理**：支持自动下载、智能更新（交易日按早间/晚间策略增量、强制全量）
 
 ### 📈 策略体系
-- **20个核心量化策略**：趋势跟随、趋势反转、双底、突破、顶部/底部反转、衰竭缺口、50%回调、成交量确认、单底、三底、百分比买卖、三星期规则、5/7点规则、新高/新低追市、最安全买卖点、快速市场价位、江恩时间周期、江恩角度线、波动法则/共振
+- **V9.5策略体系**：做多7规则 + 做空4规则 + 成交量确认 + 市场强弱4阶段
+- **13个V9.5策略**：老底支撑买入、趋势确认买入、突破回调买入、突破追击、50%回撤买入、双底买入、衰竭缺口买入、老顶阻力卖出、趋势确认卖出、突破追空、涨停反转做空、市场强弱策略、成交量确认策略
+- **20个核心量化策略**：趋势跟随、趋势反转、双底、突破、顶部/底部反转、衰竭缺口、50%回调、成交量确认等
 - **在线策略开发工坊**：基于 Monaco Editor（VS Code 同款），支持在线编写、调试、保存、部署自定义策略
 - **多策略组合运行**：并行模式/投票模式/主从模式/分层组合
 - **策略热部署**：无需重启服务，代码即时生效
 - **策略导出**：支持导出为 JSON/Backtrader/vnpy/miniQMT 兼容格式
-- **策略模板库**：基于20个内置策略快速创建实例
+- **策略模板库**：基于内置策略快速创建实例
 
 ### 🔬 因子与指标库
 - **33个内置因子**：技术面17个（RSI/MACD/BOLL/KDJ/ADX/ATR/CCI/DMI/TRIX/PSY/MOMENTUM/MFI/OBV/VOL_RATIO/BB_WIDTH/Aroon/BIAS）+ 基本面16个（PE/PB/ROE/ROA/成长/规模等）
@@ -45,17 +47,18 @@
 
 ### ⚙️ 回测与优化
 - **双回测引擎**：VectorBT向量化回测（极速）+ 事件驱动回测（精准）
+- **V9.5回测集成**：EventDrivenEngine + TradePipeline风控全链路
 - **组合回测**：等权重/信号加权/风险平价/最大夏普四种权重策略
 - **17种K线周期支持**
 - **参数优化**：Optuna贝叶斯优化 + 网格搜索
 - **回测结果可视化**：收益曲线/回撤曲线/月度热力图/持仓变化/收益分布
-- **专业指标**：总收益/年化收益/夏普比率/最大回撤/胜率/盈亏比/VaR/CVaR/索提诺比率/卡玛比率
+- **净值曲线图**：CLI生成PNG格式净值曲线图（回测/仿真/实盘）
+- **专业指标**：总收益/年化收益/夏普比率/索提诺比率/卡玛比率/最大回撤/胜率/盈亏比/期望值/盈利因子
 
 ### 🛡️ 风控体系
-- **6种风控规则**：仓位限制/单笔最大金额/每日最大亏损/交易频率限制/黑名单/止损止盈
+- **22个V9.5风控模块**：N值引擎/江恩点数换算/Tick合规/市场隔离/波动率计算/动态仓位/跳空检测/熔断引擎/加仓管理/反转头寸/月度频率/静默期/提现管理/盈亏比筛选/板块敞口/备选池/绩效雷达/极端事件等
 - **4级熔断机制**：预警/限制/暂停/紧急
-- **4种熔断类型**：价格涨跌幅/亏损/回撤/仓位
-- **乐观锁并发控制**：防止规则冲突
+- **交易管道**：月度频率→熔断→跳空→闸门→N值仓位→Tick合规→下单
 - **实时监控面板**：总持仓/风险敞口/今日盈亏/预警列表
 - **风控日志**：全追溯
 
@@ -95,8 +98,8 @@
 - **审计日志**：全操作追溯
 
 ### 📱 多端支持
-- **Web控制台**：Vue 3 + Element Plus，35个功能页面
-- **命令行工具**：agiquant（服务管理）+ agiquant-cli（行情/K线/回测查询）
+- **Web控制台**：Vue 3 + Element Plus，58个功能页面
+- **CLI命令行工具**：12个命令（数据查询/策略回测/报表管理/配置管理/交易管理）
 - **移动端H5**：响应式设计，自适应手机/平板
 - **uni-app**：App/小程序跨端框架（预留）
 
@@ -256,16 +259,38 @@ cd ../..
 ### CLI 命令行工具
 
 ```bash
-# 行情查询
-./sh/agiquant-cli.sh quote rb    # 查询螺纹钢实时行情
-./sh/agiquant-cli.sh quote jm    # 查询焦煤实时行情
+# 数据查询
+python -m src.cli kline --symbol rb2510.SHFE -n 10      # K线数据
+python -m src.cli quote --symbols AU2506.SHFE            # 实时行情
 
-# K线查询
-./sh/agiquant-cli.sh kline rb 1d 100   # 螺纹钢日线最近100条
-./sh/agiquant-cli.sh kline jm 15m 50   # 焦煤15分钟线最近50条
+# 策略回测
+python -m src.cli backtest --strategy s_v95_long_rule1_support --symbol rb2501 --start 2025-01-01 --end 2025-12-31
+python -m src.cli backtest --list                        # 列出所有V9.5策略
+python -m src.cli backtest --chart <task_id>             # 生成净值曲线图
 
-# 品种搜索
-./sh/agiquant-cli.sh search 螺纹    # 搜索品种
+# 报表管理
+python -m src.cli report summary                         # 回测汇总统计
+python -m src.cli report trades --symbol rb2501          # 交易明细查询
+python -m src.cli report performance                     # 账户绩效报告
+
+# 配置管理
+python -m src.cli config show                            # 系统配置概览
+python -m src.cli config list                            # 系统参数列表
+python -m src.cli config exchange                        # 交易所配置（88个品种）
+
+# 交易管理
+python -m src.cli trade plan list                        # 交易计划列表
+python -m src.cli trade plan create --name "测试" --mode simulation --capital 100000
+python -m src.cli trade sim start --strategy <id> --symbol rb2501
+python -m src.cli trade sim chart <plan_id>              # 生成净值曲线图
+python -m src.cli trade signal list                      # 待审批信号列表
+python -m src.cli trade scheduler status                 # 调度器状态
+
+# 系统管理
+python -m src.cli data --task future_kline               # 期货K线下载
+python -m src.cli position list                          # 持仓列表
+python -m src.cli order list                             # 订单列表
+python -m src.cli risk status                            # 风控状态
 ```
 
 ### 工具脚本
@@ -275,30 +300,23 @@ cd ../..
 ```
 
 
-## 📊 核心策略列表（20个江恩策略）
+## 📊 V9.5策略列表（13个江恩策略）
 
-| 编号 | 策略名称 | 类型 | 触发频率 | 适用市场 |
-|------|----------|------|----------|----------|
-| S01 | TrendFollowStrategy | 趋势跟随 | 每日检查 | 期货、股票 |
-| S02 | TrendReversalStrategy | 趋势反转 | 每日检查 | 期货、股票 |
-| S03 | DoubleBottomStrategy | 双底交易 | 每日检查 | 期货、股票 |
-| S04 | BreakoutStrategy | 突破策略 | 每日检查 | 期货、股票 |
-| S05 | RDPTopStrategy | 顶部反转 | 每日检查 | 期货、股票 |
-| S06 | RDPBottomStrategy | 底部反转 | 每日检查 | 期货、股票 |
-| S07 | ExhaustionGapStrategy | 衰竭缺口 | 每日检查 | 期货、股票 |
-| S08 | FiftyPercentRetracementStrategy | 50%回调 | 每日检查 | 期货、股票 |
-| S09 | VolumeConfirmationStrategy | 成交量确认 | 过滤信号 | 所有市场 |
-| S10 | GannTimeCycleStrategy | 江恩时间周期 | 每日检查 | 期货、股票 |
-| S11 | GannAnglesStrategy | 江恩角度线 | 每日检查 | 期货、股票 |
-| S12 | SingleBottomStrategy | 单底买入 | 每日检查 | 期货、股票 |
-| S13 | TripleBottomStrategy | 三底买入 | 每日检查 | 期货、股票 |
-| S14 | PercentageRetracementStrategy | 百分比买卖 | 每日检查 | 期货、股票 |
-| S15 | ThreeWeekRuleStrategy | 三星期规则 | 每周检查 | 期货、股票 |
-| S16 | FiveSevenPointStrategy | 5/7点规则 | 每日检查 | 期货、股票 |
-| S17 | NewHighLowStrategy | 新高/新低追市 | 每日检查 | 期货、股票 |
-| S18 | SafestEntryStrategy | 最安全买卖点 | 每日检查 | 期货、股票 |
-| S19 | FastMarketStrategy | 快速市场价位 | 每日检查 | 期货、股票 |
-| S20 | ResonanceStrategy | 波动法则/共振 | 每日检查 | 期货、股票 |
+| 编号 | 策略ID | 策略名称 | 类型 |
+|------|--------|----------|------|
+| L1 | s_v95_long_rule1_support | 江恩做多-老底支撑买入 | 做多 |
+| L2 | s_v95_long_rule2_trend | 江恩做多-趋势确认买入 | 做多 |
+| L3 | s_v95_long_rule3_safest | 江恩做多-突破回调买入 | 做多 |
+| L4 | s_v95_long_rule6_breakout | 江恩做多-突破追击 | 做多 |
+| L5 | s_v95_long_rule7_fifty | 江恩做多-50%回撤买入 | 做多 |
+| L6 | s_v95_long_rule8_double | 江恩做多-双底买入 | 做多 |
+| L7 | s_v95_long_rule9_exhaustion | 江恩做多-衰竭缺口买入 | 做多 |
+| S1 | s_v95_short_rule1_resistance | 江恩做空-老顶阻力卖出 | 做空 |
+| S2 | s_v95_short_rule2_trend | 江恩做空-趋势确认卖出 | 做空 |
+| S3 | s_v95_short_rule6_breakdown | 江恩做空-突破追空 | 做空 |
+| S4 | s_v95_short_rule10_limit_up | 江恩做空-涨停反转做空 | 做空 |
+| A1 | s_v95_market_strength | 市场强弱4阶段策略 | 辅助 |
+| A2 | s_v95_volume_confirm | 成交量确认策略 | 辅助 |
 
 
 ## 🖥️ 前端功能页面

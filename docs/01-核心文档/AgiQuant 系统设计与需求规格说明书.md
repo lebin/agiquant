@@ -358,7 +358,38 @@ SQLAlchemy ORM
 └──────────────────────────┘
         ↓
 外部行情源 / 交易柜台
+
+CLI命令行工具 (python -m src.cli)
+├─ 数据查询 (kline/quote)
+├─ 策略回测 (backtest + 净值曲线图)
+├─ 报表管理 (report summary/trades/performance)
+├─ 配置管理 (config show/list/get/set/exchange)
+├─ 交易管理 (trade plan/sim/signal/scheduler)
+└─ 系统管理 (data/position/order/risk)
 ```
+
+### 5.4 CLI命令行工具
+
+AgiQuant提供完整的CLI命令行工具，支持无Web界面的独立操作：
+
+| 命令类别 | 命令 | 功能说明 |
+|---------|------|---------|
+| 数据查询 | `kline` | K线历史数据查询 |
+| | `quote` | 实时行情查询 |
+| 策略回测 | `backtest` | V9.5策略回测（支持净值曲线图） |
+| 报表管理 | `report summary` | 回测汇总统计（专业量化指标） |
+| | `report trades` | 交易明细查询 |
+| | `report performance` | 账户绩效报告 |
+| 配置管理 | `config show` | 系统配置概览 |
+| | `config exchange` | 交易所配置（88个品种） |
+| 交易管理 | `trade plan` | 交易计划管理（创建/启动/暂停/停止） |
+| | `trade sim` | 仿真交易管理（启动/状态/净值曲线图） |
+| | `trade signal` | 交易信号审批（LIVE_MANUAL模式） |
+| | `trade scheduler` | 调度器管理 |
+| 系统管理 | `data` | 数据下载与更新 |
+| | `position` | 持仓查询 |
+| | `order` | 订单查询 |
+| | `risk` | 风控状态查询 |
 
 ---
 

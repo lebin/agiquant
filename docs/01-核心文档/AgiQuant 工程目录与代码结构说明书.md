@@ -401,7 +401,66 @@ src/
 │   ├── module.py                     # BSQuantizer/Transformer 模块
 │   └── kronos.py                     # KronosTokenizer/Kronos/KronosPredictor
 │
+├── cli/                              # ★ CLI命令行工具（12个命令）
+│   ├── __init__.py
+│   ├── __main__.py                   # 模块入口
+│   ├── main.py                       # CLI主入口（子命令注册与分发）
+│   └── commands/                     # 命令实现
+│       ├── backtest.py               # 回测命令（V9.5策略+净值曲线图）
+│       ├── kline.py                  # K线数据查询
+│       ├── quote.py                  # 实时行情查询
+│       ├── data_update.py            # 数据下载与更新
+│       ├── strategy.py               # 策略管理（列表/状态）
+│       ├── position.py               # 持仓查询
+│       ├── order.py                  # 订单查询
+│       ├── risk.py                   # 风控状态查询
+│       ├── report.py                 # 报表管理（汇总/明细/绩效）
+│       ├── config.py                 # 配置管理（参数/数据源/交易所）
+│       └── trade.py                  # 交易管理（计划/仿真/信号/调度器）
+│
 └── main.py                           # ★ 统一入口（FastAPI + Vue3 SPA）
+```
+
+### CLI命令行工具说明
+
+```bash
+# 用法: python -m src.cli <command> [options]
+
+# 数据查询
+agiquant kline --symbol rb2510.SHFE -n 10          # K线数据
+agiquant quote --symbols AU2506.SHFE               # 实时行情
+
+# 策略回测
+agiquant backtest --strategy s_v95_long_rule1_support --symbol rb2501 --start 2025-01-01 --end 2025-12-31
+agiquant backtest --chart <task_id>                 # 生成净值曲线图
+agiquant backtest --list                            # 列出所有V9.5策略
+
+# 报表管理
+agiquant report summary                             # 回测汇总统计
+agiquant report trades --symbol rb2501              # 交易明细查询
+agiquant report performance                         # 账户绩效报告
+
+# 配置管理
+agiquant config show                                # 系统配置概览
+agiquant config list                                # 系统参数列表
+agiquant config exchange                            # 交易所配置
+
+# 交易管理
+agiquant trade plan list                            # 交易计划列表
+agiquant trade plan create --name "测试" --mode simulation --capital 100000
+agiquant trade sim start --strategy <id> --symbol rb2501
+agiquant trade sim chart <plan_id>                  # 生成净值曲线图
+agiquant trade signal list                          # 待审批信号列表
+agiquant trade scheduler status                     # 调度器状态
+
+# 数据管理
+agiquant data --task future_kline                   # 期货K线下载
+agiquant data --task stock_kline                    # 股票K线下载
+
+# 持仓/订单/风控
+agiquant position list                              # 持仓列表
+agiquant order list                                 # 订单列表
+agiquant risk status                                # 风控状态
 ```
 
 

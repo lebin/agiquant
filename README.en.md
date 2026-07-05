@@ -30,12 +30,14 @@ AI Quantitative Trading System Based on Gann Theory
 - **Local K-line data management**: Auto-download, smart incremental update (morning/evening strategies on trading days, forced full update)
 
 ### 📈 Strategy System
-- **20 core quantitative strategies**: Trend Following, Trend Reversal, Double Bottom, Breakout, Top/Bottom Reversal, Exhaustion Gap, 50% Retracement, Volume Confirmation, Single Bottom, Triple Bottom, Percentage Retracement, Three-Week Rule, 5/7 Point Rule, New High/Low Momentum, Safest Entry, Fast Market, Gann Time Cycle, Gann Angles, Resonance/Vibration
-- **Online strategy workshop**: Monaco Editor (same as VS Code) for coding, debugging, saving and deploying custom strategies
-- **Multi-strategy combination**: Parallel / Voting / Master-Slave / Layered modes
-- **Hot deployment**: Code takes effect instantly without restart
-- **Strategy export**: JSON / Backtrader / vnpy / miniQMT compatible formats
-- **Strategy template library**: Quick instance creation from 20 built-in strategies
+- **V9.5 Strategy System**: 7 Long Rules + 4 Short Rules + Volume Confirmation + Market Strength 4-Stage
+- **13 V9.5 Strategies**: Support Buy, Trend Confirmation Buy, Breakout Pullback Buy, Breakout Chase, 50% Retracement Buy, Double Bottom Buy, Exhaustion Gap Buy, Resistance Sell, Trend Confirmation Sell, Breakdown Short, Limit Up Reversal Short, Market Strength, Volume Confirmation
+- **20 Core Quantitative Strategies**: Trend Following, Trend Reversal, Double Bottom, Breakout, Top/Bottom Reversal, Exhaustion Gap, 50% Retracement, Volume Confirmation, etc.
+- **Online Strategy Workshop**: Monaco Editor (same as VS Code) for coding, debugging, saving and deploying custom strategies
+- **Multi-strategy Combination**: Parallel / Voting / Master-Slave / Layered modes
+- **Hot Deployment**: Code takes effect instantly without restart
+- **Strategy Export**: JSON / Backtrader / vnpy / miniQMT compatible formats
+- **Strategy Template Library**: Quick instance creation from built-in strategies
 
 ### 🔬 Factor & Indicator Library
 - **33 built-in factors**: 17 technical (RSI, MACD, BOLL, KDJ, ADX, ATR, CCI, DMI, TRIX, PSY, MOMENTUM, MFI, OBV, VOL_RATIO, BB_WIDTH, Aroon, BIAS) + 16 fundamental (PE, PB, ROE, ROA, Growth, Size, etc.)
@@ -44,20 +46,21 @@ AI Quantitative Trading System Based on Gann Theory
 - **Factor caching**: LRU cache for faster backtesting
 
 ### ⚙️ Backtesting & Optimization
-- **Dual backtesting engines**: VectorBT vectorized (ultra-fast) + Event-driven (precision)
-- **Portfolio backtesting**: Equal weight / Signal-weighted / Risk parity / Max Sharpe
-- **17 K-line periods supported**
-- **Parameter optimization**: Optuna Bayesian optimization + Grid search
+- **Dual Backtesting Engines**: VectorBT vectorized (ultra-fast) + Event-driven (precision)
+- **V9.5 Backtest Integration**: EventDrivenEngine + TradePipeline full risk control chain
+- **Portfolio Backtesting**: Equal weight / Signal-weighted / Risk parity / Max Sharpe
+- **17 K-line Periods Supported**
+- **Parameter Optimization**: Optuna Bayesian optimization + Grid search
 - **Visualization**: Equity curve, drawdown curve, monthly heatmap, position changes, return distribution
-- **Professional metrics**: Total return, annualized return, Sharpe ratio, max drawdown, win rate, P&L ratio, VaR, CVaR, Sortino ratio, Calmar ratio
+- **Equity Curve Charts**: CLI generates PNG format equity curve charts (backtest/simulation/live)
+- **Professional Metrics**: Total return, annualized return, Sharpe ratio, Sortino ratio, Calmar ratio, max drawdown, win rate, P&L ratio, expectancy, profit factor
 
 ### 🛡️ Risk Control
-- **6 risk rules**: Position limits, max per-trade amount, daily loss limit, trade frequency limit, blacklist, stop-loss/take-profit
-- **4-level circuit breaker**: Warning / Restrict / Pause / Emergency
-- **4 circuit breaker types**: Price change / Loss / Drawdown / Position
-- **Optimistic lock concurrency control**: Prevents rule conflicts
-- **Real-time monitoring dashboard**: Total positions, risk exposure, daily P&L, alerts
-- **Full audit trail**
+- **22 V9.5 Risk Modules**: N-Value Engine, Gann Point Calculator, Tick Size Manager, Market Isolation, Volatility Calculator, Dynamic Position Engine, Gap Detector, Circuit Breaker Engine, Pyramid Manager, Reverse Position, Monthly Frequency, Silent Period, Capital Withdrawal, Profit Ratio Checker, Sector Exposure, Reserve Pool, Performance Radar, Extreme Event Handler, etc.
+- **4-Level Circuit Breaker**: Warning / Restrict / Pause / Emergency
+- **Trade Pipeline**: Monthly Frequency → Circuit Breaker → Gap → Gate → N-Value Position → Tick Compliance → Order
+- **Real-time Monitoring Dashboard**: Total positions, risk exposure, daily P&L, alerts
+- **Full Audit Trail**
 
 ### 💹 Trade Execution
 - **8 execution adapters**: TqSdk, CTP (Standard/Test/Mini), miniQMT, MyQuant, Tiger Brokers, Futu, Interactive Brokers, Kuanrui OES
@@ -95,8 +98,8 @@ AI Quantitative Trading System Based on Gann Theory
 - **Audit logging**: Full operation traceability
 
 ### 📱 Multi-Platform
-- **Web Console**: Vue 3 + Element Plus, 35 functional pages
-- **CLI Tools**: agiquant (service management) + agiquant-cli (market/kline/backtest queries)
+- **Web Console**: Vue 3 + Element Plus, 58 functional pages
+- **CLI Command Line Tools**: 12 commands (data query/backtest/reports/config/trade management)
 - **Mobile H5**: Responsive design for phone/tablet
 - **uni-app**: Cross-platform App/Mini Program framework (reserved)
 
@@ -253,19 +256,41 @@ cd ../..
 ./sh/agiquant.sh kline --check   # Check data status only
 ```
 
-### CLI Query Tool
+### CLI Command Line Tools
 
 ```bash
-# Market quotes
-./sh/agiquant-cli.sh quote rb    # Query rebar (螺纹钢) real-time quote
-./sh/agiquant-cli.sh quote jm    # Query coking coal (焦煤) real-time quote
+# Data Query
+python -m src.cli kline --symbol rb2510.SHFE -n 10      # K-line data
+python -m src.cli quote --symbols AU2506.SHFE            # Real-time quotes
 
-# K-line data
-./sh/agiquant-cli.sh kline rb 1d 100   # Rebar daily, latest 100 bars
-./sh/agiquant-cli.sh kline jm 15m 50   # Coking coal 15-min, latest 50 bars
+# Strategy Backtest
+python -m src.cli backtest --strategy s_v95_long_rule1_support --symbol rb2501 --start 2025-01-01 --end 2025-12-31
+python -m src.cli backtest --list                        # List all V9.5 strategies
+python -m src.cli backtest --chart <task_id>             # Generate equity curve chart
 
-# Symbol search
-./sh/agiquant-cli.sh search steel     # Search symbols
+# Report Management
+python -m src.cli report summary                         # Backtest summary statistics
+python -m src.cli report trades --symbol rb2501          # Trade details query
+python -m src.cli report performance                     # Account performance report
+
+# Configuration Management
+python -m src.cli config show                            # System config overview
+python -m src.cli config list                            # System parameters list
+python -m src.cli config exchange                        # Exchange config (88 symbols)
+
+# Trade Management
+python -m src.cli trade plan list                        # Trade plan list
+python -m src.cli trade plan create --name "Test" --mode simulation --capital 100000
+python -m src.cli trade sim start --strategy <id> --symbol rb2501
+python -m src.cli trade sim chart <plan_id>              # Generate equity curve chart
+python -m src.cli trade signal list                      # Pending signal list
+python -m src.cli trade scheduler status                 # Scheduler status
+
+# System Management
+python -m src.cli data --task future_kline               # Futures K-line download
+python -m src.cli position list                          # Position list
+python -m src.cli order list                             # Order list
+python -m src.cli risk status                            # Risk control status
 ```
 
 ### Utility Scripts
@@ -275,30 +300,23 @@ cd ../..
 ```
 
 
-## 📊 Core Strategies
+## 📊 V9.5 Strategy List (13 Gann Strategies)
 
-| ID | Strategy Name | Type | Frequency | Markets |
-|----|---------------|------|-----------|---------|
-| S01 | TrendFollowStrategy | Trend Following | Daily | Futures, Stocks |
-| S02 | TrendReversalStrategy | Trend Reversal | Daily | Futures, Stocks |
-| S03 | DoubleBottomStrategy | Pattern Trading | Daily | Futures, Stocks |
-| S04 | BreakoutStrategy | Breakout | Daily | Futures, Stocks |
-| S05 | RDPTopStrategy | Reversal | Daily | Futures, Stocks |
-| S06 | RDPBottomStrategy | Reversal | Daily | Futures, Stocks |
-| S07 | ExhaustionGapStrategy | Momentum | Daily | Futures, Stocks |
-| S08 | FiftyPercentRetracementStrategy | Retracement | Daily | Futures, Stocks |
-| S09 | VolumeConfirmationStrategy | Filter | Signal Filter | All Markets |
-| S10 | GannTimeCycleStrategy | Time Cycle | Daily | Futures, Stocks |
-| S11 | GannAnglesStrategy | Angles | Daily | Futures, Stocks |
-| S12 | SingleBottomStrategy | Pattern Trading | Daily | Futures, Stocks |
-| S13 | TripleBottomStrategy | Pattern Trading | Daily | Futures, Stocks |
-| S14 | PercentageRetracementStrategy | Retracement | Daily | Futures, Stocks |
-| S15 | ThreeWeekRuleStrategy | Time Rule | Weekly | Futures, Stocks |
-| S16 | FiveSevenPointStrategy | Price Rule | Daily | Futures, Stocks |
-| S17 | NewHighLowStrategy | Momentum | Daily | Futures, Stocks |
-| S18 | SafestEntryStrategy | Entry Point | Daily | Futures, Stocks |
-| S19 | FastMarketStrategy | Market Regime | Daily | Futures, Stocks |
-| S20 | ResonanceStrategy | Multi-Factor | Daily | Futures, Stocks |
+| ID | Strategy ID | Strategy Name | Type |
+|----|-------------|---------------|------|
+| L1 | s_v95_long_rule1_support | Gann Long - Support Buy | Long |
+| L2 | s_v95_long_rule2_trend | Gann Long - Trend Confirmation Buy | Long |
+| L3 | s_v95_long_rule3_safest | Gann Long - Breakout Pullback Buy | Long |
+| L4 | s_v95_long_rule6_breakout | Gann Long - Breakout Chase | Long |
+| L5 | s_v95_long_rule7_fifty | Gann Long - 50% Retracement Buy | Long |
+| L6 | s_v95_long_rule8_double | Gann Long - Double Bottom Buy | Long |
+| L7 | s_v95_long_rule9_exhaustion | Gann Long - Exhaustion Gap Buy | Long |
+| S1 | s_v95_short_rule1_resistance | Gann Short - Resistance Sell | Short |
+| S2 | s_v95_short_rule2_trend | Gann Short - Trend Confirmation Sell | Short |
+| S3 | s_v95_short_rule6_breakdown | Gann Short - Breakdown Short | Short |
+| S4 | s_v95_short_rule10_limit_up | Gann Short - Limit Up Reversal Short | Short |
+| A1 | s_v95_market_strength | Market Strength 4-Stage | Auxiliary |
+| A2 | s_v95_volume_confirm | Volume Confirmation | Auxiliary |
 
 
 ## 🖥️ Frontend Pages

@@ -1587,6 +1587,42 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
+#### 3.21f 回测净值曲线
+
+**接口说明**：获取回测任务的净值曲线数据，用于绘制净值走势图。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/backtest/equity/{task_id}` |
+| **方法** | GET |
+| **认证** | 可选（JWT Token） |
+
+**路径参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `task_id` | string | ✅ | 回测任务ID |
+
+**响应参数**：
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `task_id` | string | 回测任务ID |
+| `symbol` | string | 品种代码 |
+| `strategy_id` | string | 策略ID |
+| `dates` | array | 日期序列 |
+| `equity` | array | 净值序列 |
+| `daily_returns` | array | 每日收益率（%） |
+| `metrics` | object | 关键绩效指标 |
+| `metrics.initial_capital` | float | 初始资金 |
+| `metrics.current_equity` | float | 当前净值 |
+| `metrics.total_return` | float | 总收益率（%） |
+| `metrics.annualized_return` | float | 年化收益率（%） |
+| `metrics.max_drawdown` | float | 最大回撤（%） |
+| `metrics.volatility` | float | 波动率（%） |
+| `metrics.sharpe_ratio` | float | 夏普比率 |
+| `metrics.trading_days` | integer | 交易天数 |
+
 #### 3.22 参数优化
 
 **接口说明**：执行策略参数优化（Optuna引擎）。
@@ -2150,6 +2186,67 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 {
     "status": "ok",
     "version": "5.3.0"
+}
+```
+
+### 七B、仿真/实盘净值曲线 API
+
+#### 3.23f 仿真/实盘净值曲线
+
+**接口说明**：获取仿真或实盘交易计划的净值曲线数据。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/strategy/equity/{plan_id}` |
+| **方法** | GET |
+| **认证** | 可选（JWT Token） |
+
+**路径参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `plan_id` | string | ✅ | 交易计划ID |
+
+**响应参数**：
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `plan_id` | string | 交易计划ID |
+| `plan_name` | string | 计划名称 |
+| `mode` | string | 交易模式（simulation/live_auto/live_manual） |
+| `status` | string | 计划状态 |
+| `dates` | array | 日期序列 |
+| `equity` | array | 净值序列 |
+| `daily_returns` | array | 每日收益率（%） |
+| `metrics` | object | 关键绩效指标 |
+| `metrics.initial_capital` | float | 初始资金 |
+| `metrics.current_equity` | float | 当前净值 |
+| `metrics.total_return` | float | 总收益率（%） |
+| `metrics.annualized_return` | float | 年化收益率（%） |
+| `metrics.max_drawdown` | float | 最大回撤（%） |
+| `metrics.volatility` | float | 波动率（%） |
+| `metrics.trading_days` | integer | 交易天数 |
+
+**响应示例**：
+
+```json
+{
+    "plan_id": "SIM2026070513393305BF66",
+    "plan_name": "仿真-s_v95_long_rule1_support-rb2501",
+    "mode": "simulation",
+    "status": "active",
+    "dates": ["2026-06-05", "2026-06-06", "..."],
+    "equity": [100000, 100500, "..."],
+    "daily_returns": [0.5, "..."],
+    "metrics": {
+        "initial_capital": 100000,
+        "current_equity": 102489,
+        "total_return": 2.49,
+        "annualized_return": 30.2,
+        "max_drawdown": 8.07,
+        "volatility": 14.75,
+        "trading_days": 30
+    }
 }
 ```
 
