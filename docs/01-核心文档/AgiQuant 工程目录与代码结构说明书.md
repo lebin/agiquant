@@ -136,7 +136,9 @@ src/
 │       │   ├── monitor/                # 监控中心/策略/资金/通知/API/系统
 │       │   └── system/                 # 账户/订单/持仓/审计/用户/角色
 │       ├── components/                 # 公共组件
-│       └── styles/                     # 全局样式
+│       ├── styles/                     # 全局样式
+│       └── utils/                      # 工具函数
+│           └── websocket.js           # ★ WebSocket客户端（自动重连/心跳/主题订阅）
 │
 ├── auth/                               # ★ 用户认证模块
 │   ├── __init__.py                     # 模块初始化
@@ -166,7 +168,9 @@ src/
 │   ├── fee_api.py                    # 费用计算 API
 │   ├── account_api.py                # 账户管理 API
 │   ├── market_api.py                 # 行情 API（17种K线周期）
-│   ├── ws_market_api.py              # WebSocket 行情 API
+│   ├── ws_market_api.py              # WebSocket 行情推送 API
+│   ├── ws_trade_api.py               # ★ WebSocket 交易推送 API（信号/订单/持仓）
+│   ├── ws_monitor_api.py             # ★ WebSocket 监控推送 API（风控/策略/通知）
 │   ├── order_api.py                  # 订单管理 API
 │   ├── position_api.py               # 持仓管理 API
 │   ├── risk_api.py                   # 风险管理 API
@@ -226,10 +230,10 @@ src/
 │   │       ├── main_future.py        # 主力合约管理
 │   │       └── equity_update.py      # 分红送股更新
 │   │
-│   ├── backtest/                     # 回测层（11个文件）
+│   ├── backtest/                     # 回测层（12个文件）
 │   │   ├── __init__.py
 │   │   ├── vectorbt_runner.py        # ★ VectorBT 回测执行器
-│   │   ├── event_driven_engine.py    # 事件驱动回测引擎
+│   │   ├── event_driven_engine.py    # 事件驱动回测引擎（集成V9.5管道）
 │   │   ├── portfolio_backtest.py     # 组合回测引擎
 │   │   ├── slippage_model.py         # 动态滑点模型
 │   │   ├── backtest_compare.py       # 回测对比功能
@@ -237,7 +241,8 @@ src/
 │   │   ├── bar_generator.py          # K线生成器（17种周期）
 │   │   ├── event_bus.py              # 事件总线
 │   │   ├── order_executor.py         # 订单执行器
-│   │   └── position_manager.py       # 持仓管理器
+│   │   ├── position_manager.py       # 持仓管理器
+│   │   └── v95_strategy_loader.py    # ★ V9.5策略加载器（支持所有规则）
 │   │
 │   ├── strategy/                     # 策略引擎（14个文件）
 │   │   ├── __init__.py
@@ -334,7 +339,8 @@ src/
 │   │   ├── __init__.py
 │   │   ├── base_notifier.py          # 通知基类
 │   │   ├── notification_gateway.py   # 通知网关
-│   │   ├── event_listener.py         # 事件监听器
+│   │   ├── event_listener.py         # 事件监听器（集成实时推送）
+│   │   ├── realtime_hub.py           # ★ 实时事件中心（WebSocket推送基础）
 │   │   └── notifiers/
 │   │       ├── wecom_notifier.py     # 企业微信
 │   │       ├── dingtalk_notifier.py  # 钉钉

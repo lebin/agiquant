@@ -23,6 +23,15 @@ TradePipeline（月度频率→熔断→跳空→闸门→N值仓位→Tick合�
 ExecutorFactory（8个交易执行器）
 ```
 
+## 实时推送架构
+
+```
+RealtimeHub（异步事件中心，单例）
+    ├── ws/market/{symbol}   → 行情推送（10Hz）
+    ├── ws/trade             → 交易推送（信号/订单/持仓）
+    └── ws/monitor           → 监控推送（风控/策略/通知）
+```
+
 ## 关键目录
 
 | 目录 | 内容 | 文件数 |
@@ -32,7 +41,7 @@ ExecutorFactory（8个交易执行器）
 | `src/strategies/` | V9.5策略（做多7+做空4+成交量+市场强弱） | 9个文件 |
 | `src/core/data/` | 数据源（17个适配器） | 33个文件 |
 | `src/core/execution/` | 交易执行器 | 14个文件 |
-| `src/api/` | API层 | 31个文件 |
+| `src/api/` | API层（含3个WebSocket端点） | 34个文件 |
 | `src/web/` | Vue3前端 | 44个页面 |
 
 ## V9.5风控模块（src/core/risk/）
@@ -70,6 +79,21 @@ ExecutorFactory（8个交易执行器）
 | auto_optimizer.py | 自动参数优化 |
 | market_adaptation.py | 市场自适应 |
 
+## WebSocket API
+
+| 端点 | 主题 | 用途 |
+|------|------|------|
+| `/api/v1/ws/market/{symbol}` | market_data | 实时行情推送（10Hz） |
+| `/api/v1/ws/trade` | trade.signal/order/position | 交易信号、订单状态、持仓变动 |
+| `/api/v1/ws/monitor` | risk.*/monitor.*/notification | 风控事件、策略状态、系统通知 |
+
+## V9.5回测API
+
+| 端点 | 用途 |
+|------|------|
+| `POST /api/v1/backtest/v95` | V9.5策略事件驱动回测 |
+| `GET /api/v1/backtest/v95/strategies` | 获取所有V9.5策略列表 |
+
 ## 启动命令
 
 ```bash
@@ -89,8 +113,4 @@ sh/agiquant-cli.sh data future_kline
 
 ## 已知待完成项
 
-1. WebSocket实时推送（行情/交易/监控三主题）
-2. 前端风控仪表盘实时数据对接
-3. 策略实例重构为V9.5计划模式
-4. 回测引擎深度集成新策略
-5. 移动端PWA支持
+1. 移动端PWA支持

@@ -1,5 +1,11 @@
 <template>
   <div class="risk-dashboard">
+    <!-- 连接状态指示 -->
+    <div class="ws-status" :class="{ connected: wsConnected }">
+      <span class="ws-dot"></span>
+      {{ wsConnected ? '实时连接' : '离线模式' }}
+    </div>
+
     <!-- 第一行：核心指标卡片 -->
     <el-row :gutter="16">
       <el-col :span="6">
@@ -117,6 +123,7 @@
 import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
 import axios from 'axios'
 import * as echarts from 'echarts'
+import { getMonitorWs } from '../../utils/websocket'
 
 const nValue = reactive({ current: 0, ratio: 0.10, is_reduced: false })
 const circuitBreaker = reactive({ level: 'normal', account_dd: 0, plan_dd: 0 })
@@ -126,9 +133,11 @@ const stopLossMonitor = ref([])
 const silentPeriod = reactive({ futures_night: false, futures_morning: false, stock_morning: false })
 const sectorChart = ref(null)
 const radarChart = ref(null)
+const wsConnected = ref(false)
 let timer = null
 let sectorChartInstance = null
 let radarChartInstance = null
+let wsUnsubscribers = []
 
 const loadData = async () => {
   try {
@@ -209,9 +218,48 @@ const renderRadarChart = (data) => {
   })
 }
 
+const setupWebSocket = () => {
+  const ws = getMonitorWs()
+
+  ws.on('ws:connected', () => { wsConnected.value = true })
+  ws.on('ws:disconnected', () => { wsConnected.value = false })
+
+  // 订阅风控仪表盘实时更新
+  wsUnsubscribers.push(
+    ws.on('risk.dashboard', (data) => {
+      if (data.n_value) Object.assign(nValue, data.n_value)
+      if (data.circuit_breaker) Object.assign(circuitBreaker, data.circuit_breaker)
+      if (data.monthly_freq) Object.assign(monthlyFreq, data.monthly_freq)
+      if (data.profit_ratio) Object.assign(profitRatio, data.profit_ratio)
+      if (data.stop_loss_monitor) stopLossMonitor.value = data.stop_loss_monitor
+    })
+  )
+
+  // 订阅熔断状态变更
+  wsUnsubscribers.push(
+    ws.on('risk.circuit_breaker', (data) => {
+      if (data.level) circuitBreaker.level = data.level
+      if (data.account_dd != null) circuitBreaker.account_dd = data.account_dd
+      if (data.plan_dd != null) circuitBreaker.plan_dd = data.plan_dd
+    })
+  )
+
+  // 订阅风控告警
+  wsUnsubscribers.push(
+    ws.on('risk.alert', (data) => {
+      console.log('风控告警:', data)
+    })
+  )
+
+  ws.connect()
+  ws.subscribe('risk.*')
+}
+
 onMounted(() => {
   loadData()
-  timer = setInterval(loadData, 30000)
+  // REST 轮询作为 WebSocket 断线时的降级方案（60秒间隔）
+  timer = setInterval(loadData, 60000)
+  setupWebSocket()
   window.addEventListener('resize', () => {
     sectorChartInstance?.resize()
     radarChartInstance?.resize()
@@ -221,9 +269,33 @@ onUnmounted(() => {
   if (timer) clearInterval(timer)
   sectorChartInstance?.dispose()
   radarChartInstance?.dispose()
+  // 清理 WebSocket 订阅
+  wsUnsubscribers.forEach(unsub => unsub())
+  wsUnsubscribers = []
 })
 </script>
 
 <style scoped>
 .risk-dashboard .el-card { margin-bottom: 16px; }
+.ws-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  background: #fef0f0;
+  color: #f56c6c;
+  margin-bottom: 12px;
+}
+.ws-status.connected {
+  background: #f0f9eb;
+  color: #67c23a;
+}
+.ws-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
 </style>

@@ -256,16 +256,16 @@ async def strategy_plugins(current_user: dict = Depends(get_current_user)):
 async def custom_strategy_save(
     data: dict, current_user: dict = Depends(get_current_user)
 ):
-    from src.api.custom_strategy_api import save_strategy, StrategyCodeCreate
-    return await _safe_call(save_strategy, data=StrategyCodeCreate(**data), current_user=current_user)
+    """自定义策略功能已移除（V9.5重构后不再支持）"""
+    raise HTTPException(410, "自定义策略功能已移除，请使用V9.5策略体系")
 
 
 @router.post("/custom-strategy/{strategy_id}/verify")
 async def custom_strategy_verify(
     strategy_id: str, current_user: dict = Depends(get_current_user)
 ):
-    from src.api.custom_strategy_api import verify_strategy
-    return await _safe_call(verify_strategy, strategy_id=strategy_id, current_user=current_user)
+    """自定义策略功能已移除（V9.5重构后不再支持）"""
+    raise HTTPException(410, "自定义策略功能已移除，请使用V9.5策略体系")
 
 
 @router.post("/custom-strategy/{strategy_id}/deploy")
@@ -273,9 +273,8 @@ async def custom_strategy_deploy(
     strategy_id: str, data: dict = {},
     current_user: dict = Depends(get_current_user)
 ):
-    from src.api.custom_strategy_api import deploy_strategy
-    env = data.get("environment", "sim")
-    return await _safe_call(deploy_strategy, strategy_id=strategy_id, environment=env, current_user=current_user)
+    """自定义策略功能已移除（V9.5重构后不再支持）"""
+    raise HTTPException(410, "自定义策略功能已移除，请使用V9.5策略体系")
 
 
 # ============================================================

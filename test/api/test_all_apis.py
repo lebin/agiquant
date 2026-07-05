@@ -2011,7 +2011,7 @@ class TestCustomStrategy:
             "code": "# 自定义策略代码\npass",
             "description": "自动化测试"
         }, headers=auth["headers"])
-        assert resp.status_code in (200, 201, 400, 401, 403, 422)
+        assert resp.status_code in (200, 201, 400, 401, 403, 410, 422)
 
     @pytest.mark.p2
     def test_verify_custom_strategy(self, client, auth):
@@ -2019,7 +2019,7 @@ class TestCustomStrategy:
         if not auth["headers"]:
             pytest.skip("无认证 token")
         resp = client.post("/api/v1/admin/custom-strategy/custom_test_001/verify", headers=auth["headers"])
-        assert resp.status_code in (200, 401, 403, 404)
+        assert resp.status_code in (200, 401, 403, 404, 410)
 
     @pytest.mark.p2
     def test_deploy_custom_strategy(self, client, auth):
@@ -2029,7 +2029,7 @@ class TestCustomStrategy:
         resp = client.post("/api/v1/admin/custom-strategy/custom_test_001/deploy", json={
             "environment": "sim"
         }, headers=auth["headers"])
-        assert resp.status_code in (200, 401, 403, 404)
+        assert resp.status_code in (200, 401, 403, 404, 410)
 
 
 # ============================================================

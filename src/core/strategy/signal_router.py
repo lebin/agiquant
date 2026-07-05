@@ -20,8 +20,19 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 from uuid import uuid4
 
+import asyncio
 from src.core.models.signal import TradingSignal, SignalAction
+from src.core.notification.realtime_hub import realtime_hub, EventTopic
 from src.core.utils.logger import logger
+
+
+def _safe_emit(topic: str, data: dict):
+    """安全地发射实时事件（兼容同步/异步上下文）"""
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(realtime_hub.publish(topic, data))
+    except RuntimeError:
+        pass  # 无运行事件循环时静默忽略（测试/同步场景）
 
 
 class ExecutionMode(str, Enum):
@@ -119,7 +130,17 @@ class SignalRouter:
             return self._to_routed(signal, plan, auto_execute=True)
 
         # LIVE_MANUAL: 加入审批队列
-        return self._enqueue(signal, plan)
+        result = self._enqueue(signal, plan)
+        # 实时推送新信号事件
+        _safe_emit(EventTopic.TRADE_SIGNAL, {
+            "event": "new",
+            "symbol": signal.symbol,
+            "action": signal.action.value if hasattr(signal.action, 'value') else str(signal.action),
+            "price": signal.price,
+            "strategy_id": signal.strategy_id,
+            "mode": self.mode.value,
+        })
+        return result
 
     def approve(self, signal_id: str) -> Optional[object]:
         """审批通过（仅LIVE_MANUAL模式调用）
@@ -142,6 +163,14 @@ class SignalRouter:
 
         pending.status = "approved"
         logger.info(f"信号审批通过: {signal_id}")
+        # 实时推送审批事件
+        _safe_emit(EventTopic.TRADE_SIGNAL, {
+            "event": "approved",
+            "signal_id": signal_id,
+            "symbol": pending.signal.symbol,
+            "action": pending.signal.action.value if hasattr(pending.signal.action, 'value') else str(pending.signal.action),
+            "plan_id": pending.matched_plan_id,
+        })
         return self._to_routed(
             pending.signal, pending.matched_plan_id, auto_execute=True
         )
@@ -160,6 +189,12 @@ class SignalRouter:
             return False
         pending.status = "rejected"
         logger.info(f"信号审批拒绝: {signal_id}")
+        # 实时推送拒绝事件
+        _safe_emit(EventTopic.TRADE_SIGNAL, {
+            "event": "rejected",
+            "signal_id": signal_id,
+            "symbol": pending.signal.symbol,
+        })
         return True
 
     def get_pending_signals(self, user_id: str = None) -> list:

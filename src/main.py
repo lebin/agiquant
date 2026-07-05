@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
 # ==================== 导入 API 路由 ====================
-from src.api import v1_api, auth_api, ws_market_api
+from src.api import v1_api, auth_api, ws_market_api, ws_trade_api, ws_monitor_api
 
 # ==================== 创建应用 ====================
 app = FastAPI(
@@ -126,6 +126,8 @@ app.add_middleware(
 app.include_router(auth_api.router, prefix="/api")
 app.include_router(v1_api.router, prefix="/api")
 app.include_router(ws_market_api.router, prefix="/api/v1")
+app.include_router(ws_trade_api.router, prefix="/api/v1")
+app.include_router(ws_monitor_api.router, prefix="/api/v1")
 
 # ==================== 健康检查 ====================
 @app.get("/health")

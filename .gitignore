@@ -9,7 +9,6 @@ temp/*
 #docs
 # docs/*
 test/reports/*
-skills/*
 
 # Admin static files
 src/admin/static/admin

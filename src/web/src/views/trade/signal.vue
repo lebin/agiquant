@@ -33,6 +33,7 @@
       <div class="page-card-header">
         <span class="page-card-title">信号列表</span>
         <div class="btn-group">
+          <span class="ws-indicator" :class="{ connected: wsConnected }"></span>
           <el-select v-model="statusFilter" placeholder="状态筛选" clearable size="small" style="width: 120px" @change="loadSignals">
             <el-option label="待审批" value="pending" />
             <el-option label="已批准" value="approved" />
@@ -147,10 +148,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { getSignalList, approveSignal as approveSignalApi, rejectSignal as rejectSignalApi, updateSignal as updateSignalApi, batchApproveSignals, batchRejectSignals } from '../../api'
+import { getTradeWs } from '../../utils/websocket'
 
 const loading = ref(false)
 const signals = ref([])
@@ -158,6 +160,8 @@ const statusFilter = ref('')
 const selectedSignals = ref([])
 const modifyVisible = ref(false)
 const modifyForm = ref({ signal: null, quantity: 0, priceType: 'limit', price: 0 })
+const wsConnected = ref(false)
+let wsUnsubscribers = []
 
 const filteredSignals = computed(() => {
   if (!statusFilter.value) return signals.value
@@ -320,7 +324,36 @@ const getSignalStatusLabel = (status) => {
 
 onMounted(() => {
   loadSignals()
+  setupWebSocket()
 })
+
+onUnmounted(() => {
+  wsUnsubscribers.forEach(unsub => unsub())
+  wsUnsubscribers = []
+})
+
+const setupWebSocket = () => {
+  const ws = getTradeWs()
+
+  ws.on('ws:connected', () => { wsConnected.value = true })
+  ws.on('ws:disconnected', () => { wsConnected.value = false })
+
+  // 订阅新信号事件
+  wsUnsubscribers.push(
+    ws.on('trade.signal', (data) => {
+      if (data.event === 'new') {
+        // 新信号到来，刷新列表
+        loadSignals()
+      } else if (data.event === 'approved' || data.event === 'rejected') {
+        // 信号状态变更，刷新列表
+        loadSignals()
+      }
+    })
+  )
+
+  ws.connect()
+  ws.subscribe('trade.*')
+}
 </script>
 
 <style scoped>
@@ -328,4 +361,15 @@ onMounted(() => {
   animation: fadeIn 0.3s ease;
 }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.ws-indicator {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f56c6c;
+  margin-right: 8px;
+}
+.ws-indicator.connected {
+  background: #67c23a;
+}
 </style>

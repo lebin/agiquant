@@ -25,6 +25,7 @@ API 层 - 按需导出
 - 费用计算: fee_api.py
 - 账户管理: account_api.py
 - 行情数据: market_api.py, ws_market_api.py
+- 实时推送: ws_trade_api.py, ws_monitor_api.py
 - 订单管理: order_api.py
 - 持仓管理: position_api.py
 - 风险管理: risk_api.py
@@ -44,7 +45,6 @@ from .auth_api import router as auth_router
 from .portfolio_api import router as portfolio_router
 from .strategy_api import router as strategy_router
 from .strategy_instance_api import router as strategy_instance_router
-from .custom_strategy_api import router as custom_strategy_router
 from .config_api import router as config_router
 from .config_status_api import router as config_status_router
 from .third_party_config_api import router as third_party_config_router
@@ -58,6 +58,8 @@ from .fee_api import router as fee_router
 from .account_api import router as account_router
 from .market_api import router as market_router
 from .ws_market_api import router as ws_market_router
+from .ws_trade_api import router as ws_trade_router
+from .ws_monitor_api import router as ws_monitor_router
 from .order_api import router as order_router
 from .position_api import router as position_router
 from .risk_api import router as risk_router
@@ -84,7 +86,6 @@ __all__ = [
     "portfolio_router",
     "strategy_router",
     "strategy_instance_router",
-    "custom_strategy_router",
     "config_router",
     "config_status_router",
     "third_party_config_router",
@@ -98,6 +99,8 @@ __all__ = [
     "account_router",
     "market_router",
     "ws_market_router",
+    "ws_trade_router",
+    "ws_monitor_router",
     "order_router",
     "position_router",
     "risk_router",
