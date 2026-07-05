@@ -121,6 +121,7 @@
 
 <script setup>
 import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
+import { ElNotification } from 'element-plus'
 import axios from 'axios'
 import * as echarts from 'echarts'
 import { getMonitorWs } from '../../utils/websocket'
@@ -247,7 +248,12 @@ const setupWebSocket = () => {
   // 订阅风控告警
   wsUnsubscribers.push(
     ws.on('risk.alert', (data) => {
-      console.log('风控告警:', data)
+      ElNotification({
+        title: '风控告警',
+        message: data.message || '检测到风控事件',
+        type: 'warning',
+        duration: 5000
+      })
     })
   )
 

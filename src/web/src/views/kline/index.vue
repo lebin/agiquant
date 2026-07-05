@@ -572,8 +572,8 @@ const renderChart = (isLoadMore = false) => {
     if (idx == null || idx >= data.length) return ''
     const d = data[idx]
     let html = `<div style="font-size:12px;font-weight:700;margin-bottom:4px;color:#f0c040">${d.timestamp?.substring(0, 16) || ''}</div>`
-    html += `<div><span style="display:inline-block;width:10px;height:10px;background:#ef5350;border-radius:2px;margin-right:4px"></span>开盘 ${d.open?.toFixed(2)}</div>`
-    html += `<div><span style="display:inline-block;width:10px;height:10px;background:#26a69a;border-radius:2px;margin-right:4px"></span>收盘 ${d.close?.toFixed(2)}</div>`
+    html += `<div>开盘 ${d.open?.toFixed(2)}</div>`
+    html += `<div>收盘 ${d.close?.toFixed(2)}</div>`
     html += `<div>最高 ${d.high?.toFixed(2)}</div>`
     html += `<div>最低 ${d.low?.toFixed(2)}</div>`
     const prevClose = idx > 0 ? data[idx-1].close : d.open
@@ -591,10 +591,10 @@ const renderChart = (isLoadMore = false) => {
       html += `<div>仓差 ${fmtNum(d.oi_change)}</div>`
     }
     // 指标系列
-    const indicatorParams = params.filter(p => p.seriesName !== 'K线' && !['成交量', 'MACD', 'DIF', 'DEA', 'K', 'D', 'J', 'WR', 'OBV', 'RSI6', 'RSI12', 'RSI24', 'BOLL上轨', 'BOLL中轨', 'BOLL下轨', 'MA5', 'MA10', 'MA20', 'MA60', 'EMA5', 'EMA10', 'EMA20', 'EMA60'].includes(p.seriesName))
-    indicatorParams.forEach(p => {
-      if (p.value != null) html += `<div>${p.marker} ${p.seriesName}: ${typeof p.value === 'object' ? (p.value[1] || p.value[0] || '--') : p.value}</div>`
-    })
+    //const indicatorParams = params.filter(p => p.seriesName !== 'K线' && !['成交量', 'MACD', 'DIF', 'DEA', 'K', 'D', 'J', 'WR', 'OBV', 'RSI6', 'RSI12', 'RSI24', 'BOLL上轨', 'BOLL中轨', 'BOLL下轨', 'MA5', 'MA10', 'MA20', 'MA60', 'EMA5', 'EMA10', 'EMA20', 'EMA60'].includes(p.seriesName))
+    //indicatorParams.forEach(p => {
+    //  if (p.value != null) html += `<div>${p.marker} ${p.seriesName}: ${typeof p.value === 'object' ? (p.value[1] || p.value[0] || '--') : p.value}</div>`
+    //})
     return html
   }
 

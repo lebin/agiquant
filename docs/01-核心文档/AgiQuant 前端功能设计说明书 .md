@@ -1467,6 +1467,61 @@ const request = axios.create({
 }
 ```
 
+#### 4.6.4 WebSocket 客户端工具（`websocket.js`）
+
+V9.5新增的WebSocket客户端工具，提供实时数据推送能力：
+
+**文件位置**：`src/web/src/utils/websocket.js`
+
+**功能特性**：
+- 自动重连（指数退避算法，最大30秒间隔）
+- 心跳保活（25秒间隔）
+- 按主题订阅/取消订阅
+- 通配符匹配（如 `risk.*` 匹配所有风控主题）
+- 连接状态回调
+
+**使用方式**：
+```javascript
+import { getTradeWs, getMonitorWs } from '@/utils/websocket'
+
+// 获取交易WebSocket客户端
+const tradeWs = getTradeWs()
+tradeWs.on('trade.signal', (data) => {
+  console.log('新信号:', data)
+})
+tradeWs.connect()
+tradeWs.subscribe('trade.*')
+
+// 获取监控WebSocket客户端
+const monitorWs = getMonitorWs()
+monitorWs.on('risk.circuit_breaker', (data) => {
+  console.log('熔断事件:', data)
+})
+monitorWs.connect()
+```
+
+**可用频道**：
+
+| 频道 | 端点 | 自动订阅主题 |
+|------|------|-------------|
+| `trade` | `/api/v1/ws/trade` | `trade.signal`, `trade.order`, `trade.position` |
+| `monitor` | `/api/v1/ws/monitor` | `risk.*`, `monitor.*`, `notification` |
+| `market` | `/api/v1/ws/market/{symbol}` | 指定品种行情 |
+
+**消息格式**：
+```json
+{
+  "type": "event",
+  "topic": "trade.signal",
+  "data": { "event": "new", "symbol": "rb2501", ... },
+  "timestamp": "2026-07-05T10:30:00"
+}
+```
+
+**已集成页面**：
+- `risk/dashboard.vue` — 风控仪表盘实时数据推送
+- `trade/signal.vue` — 交易信号实时推送
+
 **通用错误码映射**：
 | HTTP状态码 | 含义 | 前端处理 |
 |:---------:|------|----------|

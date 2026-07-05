@@ -83,7 +83,10 @@
 | `strategy_api.py` | `/api/v1/strategy/*` | 策略管理 |
 | `strategy_instance_api.py` | `/api/v1/strategy/instances/*` | 策略实例 |
 | `backtest_api.py` | `/api/v1/backtest/*` | 回测管理 |
-| `backtest_engine_api.py` | `/api/v1/backtest/engine/*` | 回测引擎 |
+| `backtest_engine_api.py` | `/api/v1/backtest/engine/*` | 回测引擎（含V9.5策略回测） |
+| `ws_market_api.py` | `ws://.../ws/market/*` | WebSocket 实时行情 |
+| `ws_trade_api.py` | `ws://.../ws/trade` | WebSocket 实时交易 |
+| `ws_monitor_api.py` | `ws://.../ws/monitor` | WebSocket 实时监控 |
 | `optimizer_api.py` | `/api/v1/optimizer/*` | 参数优化 |
 | `attribution_api.py` | `/api/v1/attribution/*` | 归因分析 |
 | `report_api.py` | `/api/v1/report/*` | 报告生成 |
@@ -1334,6 +1337,76 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 | `trades` | array | 交易明细列表 |
 | `equity_curve` | object | 权益曲线 |
 
+#### 3.21b V9.5 策略回测
+
+**接口说明**：使用 V9.5 策略进行事件驱动回测，集成 TradePipeline 风控全链路。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/backtest/v95` |
+| **方法** | POST |
+| **认证** | JWT Token（可选） |
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `strategy_id` | string | ✅ | V9.5策略ID（如 `s_v95_long_rule1_support`） |
+| `symbol` | string | ✅ | 品种代码（如 `rb2501`） |
+| `start_date` | string | ✅ | 开始日期 YYYY-MM-DD |
+| `end_date` | string | ✅ | 结束日期 YYYY-MM-DD |
+| `initial_capital` | float | ❌ | 初始资金（默认100000） |
+| `params` | object | ❌ | 策略参数 |
+
+**支持的 V9.5 策略 ID**：
+
+| 类别 | 策略ID | 名称 |
+|------|--------|------|
+| 做多 | `s_v95_long_rule1_support` | 规则1: 老底支撑买入 |
+| 做多 | `s_v95_long_rule2_trend` | 规则2: 趋势确认买入 |
+| 做多 | `s_v95_long_rule3_breakout` | 规则3: 突破回调买入 |
+| 做多 | `s_v95_long_rule6_runaway` | 规则6: 脱缰野马 |
+| 做多 | `s_v95_long_rule7_halfback` | 规则7: 50%回撤买入 |
+| 做多 | `s_v95_long_rule8_double_bottom` | 规则8: 双底买入 |
+| 做多 | `s_v95_long_rule9_exhaustion` | 规则9: 衰竭缺口 |
+| 做空 | `s_v95_short_rule1_resistance` | 规则1: 老顶阻力卖出 |
+| 做空 | `s_v95_short_rule2_trend` | 规则2: 趋势确认卖出 |
+| 做空 | `s_v95_short_rule6_breakout` | 规则6: 突破追空 |
+| 做空 | `s_v95_short_rule10_limit_reversal` | 规则10: 涨停反转 |
+| 辅助 | `s_v95_volume` | 成交量确认 |
+| 辅助 | `s_v95_market_strength` | 市场强弱4阶段 |
+
+**响应参数**：
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `task_id` | string | 回测任务ID |
+| `result.total_return` | float | 总收益率（%） |
+| `result.annualized_return` | float | 年化收益率（%） |
+| `result.final_equity` | float | 最终权益 |
+| `result.total_trades` | integer | 总交易次数 |
+| `result.orders` | array | 订单列表 |
+| `result.pipeline_stats` | object | 风控管道统计 |
+
+#### 3.21c V9.5 策略列表
+
+**接口说明**：获取所有可用的 V9.5 策略。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/backtest/v95/strategies` |
+| **方法** | GET |
+| **认证** | 无 |
+
+**响应参数**：
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `strategies` | array | 策略列表 |
+| `strategies[].id` | string | 策略ID |
+| `strategies[].name` | string | 策略名称 |
+| `strategies[].short_id` | string | 短ID（不带s_前缀） |
+
 #### 3.22 参数优化
 
 **接口说明**：执行策略参数优化（Optuna引擎）。
@@ -1758,6 +1831,118 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 {"action": "unsubscribe", "symbol": "cu2502.SHFE"}
 ```
 
+#### 6.2 实时交易 WebSocket
+
+**接口说明**：交易信号、订单状态、持仓变动实时推送。
+
+| 项目 | 内容 |
+|------|------|
+| **连接地址** | `ws://localhost:8000/api/v1/ws/trade` |
+| **协议** | WebSocket |
+| **认证** | 无（连接后自动订阅所有交易主题） |
+
+**自动订阅主题**：
+- `trade.signal` — 交易信号（新增/审批/拒绝）
+- `trade.order` — 订单状态变更（成交/撤销）
+- `trade.position` — 持仓变动
+
+**服务端推送消息**：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `type` | string | 固定 `event` |
+| `topic` | string | 事件主题 |
+| `data` | object | 事件数据 |
+| `timestamp` | string | 推送时间 |
+
+**推送示例（新信号）**：
+```json
+{
+    "type": "event",
+    "topic": "trade.signal",
+    "data": {
+        "event": "new",
+        "symbol": "rb2501",
+        "action": "buy",
+        "price": 3850.0,
+        "strategy_id": "s_v95_long_rule1_support",
+        "mode": "live_manual"
+    },
+    "timestamp": "2026-07-05T10:30:00"
+}
+```
+
+**推送示例（订单成交）**：
+```json
+{
+    "type": "event",
+    "topic": "trade.order",
+    "data": {
+        "event": "filled",
+        "symbol": "rb2501",
+        "side": "buy",
+        "quantity": 2,
+        "price": 3850.0
+    },
+    "timestamp": "2026-07-05T10:30:01"
+}
+```
+
+**客户端命令**：
+
+```json
+// 订阅特定主题
+{"action": "subscribe", "topic": "trade.signal"}
+
+// 取消订阅
+{"action": "unsubscribe", "topic": "trade.order"}
+
+// 心跳
+{"action": "ping"}
+```
+
+#### 6.3 实时监控 WebSocket
+
+**接口说明**：风控事件、策略状态、系统通知实时推送。
+
+| 项目 | 内容 |
+|------|------|
+| **连接地址** | `ws://localhost:8000/api/v1/ws/monitor` |
+| **协议** | WebSocket |
+| **认证** | 无（连接后自动订阅所有监控主题） |
+
+**自动订阅主题**：
+- `risk.circuit_breaker` — 熔断状态变更
+- `risk.alert` — 风控告警
+- `risk.dashboard` — 仪表盘数据更新
+- `monitor.strategy` — 策略状态变更
+- `monitor.system` — 系统状态
+- `notification` — 通知消息
+
+**推送示例（熔断事件）**：
+```json
+{
+    "type": "event",
+    "topic": "risk.circuit_breaker",
+    "data": {
+        "level": "L1_BREAK",
+        "account_dd": 0.12,
+        "plan_dd": 0.08
+    },
+    "timestamp": "2026-07-05T10:30:00"
+}
+```
+
+**客户端命令**：
+
+```json
+// 订阅通配符（所有风控主题）
+{"action": "subscribe", "topic": "risk.*"}
+
+// 订阅特定主题
+{"action": "subscribe", "topic": "monitor.strategy"}
+```
+
 ### 七、公开接口
 
 #### 7.1 健康检查
@@ -1827,6 +2012,9 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 | App注册 | | | ✅ | | |
 | App资料管理 | | | ✅ | | |
 | 实时行情 | | | | ✅ | |
+| 实时交易 | | | | ✅ | |
+| 实时监控 | | | | ✅ | |
+| V9.5回测 | ✅ | | | | |
 | 健康检查 | | | | | ✅ |
 
 

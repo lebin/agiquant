@@ -57,6 +57,16 @@ from .audit_api import router as audit_router
 from .health_api import router as health_router
 from .admin_api import router as admin_router
 from .symbol_search_api import router as symbol_search_router
+from .stop_loss_api import router as stop_loss_router
+from .sector_api import router as sector_router
+from .extreme_api import router as extreme_router
+from .trade_analysis_api import router as trade_analysis_router
+from .monthly_report_api import router as monthly_report_router
+from .system_params_api import router as system_params_router
+from .strategy_monitor_api import router as strategy_monitor_router
+from .fund_monitor_api import router as fund_monitor_router
+from .simulation_api import router as simulation_router
+from .strategy_combo_api import router as strategy_combo_router
 
 # ==================== 创建 v1 路由 ====================
 router = APIRouter(prefix="/v1")
@@ -131,3 +141,35 @@ router.include_router(health_router, prefix="/health", tags=["系统健康"])
 
 # 管理后台
 router.include_router(admin_router, tags=["管理后台"])
+
+# ==================== 新增模块 ====================
+
+# 止损监控
+router.include_router(stop_loss_router, prefix="/risk", tags=["止损监控"])
+
+# 板块敞口
+router.include_router(sector_router, prefix="/risk", tags=["板块敞口"])
+
+# 极端事件
+router.include_router(extreme_router, prefix="/risk", tags=["极端事件"])
+
+# 成交分析
+router.include_router(trade_analysis_router, prefix="/report", tags=["成交分析"])
+
+# 月度报告
+router.include_router(monthly_report_router, prefix="/report", tags=["月度报告"])
+
+# 系统参数
+router.include_router(system_params_router, prefix="/config", tags=["系统参数"])
+
+# 策略监控
+router.include_router(strategy_monitor_router, prefix="", tags=["策略监控"])
+
+# 资金监控
+router.include_router(fund_monitor_router, prefix="", tags=["资金监控"])
+
+# 仿真验证
+router.include_router(simulation_router, prefix="/strategy", tags=["仿真验证"])
+
+# 策略组合
+router.include_router(strategy_combo_router, prefix="/strategy", tags=["策略组合"])

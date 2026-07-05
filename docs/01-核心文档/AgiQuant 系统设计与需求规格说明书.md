@@ -456,9 +456,11 @@ class TradePlan(Base):
 - `GET /api/v1/backtest/records/{id}` → 回测详情
 
 ### 7.2 WebSocket 主题
-- 行情：`ws://host/ws/market?token=xxx` → 订阅品种，推送标准化 MarketData
-- 交易：`ws://host/ws/trade?token=xxx` → 信号推送、订单状态更新
-- 监控：`ws://host/ws/monitor?token=xxx` → 账户风险度、接口状态
+- 行情：`ws://host/ws/market/{symbol}` → 订阅品种，推送标准化 MarketData（10Hz）
+- 交易：`ws://host/ws/trade` → 信号推送、订单状态更新、持仓变动（自动订阅 trade.signal/order/position）
+- 监控：`ws://host/ws/monitor` → 风控事件、熔断状态、策略状态、系统通知（自动订阅 risk.*/monitor.*/notification）
+
+**实时事件中心（RealtimeHub）**：单例异步事件总线，支持通配符匹配（如 `risk.*` 匹配所有风控主题），集成到 NotificationEventListener 和 SignalRouter。
 
 ### 7.3 统一行情适配器接口（内部）
 ```python
@@ -1833,6 +1835,8 @@ test-pipeline:
 | 协议 | 路径 | 说明 |
 |------|------|------|
 | WS | `/api/v1/ws/market/{symbol}` | 实时行情推送（10Hz），支持动态订阅/取消订阅 |
+| WS | `/api/v1/ws/trade` | 实时交易推送（信号/订单/持仓），自动订阅 trade.* 主题 |
+| WS | `/api/v1/ws/monitor` | 实时监控推送（风控/策略/通知），自动订阅 risk.*/monitor.*/notification 主题 |
 | HTTP | `/api/v1/ws/subscriptions` | 查询当前订阅状态 |
 | HTTP | `/api/v1/ws/subscribe/{symbol}` | HTTP方式查看订阅信息（引导使用WS） |
 | HTTP | `/api/v1/ws/unsubscribe/{symbol}` | HTTP方式查看取消订阅信息 |

@@ -29,7 +29,7 @@ import { ElMessage } from 'element-plus'
 const loading = ref(false)
 const configs = ref([])
 
-const loadData = async () => { loading.value = true; try { const res = await getThirdPartyList(); configs.value = res.data || [] } catch (e) {}; loading.value = false }
-const del = async (id) => { await deleteThirdParty(id); ElMessage.success('已删除'); loadData() }
+const loadData = async () => { loading.value = true; try { const res = await getThirdPartyList(); configs.value = res.data || [] } catch (e) { ElMessage.error('加载失败') }; loading.value = false }
+const del = async (id) => { try { await deleteThirdParty(id); ElMessage.success('已删除'); loadData() } catch (e) { ElMessage.error('删除失败') } }
 onMounted(loadData)
 </script>

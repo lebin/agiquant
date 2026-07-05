@@ -140,6 +140,35 @@ def main():
   agiquant data --task convert           转换K线数据
         """,
     )
+
+    # ==================== 策略回测 ====================
+    bt_p = subparsers.add_parser(
+        "backtest",
+        help="V9.5策略回测（事件驱动引擎 + 风控管道）",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""示例:
+  agiquant backtest --strategy s_v95_long_rule1_support --symbol rb2501 --start 2025-01-01 --end 2025-12-31
+  agiquant backtest --strategy s_v95_short_rule1_resistance --symbol IF2506 --start 2025-06-01 --end 2025-06-30
+  agiquant backtest --strategy s_v95_long_rule2_trend --symbol jm2509 --capital 500000
+  agiquant backtest --list                                     列出所有可用V9.5策略
+        """,
+    )
+    bt_p.add_argument("--strategy", "-st", metavar="STRATEGY_ID",
+                      help="V9.5策略ID（如 s_v95_long_rule1_support）")
+    bt_p.add_argument("--symbol", "-s", metavar="CODE",
+                      help="品种代码（如 rb2501, IF2506, jm2509）")
+    bt_p.add_argument("--start", metavar="YYYY-MM-DD",
+                      help="回测开始日期")
+    bt_p.add_argument("--end", metavar="YYYY-MM-DD",
+                      help="回测结束日期")
+    bt_p.add_argument("--capital", "-c", type=float, default=100000,
+                      help="初始资金（默认 100000）")
+    bt_p.add_argument("--params", metavar="JSON",
+                      help="策略参数JSON字符串，如 '{\"stop_loss_gann_points\": 3}'")
+    bt_p.add_argument("--list", "-l", action="store_true",
+                      help="列出所有可用V9.5策略")
+    bt_p.add_argument("--format", choices=["table", "json"], default="table",
+                      help="输出格式（默认 table）")
     data_p.add_argument(
         "--task", "-t",
         choices=[
@@ -185,6 +214,59 @@ def main():
              "不指定则处理全部期货交易所",
     )
 
+    # ==================== 策略管理 ====================
+    strategy_p = subparsers.add_parser(
+        "strategy",
+        help="策略管理（列表/启动/停止/状态）",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""示例:
+  agiquant strategy list                      列出所有策略
+  agiquant strategy list --status running     列出运行中的策略
+  agiquant strategy status <strategy_id>      查看策略状态
+        """,
+    )
+    strategy_sub = strategy_p.add_subparsers(dest="strategy_action", help="策略操作")
+    strategy_list_p = strategy_sub.add_parser("list", help="列出策略")
+    strategy_list_p.add_argument("--status", choices=["running", "stopped", "paused"],
+                                 help="按状态筛选")
+    strategy_status_p = strategy_sub.add_parser("status", help="查看策略状态")
+    strategy_status_p.add_argument("strategy_id", help="策略ID")
+
+    # ==================== 持仓管理 ====================
+    position_p = subparsers.add_parser(
+        "position",
+        help="持仓查询",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="示例:\n  agiquant position list\n  agiquant position list --symbol rb2510"
+    )
+    position_sub = position_p.add_subparsers(dest="position_action", help="持仓操作")
+    position_list_p = position_sub.add_parser("list", help="列出持仓")
+    position_list_p.add_argument("--symbol", "-s", help="按品种筛选")
+
+    # ==================== 订单管理 ====================
+    order_p = subparsers.add_parser(
+        "order",
+        help="订单查询",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="示例:\n  agiquant order list\n  agiquant order list --status filled"
+    )
+    order_sub = order_p.add_subparsers(dest="order_action", help="订单操作")
+    order_list_p = order_sub.add_parser("list", help="列出订单")
+    order_list_p.add_argument("--status", choices=["pending", "filled", "cancelled"],
+                              help="按状态筛选")
+    order_list_p.add_argument("-n", "--limit", type=int, default=20, help="显示条数")
+
+    # ==================== 风控查询 ====================
+    risk_p = subparsers.add_parser(
+        "risk",
+        help="风控状态查询",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="示例:\n  agiquant risk status\n  agiquant risk rules"
+    )
+    risk_sub = risk_p.add_subparsers(dest="risk_action", help="风控操作")
+    risk_sub.add_parser("status", help="查看风控状态")
+    risk_sub.add_parser("rules", help="列出风控规则")
+
     # ==================== 解析并分发 ====================
     args = parser.parse_args()
 
@@ -200,6 +282,21 @@ def main():
     elif args.command == "data":
         from src.cli.commands.data_update import cmd_data
         cmd_data(args)
+    elif args.command == "backtest":
+        from src.cli.commands.backtest import cmd_backtest
+        cmd_backtest(args)
+    elif args.command == "strategy":
+        from src.cli.commands.strategy import cmd_strategy
+        cmd_strategy(args)
+    elif args.command == "position":
+        from src.cli.commands.position import cmd_position
+        cmd_position(args)
+    elif args.command == "order":
+        from src.cli.commands.order import cmd_order
+        cmd_order(args)
+    elif args.command == "risk":
+        from src.cli.commands.risk import cmd_risk
+        cmd_risk(args)
     else:
         parser.print_help()
 

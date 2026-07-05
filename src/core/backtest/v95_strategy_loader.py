@@ -29,37 +29,37 @@ def _register_all():
     from src.strategies.gann_long_rules import (
         GannLongRule1Support,
         GannLongRule2TrendConfirm,
-        GannLongRule3BreakoutPullback,
-        GannLongRule6Runaway,
-        GannLongRule7Halfback,
+        GannLongRule3SafestEntry,
+        GannLongRule6Breakout,
+        GannLongRule7FiftyPercent,
         GannLongRule8DoubleBottom,
         GannLongRule9ExhaustionGap,
     )
     from src.strategies.gann_short_rules import (
         GannShortRule1Resistance,
         GannShortRule2TrendConfirm,
-        GannShortRule6BreakoutShort,
-        GannShortRule10LimitReversal,
+        GannShortRule6Breakdown,
+        GannShortRule10LimitUp,
     )
-    from src.strategies.volume_strategy import VolumeStrategy
+    from src.strategies.volume_strategy import VolumeConfirmationStrategy
     from src.strategies.market_strength import MarketStrengthStrategy
 
     rules = [
         # 做多规则
         GannLongRule1Support,
         GannLongRule2TrendConfirm,
-        GannLongRule3BreakoutPullback,
-        GannLongRule6Runaway,
-        GannLongRule7Halfback,
+        GannLongRule3SafestEntry,
+        GannLongRule6Breakout,
+        GannLongRule7FiftyPercent,
         GannLongRule8DoubleBottom,
         GannLongRule9ExhaustionGap,
         # 做空规则
         GannShortRule1Resistance,
         GannShortRule2TrendConfirm,
-        GannShortRule6BreakoutShort,
-        GannShortRule10LimitReversal,
+        GannShortRule6Breakdown,
+        GannShortRule10LimitUp,
         # 辅助策略
-        VolumeStrategy,
+        VolumeConfirmationStrategy,
         MarketStrengthStrategy,
     ]
 
