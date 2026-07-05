@@ -42,19 +42,27 @@ class PerformanceAttribution:
             start_date: 开始日期
             end_date: 结束日期
         """
-        trades = self.db.get_trades(start_date=start_date, end_date=end_date)
-        if trades:
-            self.trades_df = pd.DataFrame(trades)
-            if not self.trades_df.empty:
-                self.trades_df['timestamp'] = pd.to_datetime(self.trades_df['timestamp'])
-                self.trades_df.set_index('timestamp', inplace=True)
+        try:
+            trades = self.db.get_trades(start_date=start_date, end_date=end_date)
+            if trades and len(trades) > 0:
+                self.trades_df = pd.DataFrame(trades)
+                if 'timestamp' in self.trades_df.columns:
+                    self.trades_df['timestamp'] = pd.to_datetime(self.trades_df['timestamp'])
+                    self.trades_df.set_index('timestamp', inplace=True)
+        except Exception as e:
+            logger.debug(f"加载交易数据失败: {e}")
+            self.trades_df = pd.DataFrame()
 
-        equity = self.db.get_daily_equity(days=365)
-        if equity and len(equity) > 0:
-            self.equity_df = pd.DataFrame(equity)
-            if not self.equity_df.empty:
-                self.equity_df['date'] = pd.to_datetime(self.equity_df['date'])
-                self.equity_df.set_index('date', inplace=True)
+        try:
+            equity = self.db.get_daily_equity(days=365)
+            if equity and len(equity) > 0:
+                self.equity_df = pd.DataFrame(equity)
+                if 'date' in self.equity_df.columns:
+                    self.equity_df['date'] = pd.to_datetime(self.equity_df['date'])
+                    self.equity_df.set_index('date', inplace=True)
+        except Exception as e:
+            logger.debug(f"加载权益数据失败: {e}")
+            self.equity_df = pd.DataFrame()
 
     def by_symbol(self) -> pd.DataFrame:
         """按品种归因"""
