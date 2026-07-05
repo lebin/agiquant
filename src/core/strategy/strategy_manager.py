@@ -13,7 +13,6 @@
 4. 支持 ExecutionMode 传递
 
 设计原则：
-- 从 YAML 配置文件加载策略配置
 - 支持策略的动态启用/禁用
 - 向后兼容旧版构造函数
 """
@@ -29,18 +28,16 @@ from src.core.utils.logger import logger
 class StrategyManager:
     """多策略管理器"""
 
-    def __init__(self, config_file: str = "src/config/strategies.yaml",
+    def __init__(self, 
                  mode: str = ExecutionMode.LIVE_MANUAL,
                  plan_manager=None):
         """
         初始化策略管理器
 
         Args:
-            config_file: 策略配置文件路径
             mode: 执行模式
             plan_manager: 计划管理器（可选）
         """
-        self.config_file = Path(config_file)
         self.mode = mode
         self.plan_manager = plan_manager
         self.strategies: Dict[str, AutoTrader] = {}
@@ -48,9 +45,6 @@ class StrategyManager:
 
     def _load_strategies(self):
         """加载策略配置"""
-        if not self.config_file.exists():
-            logger.warning(f"策略配置文件不存在: {self.config_file}")
-            return
 
         try:
             with open(self.config_file, 'r', encoding='utf-8') as f:

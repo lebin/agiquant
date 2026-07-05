@@ -83,7 +83,7 @@
 | `strategy_api.py` | `/api/v1/strategy/*` | 策略管理 |
 | `strategy_instance_api.py` | `/api/v1/strategy/instances/*` | 策略实例 |
 | `backtest_api.py` | `/api/v1/backtest/*` | 回测管理 |
-| `backtest_engine_api.py` | `/api/v1/backtest/engine/*` | 回测引擎（含V9.5策略回测） |
+| `backtest_engine_api.py` | `/api/v1/backtest/*` | 回测引擎（含V9.5回测、汇总统计、交易明细） |
 | `ws_market_api.py` | `ws://.../ws/market/*` | WebSocket 实时行情 |
 | `ws_trade_api.py` | `ws://.../ws/trade` | WebSocket 实时交易 |
 | `ws_monitor_api.py` | `ws://.../ws/monitor` | WebSocket 实时监控 |
@@ -1406,6 +1406,186 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 | `strategies[].id` | string | 策略ID |
 | `strategies[].name` | string | 策略名称 |
 | `strategies[].short_id` | string | 短ID（不带s_前缀） |
+
+#### 3.21d 回测汇总统计
+
+**接口说明**：获取当前用户的回测汇总统计，包含专业量化分析指标。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/backtest/summary` |
+| **方法** | GET |
+| **认证** | 可选（JWT Token） |
+
+**响应参数**：
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `overview` | object | 概览统计 |
+| `overview.total_tasks` | integer | 总回测任务数 |
+| `overview.total_trades` | integer | 总交易笔数 |
+| `overview.completed_tasks` | integer | 已完成任务数 |
+| `returns` | object | 收益指标 |
+| `returns.total_return` | float | 累计总收益率（%） |
+| `returns.avg_return` | float | 平均收益率（%） |
+| `returns.median_return` | float | 收益率中位数（%） |
+| `returns.std_return` | float | 收益率标准差（%） |
+| `returns.best_return` | float | 最佳单次收益率（%） |
+| `returns.worst_return` | float | 最差单次收益率（%） |
+| `risk` | object | 风险指标 |
+| `risk.avg_drawdown` | float | 平均最大回撤（%） |
+| `risk.max_drawdown` | float | 历史最大回撤（%） |
+| `risk.volatility` | float | 波动率（%） |
+| `risk.sharpe_ratio` | float | 夏普比率（无风险利率3%） |
+| `risk.sortino_ratio` | float | 索提诺比率 |
+| `risk.calmar_ratio` | float | 卡玛比率（收益/回撤） |
+| `trades` | object | 交易统计 |
+| `trades.winning_trades` | integer | 盈利交易次数 |
+| `trades.losing_trades` | integer | 亏损交易次数 |
+| `trades.win_rate` | float | 胜率（%） |
+| `trades.avg_profit` | float | 平均盈利金额 |
+| `trades.avg_loss` | float | 平均亏损金额 |
+| `trades.profit_loss_ratio` | float | 盈亏比 |
+| `trades.max_profit` | float | 最大单笔盈利 |
+| `trades.max_loss` | float | 最大单笔亏损 |
+| `trades.expectancy` | float | 期望值（每笔交易预期收益） |
+| `efficiency` | object | 效率指标 |
+| `efficiency.return_drawdown_ratio` | float | 收益回撤比 |
+| `efficiency.profit_factor` | float | 盈利因子 |
+| `best_backtest` | object | 最佳回测记录 |
+| `worst_backtest` | object | 最差回测记录 |
+| `strategy_distribution` | array | 策略使用分布 |
+
+**响应示例**：
+
+```json
+{
+    "overview": {
+        "total_tasks": 15,
+        "total_trades": 128,
+        "completed_tasks": 15
+    },
+    "returns": {
+        "total_return": 78.5,
+        "avg_return": 5.23,
+        "median_return": 4.8,
+        "std_return": 3.2,
+        "best_return": 15.6,
+        "worst_return": -2.3
+    },
+    "risk": {
+        "avg_drawdown": 8.5,
+        "max_drawdown": 12.3,
+        "volatility": 3.2,
+        "sharpe_ratio": 0.69,
+        "sortino_ratio": 0.98,
+        "calmar_ratio": 0.43
+    },
+    "trades": {
+        "winning_trades": 72,
+        "losing_trades": 56,
+        "win_rate": 56.25,
+        "avg_profit": 1250.0,
+        "avg_loss": 800.0,
+        "profit_loss_ratio": 1.56,
+        "max_profit": 5000.0,
+        "max_loss": -2500.0,
+        "expectancy": 328.75
+    },
+    "efficiency": {
+        "return_drawdown_ratio": 0.62,
+        "profit_factor": 1.82
+    },
+    "best_backtest": {
+        "task_id": "V9520260705120000ABC123",
+        "symbol": "rb2501",
+        "strategy_id": "s_v95_long_rule1_support",
+        "total_return": 15.6,
+        "sharpe_ratio": 1.2,
+        "max_drawdown": -5.2
+    },
+    "strategy_distribution": [
+        {"strategy_id": "s_v95_long_rule1_support", "count": 8},
+        {"strategy_id": "s_v95_short_rule1_resistance", "count": 5}
+    ]
+}
+```
+
+**指标说明**：
+
+| 指标 | 公式 | 说明 |
+|------|------|------|
+| 夏普比率 | (R - Rf) / σ | 衡量单位风险的超额收益 |
+| 索提诺比率 | (R - Rf) / σd | 只考虑下行风险的夏普比率 |
+| 卡玛比率 | R / MaxDD | 收益与最大回撤的比值 |
+| 盈亏比 | AvgProfit / AvgLoss | 平均盈利与平均亏损的比值 |
+| 期望值 | WinRate × AvgProfit - LossRate × AvgLoss | 每笔交易的预期收益 |
+| 盈利因子 | GrossProfit / GrossLoss | 总盈利与总亏损的比值 |
+
+#### 3.21e 回测交易明细查询
+
+**接口说明**：查询回测交易明细列表，支持按任务ID、品种、方向筛选。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/backtest/trades` |
+| **方法** | GET |
+| **认证** | 可选（JWT Token） |
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| `task_id` | string | ❌ | 按回测任务ID筛选 |
+| `symbol` | string | ❌ | 按品种代码筛选 |
+| `direction` | string | ❌ | 按交易方向筛选（long/short） |
+| `page` | integer | ❌ | 页码（默认1） |
+| `page_size` | integer | ❌ | 每页条数（默认20，最大100） |
+
+**响应参数**：
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `total` | integer | 总记录数 |
+| `page` | integer | 当前页码 |
+| `page_size` | integer | 每页条数 |
+| `items` | array | 交易明细列表 |
+| `items[].trade_id` | string | 交易ID |
+| `items[].task_id` | string | 回测任务ID |
+| `items[].symbol` | string | 品种代码 |
+| `items[].entry_date` | string | 开仓日期 |
+| `items[].exit_date` | string | 平仓日期 |
+| `items[].entry_price` | float | 开仓价格 |
+| `items[].exit_price` | float | 平仓价格 |
+| `items[].size` | float | 交易数量 |
+| `items[].pnl` | float | 盈亏金额 |
+| `items[].return_pct` | float | 收益率（%） |
+| `items[].direction` | string | 交易方向（long/short） |
+
+**响应示例**：
+
+```json
+{
+    "total": 25,
+    "page": 1,
+    "page_size": 20,
+    "items": [
+        {
+            "trade_id": "V95_abc123_def456",
+            "task_id": "V9520260705120000ABC123",
+            "symbol": "rb2501",
+            "entry_date": "2025-01-15",
+            "exit_date": "2025-01-20",
+            "entry_price": 3500.0,
+            "exit_price": 3600.0,
+            "size": 10,
+            "pnl": 1000.0,
+            "return_pct": 2.86,
+            "direction": "long"
+        }
+    ]
+}
+```
 
 #### 3.22 参数优化
 

@@ -590,11 +590,6 @@ const renderChart = (isLoadMore = false) => {
     if (d.oi_change != null && d.oi_change !== 0) {
       html += `<div>仓差 ${fmtNum(d.oi_change)}</div>`
     }
-    // 指标系列
-    //const indicatorParams = params.filter(p => p.seriesName !== 'K线' && !['成交量', 'MACD', 'DIF', 'DEA', 'K', 'D', 'J', 'WR', 'OBV', 'RSI6', 'RSI12', 'RSI24', 'BOLL上轨', 'BOLL中轨', 'BOLL下轨', 'MA5', 'MA10', 'MA20', 'MA60', 'EMA5', 'EMA10', 'EMA20', 'EMA60'].includes(p.seriesName))
-    //indicatorParams.forEach(p => {
-    //  if (p.value != null) html += `<div>${p.marker} ${p.seriesName}: ${typeof p.value === 'object' ? (p.value[1] || p.value[0] || '--') : p.value}</div>`
-    //})
     return html
   }
 

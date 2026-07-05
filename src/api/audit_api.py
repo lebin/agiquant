@@ -36,33 +36,17 @@ router = APIRouter()
 # API 接口
 # ============================================================
 
-@router.get("/logs", summary="获取审计日志列表")
-async def get_audit_logs(
-    page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
-    user_id: Optional[str] = Query(None, description="用户ID筛选"),
-    action: Optional[str] = Query(None, description="操作类型筛选"),
-    resource: Optional[str] = Query(None, description="资源类型筛选"),
-    start_date: Optional[str] = Query(None, description="开始日期"),
-    end_date: Optional[str] = Query(None, description="结束日期"),
-    status: Optional[str] = Query(None, pattern='^(success|failure)$'),
+async def _get_audit_logs_impl(
+    page: int = 1,
+    page_size: int = 20,
+    user_id: Optional[str] = None,
+    action: Optional[str] = None,
+    resource: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    status: Optional[str] = None,
 ):
-    """
-    获取审计日志列表（仅管理员可访问）
-
-    Args:
-        page: 页码
-        page_size: 每页数量
-        user_id: 用户ID筛选
-        action: 操作类型筛选
-        resource: 资源类型筛选
-        start_date: 开始日期
-        end_date: 结束日期
-        status: 状态筛选
-
-    Returns:
-        审计日志列表
-    """
+    """内部实现：获取审计日志列表"""
     offset = (page - 1) * page_size
 
     try:
@@ -122,6 +106,25 @@ async def get_audit_logs(
     except Exception as e:
         logger.error(f"获取审计日志失败: {e}")
         raise HTTPException(500, str(e))
+
+
+@router.get("/logs", summary="获取审计日志列表")
+async def get_audit_logs(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    user_id: Optional[str] = Query(None, description="用户ID筛选"),
+    action: Optional[str] = Query(None, description="操作类型筛选"),
+    resource: Optional[str] = Query(None, description="资源类型筛选"),
+    start_date: Optional[str] = Query(None, description="开始日期"),
+    end_date: Optional[str] = Query(None, description="结束日期"),
+    status: Optional[str] = Query(None, pattern='^(success|failure)$'),
+):
+    """获取审计日志列表"""
+    return await _get_audit_logs_impl(
+        page=page, page_size=page_size, user_id=user_id,
+        action=action, resource=resource, start_date=start_date,
+        end_date=end_date, status=status
+    )
 
 
 @router.get("/logs/{log_id}", summary="获取审计日志详情")

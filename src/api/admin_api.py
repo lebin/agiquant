@@ -844,12 +844,10 @@ async def factor_register(
 
 @router.get("/account/list")
 async def account_list(
-    page: int = Query(1),
-    page_size: int = Query(20),
     current_user: dict = Depends(get_current_user)
 ):
     from src.api.account_api import list_accounts
-    return await _safe_call(list_accounts, page=page, page_size=page_size, current_user=current_user)
+    return await _safe_call(list_accounts, current_user=current_user)
 
 
 @router.get("/order/list")
@@ -1016,11 +1014,10 @@ async def trade_signals(
     page: int = Query(1),
     page_size: int = Query(20),
     status: Optional[str] = None,
-    plan_name: Optional[str] = None,
     symbol: Optional[str] = None,
     current_user: dict = Depends(get_current_user)
 ):
-    """获取交易信号列表，支持状态/计划/品种筛选"""
+    """获取交易信号列表，支持状态/品种筛选"""
     from src.core.storage.database import db_manager
     from sqlalchemy import text
     try:
@@ -1030,16 +1027,13 @@ async def trade_signals(
         if status:
             conditions.append("status = :status")
             params["status"] = status
-        if plan_name:
-            conditions.append("plan_name LIKE :plan_name")
-            params["plan_name"] = f"%{plan_name}%"
         if symbol:
             conditions.append("symbol LIKE :symbol")
             params["symbol"] = f"%{symbol}%"
         where_clause = "WHERE user_id = :uid" + (" AND " + " AND ".join(conditions) if conditions else "")
         # 从 orders 表查询信号数据
         rows = db_manager.fetch_all(text(f"""
-            SELECT id, created_at, strategy_name as plan_name, symbol, side as direction,
+            SELECT id, created_at, strategy_id as plan_name, symbol, side as direction,
                    quantity, order_type as price_type, price, status, order_id
             FROM orders {where_clause}
             ORDER BY created_at DESC LIMIT :limit OFFSET :offset
@@ -1191,23 +1185,32 @@ async def trade_plans(
 async def trade_plan_create(
     data: dict, current_user: dict = Depends(get_current_user)
 ):
-    """创建交易计划（统一使用PlanManager ORM）"""
+    """创建交易计划（使用db_manager直接操作）"""
     try:
-        from src.core.strategy.plan_manager import PlanManager
-        from src.core.storage.session import get_db_session
+        from src.core.storage.database import db_manager
+        from sqlalchemy import text
+        import uuid
 
         user_id = current_user.get("user_id", "admin")
-        with get_db_session() as session:
-            pm = PlanManager(session)
-            plan = pm.create_plan(
-                user_id=user_id,
-                name=data.get("name", ""),
-                initial_capital=float(data.get("capital_used", 0)),
-                strategy_ids=data.get("strategy_ids", []),
-                mode=data.get("mode", "simulation"),
-                sub_plan_configs=data.get("sub_plan_configs", []),
-            )
-        return {"code": 0, "message": "计划创建成功", "data": {"id": plan.id}}
+        plan_id = f"TP{datetime.now().strftime('%Y%m%d%H%M%S')}{uuid.uuid4().hex[:6].upper()}"
+
+        db_manager.execute(text("""
+            INSERT INTO trade_plans
+            (id, user_id, name, description, initial_capital, current_equity, status,
+             strategy_ids, mode, created_at, updated_at)
+            VALUES
+            (:id, :user_id, :name, :description, :initial_capital, :initial_capital, 'draft',
+             :strategy_ids, :mode, datetime('now'), datetime('now'))
+        """), {
+            "id": plan_id,
+            "user_id": user_id,
+            "name": data.get("name", ""),
+            "description": data.get("description", ""),
+            "initial_capital": float(data.get("capital_used", 0)),
+            "strategy_ids": str(data.get("strategy_ids", [])),
+            "mode": data.get("mode", "simulation"),
+        })
+        return {"code": 0, "message": "计划创建成功", "data": {"id": plan_id}}
     except Exception as e:
         return {"code": -1, "message": str(e)}
 
@@ -1219,24 +1222,25 @@ async def trade_plan_action(
 ):
     """交易计划操作: start/pause/resume/stop"""
     try:
-        from src.core.strategy.plan_manager import PlanManager
-        from src.core.storage.session import get_db_session
+        from src.core.storage.database import db_manager
+        from sqlalchemy import text
 
-        with get_db_session() as session:
-            pm = PlanManager(session)
-            action_map = {
-                "start": pm.start_plan,
-                "pause": pm.pause_plan,
-                "resume": pm.start_plan,
-                "stop": pm.terminate_plan,
-            }
-            func = action_map.get(action)
-            if not func:
-                return {"code": -1, "message": f"不支持的操作: {action}"}
-            result = func(plan_id)
-            if result:
-                return {"code": 0, "message": f"计划已{action}"}
-            return {"code": -1, "message": "计划不存在"}
+        action_status_map = {
+            "start": "active",
+            "pause": "paused",
+            "resume": "active",
+            "stop": "terminated",
+        }
+        new_status = action_status_map.get(action)
+        if not new_status:
+            return {"code": -1, "message": f"不支持的操作: {action}"}
+
+        result = db_manager.execute(text("""
+            UPDATE trade_plans SET status = :status, updated_at = datetime('now')
+            WHERE id = :id
+        """), {"id": plan_id, "status": new_status})
+
+        return {"code": 0, "message": f"计划已{action}"}
     except Exception as e:
         return {"code": -1, "message": str(e)}
 
@@ -1245,20 +1249,18 @@ async def trade_plan_action(
 async def trade_plan_detail(plan_id: str, current_user: dict = Depends(get_current_user)):
     """获取交易计划详情"""
     try:
-        from src.core.strategy.plan_manager import PlanManager
-        from src.core.storage.session import get_db_session
+        from src.core.storage.database import db_manager
+        from sqlalchemy import text
 
-        with get_db_session() as session:
-            pm = PlanManager(session)
-            plan = pm.get_plan(plan_id)
-            if not plan:
-                return {"code": -1, "message": "计划不存在"}
-            return {"code": 0, "data": {
-                "id": plan.id, "name": plan.name,
-                "mode": plan.mode, "status": plan.status,
-                "initial_capital": plan.initial_capital,
-                "current_equity": plan.current_equity,
-            }}
+        row = db_manager.fetch_one(text("""
+            SELECT id, name, mode, status, initial_capital, current_equity, created_at
+            FROM trade_plans WHERE id = :id
+        """), {"id": plan_id})
+
+        if not row:
+            return {"code": -1, "message": "计划不存在"}
+
+        return {"code": 0, "data": dict(row)}
     except Exception as e:
         return {"code": -1, "message": str(e)}
 
@@ -1488,8 +1490,8 @@ async def strategy_instances_list(
             params["status"] = status
         where_clause = "WHERE user_id = :uid" + (" AND " + " AND ".join(conditions) if conditions else "")
         rows = db_manager.fetch_all(text(f"""
-            SELECT id, name, scope_mode, strategy_name, status, last_signal,
-                   pnl, description, created_at
+            SELECT id, name, strategy_code, symbols, status,
+                   initial_capital, description, created_at
             FROM strategy_instances {where_clause}
             ORDER BY created_at DESC LIMIT :limit OFFSET :offset
         """), params)
@@ -1509,16 +1511,17 @@ async def strategy_instance_create(
     from sqlalchemy import text
     try:
         db_manager.execute(text("""
-            INSERT INTO strategy_instances (user_id, name, scope_mode, strategy_name,
-                   strategy_id, description, status, last_signal, pnl, created_at)
-            VALUES (:uid, :name, :scope_mode, :strategy_name, :strategy_id,
-                    :description, 'ready', '--', 0, datetime('now'))
+            INSERT INTO strategy_instances (user_id, name, strategy_code, symbols,
+                   parameters, initial_capital, description, status, created_at)
+            VALUES (:uid, :name, :strategy_code, :symbols,
+                    :parameters, :initial_capital, :description, 'draft', datetime('now'))
         """), {
             "uid": current_user.get("user_id", "admin"),
             "name": data.get("name", ""),
-            "scope_mode": data.get("scope_mode", "single"),
-            "strategy_name": data.get("strategy_name", ""),
-            "strategy_id": data.get("strategy_id"),
+            "strategy_code": data.get("strategy_code", ""),
+            "symbols": data.get("symbols", ""),
+            "parameters": data.get("parameters", "{}"),
+            "initial_capital": data.get("initial_capital", 100000),
             "description": data.get("description", "")
         })
         return {"code": 0, "message": "策略实例创建成功"}

@@ -19,6 +19,7 @@ data/last/*
 data/equity/*
 data/bak/*
 data/original/*
+data/reports/*
 data/code.bak*
 
 # Python

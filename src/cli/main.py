@@ -166,6 +166,10 @@ def main():
                       help="策略参数JSON字符串，如 '{\"stop_loss_gann_points\": 3}'")
     bt_p.add_argument("--list", "-l", action="store_true",
                       help="列出所有可用V9.5策略")
+    bt_p.add_argument("--chart", metavar="TASK_ID",
+                      help="生成指定回测任务的净值曲线图")
+    bt_p.add_argument("-o", "--output", metavar="PATH",
+                      help="图表输出路径（默认 data/reports/{task_id}_equity.png）")
     bt_p.add_argument("--format", choices=["table", "json"], default="table",
                       help="输出格式（默认 table）")
     data_p.add_argument(
@@ -412,6 +416,11 @@ def main():
     sim_results_p = sim_sub.add_parser("results", help="查看仿真结果列表")
     sim_results_p.add_argument("--user", "-u", default="default", help="用户ID")
     sim_results_p.add_argument("-n", "--limit", type=int, default=10, help="显示条数")
+
+    # 仿真净值曲线图
+    sim_chart_p = sim_sub.add_parser("chart", help="生成净值曲线图")
+    sim_chart_p.add_argument("plan_id", help="交易计划ID")
+    sim_chart_p.add_argument("-o", "--output", help="输出文件路径（默认 data/reports/{plan_id}_equity.png）")
 
     # 信号审批
     signal_p = trade_sub.add_parser("signal", help="交易信号审批（LIVE_MANUAL模式）")
