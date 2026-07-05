@@ -28,7 +28,6 @@ def _setup_env():
     os.environ.setdefault("AITRADING_MASTER_KEY", "cli-mode-key")
     os.environ.setdefault("ENABLE_HEALTH_CHECK", "0")
     os.environ.setdefault("JWT_SECRET", "cli-mode-secret-not-for-production")
-    os.environ.setdefault("DATABASE_URL", "sqlite:///data/agiquant.db")
     # 确保项目根目录在 sys.path 中
     project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     if project_root not in sys.path:
@@ -267,6 +266,76 @@ def main():
     risk_sub.add_parser("status", help="查看风控状态")
     risk_sub.add_parser("rules", help="列出风控规则")
 
+    # ==================== 报表管理 ====================
+    report_p = subparsers.add_parser(
+        "report",
+        help="报表管理（回测报告/绩效报告/交易分析）",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""示例:
+  agiquant report summary                        回测汇总统计
+  agiquant report backtest <task_id>             查看回测报告
+  agiquant report trades                         交易明细列表
+  agiquant report trades --symbol rb2501         按品种筛选交易
+  agiquant report performance                    账户绩效报告
+        """,
+    )
+    report_sub = report_p.add_subparsers(dest="report_action", help="报表操作")
+
+    # 回测汇总
+    report_sub.add_parser("summary", help="回测汇总统计")
+
+    # 回测报告
+    report_backtest_p = report_sub.add_parser("backtest", help="查看回测报告")
+    report_backtest_p.add_argument("task_id", help="回测任务ID")
+
+    # 交易明细
+    report_trades_p = report_sub.add_parser("trades", help="交易明细列表")
+    report_trades_p.add_argument("--task-id", help="按回测任务ID筛选")
+    report_trades_p.add_argument("--symbol", "-s", help="按品种筛选")
+    report_trades_p.add_argument("-n", "--limit", type=int, default=20, help="显示条数")
+
+    # 绩效报告
+    report_sub.add_parser("performance", help="账户绩效报告")
+
+    # ==================== 配置管理 ====================
+    config_p = subparsers.add_parser(
+        "config",
+        help="系统配置管理（参数/数据源/交易所）",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""示例:
+  agiquant config show                           显示配置概览
+  agiquant config list                           列出所有参数
+  agiquant config list --category trading        按分类筛选
+  agiquant config get <param_key>                获取参数值
+  agiquant config set <param_key> <value>        设置参数值
+  agiquant config datasource                     数据源配置
+  agiquant config exchange                       交易所配置
+        """,
+    )
+    config_sub = config_p.add_subparsers(dest="config_action", help="配置操作")
+
+    # 配置概览
+    config_sub.add_parser("show", help="显示配置概览")
+
+    # 参数列表
+    config_list_p = config_sub.add_parser("list", help="列出系统参数")
+    config_list_p.add_argument("--category", "-c", help="按分类筛选")
+
+    # 获取参数
+    config_get_p = config_sub.add_parser("get", help="获取参数值")
+    config_get_p.add_argument("key", help="参数名")
+
+    # 设置参数
+    config_set_p = config_sub.add_parser("set", help="设置参数值")
+    config_set_p.add_argument("key", help="参数名")
+    config_set_p.add_argument("value", help="参数值")
+
+    # 数据源配置
+    config_sub.add_parser("datasource", help="数据源配置")
+
+    # 交易所配置
+    config_sub.add_parser("exchange", help="交易所配置")
+
     # ==================== 解析并分发 ====================
     args = parser.parse_args()
 
@@ -297,6 +366,12 @@ def main():
     elif args.command == "risk":
         from src.cli.commands.risk import cmd_risk
         cmd_risk(args)
+    elif args.command == "report":
+        from src.cli.commands.report import cmd_report
+        cmd_report(args)
+    elif args.command == "config":
+        from src.cli.commands.config import cmd_config
+        cmd_config(args)
     else:
         parser.print_help()
 

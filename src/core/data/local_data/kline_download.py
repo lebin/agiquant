@@ -770,9 +770,11 @@ def download_his_stock_kline_list(exchange: str = None,
             continue
 
         codes = _get_stock_fund_codes(ex, asset_type=asset_type)
-        logger.info(f"开始下载 {ex} 历史K线，代码数={len(codes)}"
+        total_count = len(codes)
+        logger.info(f"开始下载 {ex} 历史K线，总代码数={total_count}"
                      + (f" (asset_type={asset_type})" if asset_type else ""))
 
+        skip_count = 0
         for code in codes:
             last_dl_date = data_date_mgr.get_download_date(ex, period, code)
             if last_dl_date is None:
@@ -780,8 +782,11 @@ def download_his_stock_kline_list(exchange: str = None,
 
             start_date = data_date_mgr.get_next_trade_day(last_dl_date)
             if start_date > end_date:
+                skip_count += 1
                 continue
             _download_stock_kline_single(ex, code, start_date, end_date)
+        
+        logger.info(f"完成 {ex} 历史K线下载，总代码数={total_count}，已更新数量={skip_count}")
 
     logger.info("股票/基金历史K线下载完成")
 
@@ -917,76 +922,6 @@ def _download_stock_kline_single(exchange: str, code: str,
     except Exception as e:
         logger.error(f"下载 {code} K线失败: {e}")
 
-
-# ============================================================
-# 辅助函数
-# ============================================================
-
-
-# def _get_last_download_date(exchange: str, period: str, code: str) -> Optional[str]:
-#     """
-#     获取某只股票/基金/指数最后下载K线的日期
-
-#     优先从 last_download_klines.json 读取，fallback 到 CSV 文件。
-#     返回日期字符串 "YYYYMMDD" 或 None。
-#     """
-#     # 1. 从统一日期管理器读取 (last_download_klines.json)
-#     date_str = data_date_mgr.get_download_date(exchange, period, code)
-#     if date_str:
-#         return date_str
-
-#     # 2. fallback: 从CSV文件读取最后一条记录的日期
-#     sub_dir = _get_sub_dir(code, exchange)
-#     filepath = get_code_data_filepath(exchange, sub_dir, code)
-#     if os.path.exists(filepath):
-#         try:
-#             df = pd.read_csv(filepath, encoding="utf-8")
-#             if not df.empty and "日期" in df.columns:
-#                 dates = sorted(df["日期"].astype(str).unique())
-#                 if dates:
-#                     return dates[-1]
-#         except Exception:
-#             pass
-
-#     return None
-
-
-# def _update_last_download_date(exchange: str, period: str, code: str,
-#                                 date: datetime) -> None:
-#     """更新最后下载日期 (已统一到 data_date_mgr)"""
-#     data_date_mgr.set_download_date(exchange, period, code, date)
-
-
-# def _get_next_day(date_str: str) -> datetime:
-#     """获取指定日期的下一天 (已统一到 data_date_mgr)"""
-#     return data_date_mgr.get_next_day(date_str)
-
-
-# def _get_next_trade_day(date_str: str) -> datetime:
-#     """获取下一个交易日 (已统一到 data_date_mgr)"""
-#     return data_date_mgr.get_next_trade_day(date_str)
-
-
-# def _get_last_trade_day_close_time() -> datetime:
-#     """获取最近交易日收盘时间 (已统一到 data_date_mgr)"""
-#     return data_date_mgr.get_last_trade_day_close_time()
-
-
-# def _get_last_trade_day_close_time_before(date: datetime) -> datetime:
-#     """获取指定日期之前的最近交易日收盘时间 (已统一到 data_date_mgr)"""
-#     return data_date_mgr.get_last_trade_day_close_time_before(date)
-
-
-# def _get_sub_dir(code: str, exchange: str) -> str:
-#     """获取sub_dir"""
-#     if exchange == "idx":
-#         return code[:4]
-#     elif exchange in ("sse", "szse", "bse"):
-#         return code[:3]
-#     else:
-#         # 期货：取品种代码（去掉数字部分）
-#         product = re.sub(r"\d+", "", code)
-#         return product.lower()
 
 
 def _get_stock_fund_codes(exchange: str,
