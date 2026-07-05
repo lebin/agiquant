@@ -79,6 +79,103 @@ def _save_backtest_trades(task_id: str, symbol: str, trades: list, user_id: str)
         logger.warning(f"保存回测交易明细失败: {e}")
 
 
+def _pair_orders_to_trades(orders: list, initial_capital: float) -> list:
+    """将V9.5订单配对成完整交易记录
+
+    V9.5引擎返回的orders是独立的buy/sell订单，需要配对成完整的交易：
+    - 做多：buy(开仓) -> sell(平仓)
+    - 做空：sell(开仓) -> buy(平仓)
+
+    Returns:
+        交易记录列表，每条包含entry/exit价格、盈亏、收益率等
+    """
+    if not orders:
+        return []
+
+    trades = []
+    open_positions = {}  # symbol -> list of open orders
+
+    for order in orders:
+        symbol = order.get('symbol', '')
+        side = order.get('side', '')
+        price = order.get('price', 0)
+        quantity = order.get('quantity', 0)
+
+        if side == 'buy':
+            if symbol in open_positions and open_positions[symbol]:
+                # 有未平仓位，平仓（做空平仓）
+                open_order = open_positions[symbol].pop(0)
+                if not open_positions[symbol]:
+                    del open_positions[symbol]
+
+                # 计算盈亏（做空：开仓价 - 平仓价）
+                pnl = (open_order['price'] - price) * quantity
+                return_pct = (pnl / (open_order['price'] * quantity)) * 100 if open_order['price'] * quantity > 0 else 0
+
+                trades.append({
+                    'trade_id': f"V95_{open_order['id']}_{order['id']}",
+                    'entry_date': open_order.get('created_at', ''),
+                    'exit_date': order.get('created_at', ''),
+                    'entry_price': open_order['price'],
+                    'exit_price': price,
+                    'size': quantity,
+                    'pnl': round(pnl, 2),
+                    'return_pct': round(return_pct, 2),
+                    'direction': 'short',
+                    'status': 'closed',
+                    'duration': '',
+                })
+            else:
+                # 无未平仓位，开仓（做多开仓）
+                if symbol not in open_positions:
+                    open_positions[symbol] = []
+                open_positions[symbol].append({
+                    'id': order.get('id', ''),
+                    'price': price,
+                    'quantity': quantity,
+                    'created_at': order.get('created_at', ''),
+                    'direction': 'long',
+                })
+
+        elif side == 'sell':
+            if symbol in open_positions and open_positions[symbol]:
+                # 有未平仓位，平仓（做多平仓）
+                open_order = open_positions[symbol].pop(0)
+                if not open_positions[symbol]:
+                    del open_positions[symbol]
+
+                # 计算盈亏（做多：平仓价 - 开仓价）
+                pnl = (price - open_order['price']) * quantity
+                return_pct = (pnl / (open_order['price'] * quantity)) * 100 if open_order['price'] * quantity > 0 else 0
+
+                trades.append({
+                    'trade_id': f"V95_{open_order['id']}_{order['id']}",
+                    'entry_date': open_order.get('created_at', ''),
+                    'exit_date': order.get('created_at', ''),
+                    'entry_price': open_order['price'],
+                    'exit_price': price,
+                    'size': quantity,
+                    'pnl': round(pnl, 2),
+                    'return_pct': round(return_pct, 2),
+                    'direction': 'long',
+                    'status': 'closed',
+                    'duration': '',
+                })
+            else:
+                # 无未平仓位，开仓（做空开仓）
+                if symbol not in open_positions:
+                    open_positions[symbol] = []
+                open_positions[symbol].append({
+                    'id': order.get('id', ''),
+                    'price': price,
+                    'quantity': quantity,
+                    'created_at': order.get('created_at', ''),
+                    'direction': 'short',
+                })
+
+    return trades
+
+
 # ============================================================
 # 数据模型
 # ============================================================
@@ -232,22 +329,23 @@ async def create_backtest_task(
 
         # 保存任务到数据库
         db_manager.execute(text("""
-            INSERT INTO backtest_tasks 
-            (id, instance_id, user_id, start_date, end_date, initial_capital, 
+            INSERT INTO backtest_tasks
+            (id, instance_id, user_id, symbol, start_date, end_date, initial_capital,
              commission_rate, slippage, status, result, created_at, updated_at)
-            VALUES 
-            (:id, :instance_id, :user_id, :start_date, :end_date, :initial_capital,
+            VALUES
+            (:id, :instance_id, :user_id, :symbol, :start_date, :end_date, :initial_capital,
              :commission_rate, :slippage, 'completed', :result, :created_at, :updated_at)
         """), {
             "id": task_id,
             "instance_id": task.instance_id,
             "user_id": user_id,
+            "symbol": symbol,
             "start_date": task.start_date,
             "end_date": task.end_date,
             "initial_capital": task.initial_capital,
             "commission_rate": task.commission_rate,
             "slippage": task.slippage,
-            "result": str(result),
+            "result": json.dumps(result),
             "created_at": datetime.now(),
             "updated_at": datetime.now()
         })
@@ -331,7 +429,7 @@ async def get_backtest_task(
 
         result = dict(row)
         try:
-            result['result'] = eval(result['result']) if result['result'] else {}
+            result['result'] = json.loads(result['result']) if result['result'] else {}
         except:
             result['result'] = {}
 
@@ -412,7 +510,7 @@ async def generate_backtest_report(
         result = task_data.get('result', '{}')
         if isinstance(result, str):
             try:
-                result = eval(result)
+                result = json.loads(result)
             except:
                 result = {}
 
@@ -685,6 +783,9 @@ async def run_v95_backtest(
         sell_orders = [o for o in orders if o['side'] == 'sell']
         total_trades = min(len(buy_orders), len(sell_orders))
 
+        # 将订单配对成交易记录
+        trades = _pair_orders_to_trades(orders, req.initial_capital)
+
         # 保存任务
         task_id = f"V95{datetime.now().strftime('%Y%m%d%H%M%S')}{uuid.uuid4().hex[:6].upper()}"
         bt_result = {
@@ -698,20 +799,26 @@ async def run_v95_backtest(
             "final_equity": result.get('final_equity', 0),
             "initial_capital": req.initial_capital,
             "orders": orders,
+            "trades": trades,
             "pipeline_stats": result.get('pipeline_stats', {}),
             "created_at": datetime.now().isoformat(),
         }
 
         db_manager.execute(text("""
             INSERT INTO backtest_tasks
-            (id, instance_id, user_id, start_date, end_date, initial_capital,
+            (id, instance_id, user_id, symbol, strategy_id, params,
+             start_date, end_date, initial_capital,
              commission_rate, slippage, status, result, created_at, updated_at)
             VALUES
-            (:id, 0, :user_id, :start_date, :end_date, :initial_capital,
+            (:id, 0, :user_id, :symbol, :strategy_id, :params,
+             :start_date, :end_date, :initial_capital,
              0.0003, 0.001, 'completed', :result, :created_at, :updated_at)
         """), {
             "id": task_id,
             "user_id": user_id,
+            "symbol": req.symbol,
+            "strategy_id": req.strategy_id,
+            "params": json.dumps(req.params) if req.params else None,
             "start_date": req.start_date,
             "end_date": req.end_date,
             "initial_capital": req.initial_capital,
@@ -719,6 +826,13 @@ async def run_v95_backtest(
             "created_at": datetime.now(),
             "updated_at": datetime.now(),
         })
+
+        # 持久化逐笔交易明细到 backtest_trades 表
+        if trades:
+            try:
+                _save_backtest_trades(task_id, req.symbol, trades, user_id)
+            except Exception as save_err:
+                logger.warning(f"保存V9.5回测交易明细失败（非致命）: {save_err}")
 
         logger.info(f"V9.5回测完成: {task_id}, strategy={req.strategy_id}, symbol={req.symbol}")
         return {
@@ -739,3 +853,159 @@ async def list_v95_strategies():
     """获取所有可用的V9.5策略"""
     from src.core.backtest.v95_strategy_loader import list_strategies
     return {"strategies": list_strategies()}
+
+
+# ============================================================
+# 回测汇总统计与交易查询
+# ============================================================
+
+@router.get("/summary", summary="获取回测汇总统计")
+async def get_backtest_summary(
+    current_user: Optional[dict] = Depends(get_optional_user),
+):
+    """获取当前用户的回测汇总统计
+
+    返回：
+    - 总回测次数
+    - 总交易次数
+    - 平均收益率
+    - 最佳/最差回测
+    - 策略分布
+    """
+    try:
+        user_id = current_user.get("user_id", "default") if current_user else "default"
+
+        # 统计回测任务
+        count_result = db_manager.fetch_one(text("""
+            SELECT COUNT(*) as total_tasks FROM backtest_tasks WHERE user_id = :user_id
+        """), {"user_id": user_id})
+        total_tasks = count_result['total_tasks'] if count_result else 0
+
+        # 统计交易明细
+        trade_count_result = db_manager.fetch_one(text("""
+            SELECT COUNT(*) as total_trades FROM backtest_trades WHERE user_id = :user_id
+        """), {"user_id": user_id})
+        total_trades = trade_count_result['total_trades'] if trade_count_result else 0
+
+        # 计算平均收益率（从result列解析）
+        avg_result = db_manager.fetch_one(text("""
+            SELECT AVG(
+                CASE
+                    WHEN result LIKE '%total_return%' THEN
+                        CAST(
+                            REPLACE(
+                                REPLACE(
+                                    SUBSTR(result,
+                                        INSTR(result, '"total_return":') + 15,
+                                        INSTR(SUBSTR(result, INSTR(result, '"total_return":') + 15), ',') - 1
+                                    ),
+                                    '}', ''
+                                ),
+                                '"', ''
+                            ) AS REAL
+                        )
+                    ELSE 0
+                END
+            ) as avg_return
+            FROM backtest_tasks
+            WHERE user_id = :user_id AND status = 'completed'
+        """), {"user_id": user_id})
+        avg_return = round(avg_result['avg_return'] or 0, 2) if avg_result else 0
+
+        # 最佳回测（按total_return降序）
+        best_task = db_manager.fetch_one(text("""
+            SELECT id, symbol, strategy_id, result FROM backtest_tasks
+            WHERE user_id = :user_id AND status = 'completed'
+            ORDER BY created_at DESC
+            LIMIT 1
+        """), {"user_id": user_id})
+
+        best_backtest = None
+        if best_task:
+            try:
+                result_data = json.loads(best_task['result']) if best_task['result'] else {}
+                best_backtest = {
+                    "task_id": best_task['id'],
+                    "symbol": best_task['symbol'],
+                    "strategy_id": best_task['strategy_id'],
+                    "total_return": result_data.get('total_return', 0),
+                }
+            except:
+                pass
+
+        # 策略分布
+        strategy_dist = db_manager.fetch_all(text("""
+            SELECT strategy_id, COUNT(*) as count
+            FROM backtest_tasks
+            WHERE user_id = :user_id AND strategy_id IS NOT NULL
+            GROUP BY strategy_id
+            ORDER BY count DESC
+            LIMIT 10
+        """), {"user_id": user_id})
+
+        return {
+            "total_tasks": total_tasks,
+            "total_trades": total_trades,
+            "avg_return": avg_return,
+            "best_backtest": best_backtest,
+            "strategy_distribution": [dict(r) for r in strategy_dist] if strategy_dist else [],
+        }
+
+    except Exception as e:
+        logger.error(f"获取回测汇总统计失败: {e}")
+        raise HTTPException(500, str(e))
+
+
+@router.get("/trades", summary="查询回测交易明细")
+async def list_backtest_trades(
+    task_id: Optional[str] = Query(None, description="回测任务ID"),
+    symbol: Optional[str] = Query(None, description="品种代码"),
+    direction: Optional[str] = Query(None, description="交易方向: long/short"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    current_user: Optional[dict] = Depends(get_optional_user),
+):
+    """查询回测交易明细列表"""
+    try:
+        user_id = current_user.get("user_id", "default") if current_user else "default"
+        offset = (page - 1) * page_size
+
+        conditions = ["user_id = :user_id"]
+        params = {"user_id": user_id, "limit": page_size, "offset": offset}
+
+        if task_id:
+            conditions.append("task_id = :task_id")
+            params["task_id"] = task_id
+        if symbol:
+            conditions.append("symbol = :symbol")
+            params["symbol"] = symbol
+        if direction:
+            conditions.append("direction = :direction")
+            params["direction"] = direction
+
+        where_clause = " AND ".join(conditions)
+
+        count_result = db_manager.fetch_one(text(f"""
+            SELECT COUNT(*) as total FROM backtest_trades WHERE {where_clause}
+        """), {k: v for k, v in params.items() if k not in ["limit", "offset"]})
+        total = count_result['total'] if count_result else 0
+
+        rows = db_manager.fetch_all(text(f"""
+            SELECT trade_id, task_id, symbol, entry_date, exit_date,
+                   entry_price, exit_price, size, pnl, return_pct, direction, status, duration
+            FROM backtest_trades
+            WHERE {where_clause}
+            ORDER BY entry_date DESC
+            LIMIT :limit OFFSET :offset
+        """), params)
+
+        return {
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "items": [dict(row) for row in rows]
+        }
+
+    except Exception as e:
+        logger.error(f"查询回测交易明细失败: {e}")
+        raise HTTPException(500, str(e))

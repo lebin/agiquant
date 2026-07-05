@@ -781,7 +781,6 @@ def download_his_stock_kline_list(exchange: str = None,
             start_date = data_date_mgr.get_next_trade_day(last_dl_date)
             if start_date > end_date:
                 continue
-
             _download_stock_kline_single(ex, code, start_date, end_date)
 
     logger.info("股票/基金历史K线下载完成")
@@ -826,6 +825,8 @@ def _download_stock_kline_single(exchange: str, code: str,
     """
     is_index = (exchange == "idx")
     sec_type = "i" if is_index else "s"
+
+    logger.info(f"正在下载 {exchange} 历史K线，代码={code}")
 
     # 构建搜狐代码前缀
     if is_index:
@@ -1016,7 +1017,7 @@ def _get_stock_fund_codes(exchange: str,
     for filepath in files_to_load:
         if os.path.exists(filepath):
             try:
-                df = pd.read_csv(filepath, encoding="utf-8")
+                df = pd.read_csv(filepath, encoding="utf-8", dtype={"证券代码": str})
                 if "交易所代码" in df.columns and "证券代码" in df.columns:
                     target_ex = exchange_map.get(exchange, exchange)
                     filtered = df[df["交易所代码"].str.lower() == target_ex]

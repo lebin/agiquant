@@ -242,6 +242,8 @@ class DatabaseManager:
                     instance_id INTEGER,
                     user_id VARCHAR(64),
                     symbol VARCHAR(32),
+                    strategy_id VARCHAR(64),
+                    params TEXT,
                     start_date DATE,
                     end_date DATE,
                     initial_capital REAL,
@@ -373,10 +375,27 @@ class DatabaseManager:
                 )
             """)
 
+            # 迁移：添加新列（如果不存在）
+            self._migrate_backtest_tasks(cursor)
+
             conn.commit()
             logger.info("数据库表创建完成")
         finally:
             conn.close()
+
+    def _migrate_backtest_tasks(self, cursor):
+        """迁移backtest_tasks表：添加strategy_id和params列"""
+        try:
+            cursor.execute("PRAGMA table_info(backtest_tasks)")
+            columns = {row[1] for row in cursor.fetchall()}
+            if 'strategy_id' not in columns:
+                cursor.execute("ALTER TABLE backtest_tasks ADD COLUMN strategy_id VARCHAR(64)")
+                logger.info("迁移: 添加backtest_tasks.strategy_id列")
+            if 'params' not in columns:
+                cursor.execute("ALTER TABLE backtest_tasks ADD COLUMN params TEXT")
+                logger.info("迁移: 添加backtest_tasks.params列")
+        except Exception as e:
+            logger.debug(f"backtest_tasks迁移跳过: {e}")
 
     def drop_tables(self):
         """删除所有数据库表（慎用）"""

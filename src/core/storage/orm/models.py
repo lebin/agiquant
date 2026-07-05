@@ -322,6 +322,8 @@ class BacktestTaskModel(Base):
     instance_id = Column(Integer)                                # 策略实例ID
     user_id = Column(String(64))                                 # 用户ID
     symbol = Column(String(32))                                  # 品种代码
+    strategy_id = Column(String(64))                             # V9.5策略ID
+    params = Column(Text)                                        # 策略参数 JSON
     start_date = Column(Date)                                    # 开始日期
     end_date = Column(Date)                                      # 结束日期
     initial_capital = Column(Float)                              # 初始资金
@@ -335,6 +337,7 @@ class BacktestTaskModel(Base):
     __table_args__ = (
         Index("idx_backtest_tasks_user_id", "user_id"),
         Index("idx_backtest_tasks_status", "status"),
+        Index("idx_backtest_tasks_strategy_id", "strategy_id"),
     )
 
 
