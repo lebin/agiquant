@@ -35,7 +35,6 @@ from fastapi import APIRouter
 from .portfolio_api import router as portfolio_router
 from .strategy_api import router as strategy_router
 from .strategy_instance_api import router as strategy_instance_router
-from .custom_strategy_api import router as custom_strategy_router
 from .config_api import router as config_router
 from .config_status_api import router as config_status_router
 from .third_party_config_api import router as third_party_config_router
@@ -72,7 +71,6 @@ router.include_router(portfolio_router, prefix="/portfolio", tags=["投资组合
 # 策略管理
 router.include_router(strategy_router, prefix="/strategy", tags=["策略管理"])
 router.include_router(strategy_instance_router, prefix="/strategy", tags=["策略实例"])
-router.include_router(custom_strategy_router, prefix="/custom_strategy", tags=["自定义策略"])
 
 # 配置管理
 router.include_router(config_router, prefix="/config", tags=["配置管理"])

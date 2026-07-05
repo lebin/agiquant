@@ -3,10 +3,10 @@
 | 属性 | 内容 |
 |------|------|
 | 文档编号 | AGQ-FRONTEND-2026-V1 |
-| 版本 | 1.3 |
+| 版本 | 2.0 |
 | 状态 | 正式发布 |
-| 日期 | 2026-07-03 |
-| 变更说明 | V1.3: 文件统计更新（200+文件 → 实际）、API路径修正与后端同步、测试结果更新（238/239通过）、account_id/user_id字段补全说明 |
+| 日期 | 2026-07-05 |
+| 变更说明 | V2.0: V9.5重构——删除策略工坊(studio)和策略导出(export)；新增风控仪表盘(dashboard)、提现管理(withdrawal)；策略管理模块简化 |
 | 目标受众 | 前端开发、UI/UX设计师、后端开发、测试工程师 |
 
 ---
@@ -74,7 +74,6 @@
 
 策略管理
 ├── 策略模板
-├── 策略开发
 ├── 策略实例
 ├── 策略组合
 ├── 回测分析
@@ -95,6 +94,12 @@
 ├── 账户报告
 ├── 计划绩效
 └── 计划报告
+
+V9.5风控管理
+├── 风控规则管理
+├── 风控仪表盘（N值/熔断/止损监控/板块敞口/绩效雷达图）
+├── 多级熔断管理
+└── 强制提现管理
 
 配置管理
 ├── 数据源管理
@@ -428,23 +433,11 @@
 **江恩理论分类模板（12个）**：
 G1 江恩资金与风险管理、G2 江恩横盘突破买进、G3 江恩高点突破买进、G4 江恩双顶/三重顶卖空、G5 江恩分段加仓策略、G6 江恩时间周期确认、G7 江恩50%回调位策略、G8 江恩高价位追涨/熊市追空、G9 江恩反转信号日与衰竭缺口、G10 江恩缺口与涨跌停策略、G11 江恩成交量确认、G12 江恩市场强弱形态
 
-#### 3.4.2 策略开发
+#### 3.4.2 策略开发（V9.5已移除）
 
-**页面路径**：`/strategy/development`
-
-**页面布局**：三栏式
-- 左侧：文件树（因子/策略/模板）
-- 中央：编辑器区域（可视化/代码切换）
-- 右侧：输出/调试面板
-
-**可视化编辑器**：
-- 节点面板：因子、信号、风控、执行、江恩专用节点
-- 中央画布：拖拽节点，连线定义逻辑
-- 工具栏：撤销、重做、自动布局、缩放、导出代码
-
-**代码编辑器**：
-- 语法高亮、自动补全
-- 工具栏：保存、另存为、版本历史、快速回测
+> **V9.5变更**：在线策略编写功能已移除。V9.5使用预定义的江恩策略插件（做多7规则+做空4规则），用户通过策略模板选择和参数配置来使用策略，无需在线编写代码。
+>
+> 如需自定义策略，请在 `src/strategies/custom/` 目录下编写Python策略插件，继承 `BaseStrategy` 基类。
 
 #### 3.4.3 策略实例
 
@@ -1546,7 +1539,6 @@ router.beforeEach((to, from, next) => {
 | `/ai-analysis` | AiAnalysis | AI分析 | `views/market/ai-analysis.vue` |
 | `/ai-predict` | AiPredict | AI预测 | `views/market/ai-predict.vue` |
 | `/strategy` | Strategy | 策略模板 | `views/strategy/index.vue` |
-| `/studio` | Studio | 策略开发 | `views/strategy/studio.vue` |
 | `/strategy-instance` | StrategyInstance | 策略实例 | `views/strategy/instance.vue` |
 | `/backtest` | Backtest | 回测分析 | `views/backtest/index.vue` |
 | `/optimizer` | Optimizer | 参数优化 | `views/optimizer/index.vue` |
@@ -1561,6 +1553,10 @@ router.beforeEach((to, from, next) => {
 | `/report-plan` | ReportPlan | 计划绩效 | `views/report/plan.vue` |
 | `/report-account-detail` | ReportAccountDetail | 账户报告 | `views/report/account-detail.vue` |
 | `/report-plan-detail` | ReportPlanDetail | 计划报告 | `views/report/plan-detail.vue` |
+| `/risk` | Risk | 风控规则 | `views/risk/index.vue` |
+| `/risk-dashboard` | RiskDashboard | 风控仪表盘 | `views/risk/dashboard.vue` |
+| `/risk-circuit-breaker` | RiskCircuitBreaker | 熔断管理 | `views/risk/circuit-breaker.vue` |
+| `/risk-withdrawal` | RiskWithdrawal | 提现管理 | `views/risk/withdrawal.vue` |
 | `/datasource` | Datasource | 数据源管理 | `views/config/datasource.vue` |
 | `/trading-interface` | TradingInterface | 交易接口管理 | `views/config/trading-interface.vue` |
 | `/trading-interface-configs` | TradingInterfaceConfigs | 交易接口配置 | `views/config/trading-interface-configs.vue` |

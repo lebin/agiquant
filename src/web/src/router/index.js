@@ -29,7 +29,6 @@ const routes = [
       { path: 'ai-predict', name: 'AiPredict', component: () => import('../views/market/ai-predict.vue'), meta: { title: 'AI预测' } },
       // 策略管理
       { path: 'strategy', name: 'Strategy', component: () => import('../views/strategy/index.vue'), meta: { title: '策略模板' } },
-      { path: 'studio', name: 'Studio', component: () => import('../views/strategy/studio.vue'), meta: { title: '策略开发' } },
       { path: 'strategy-instance', name: 'StrategyInstance', component: () => import('../views/strategy/instance.vue'), meta: { title: '策略实例' } },
       { path: 'backtest', name: 'Backtest', component: () => import('../views/backtest/index.vue'), meta: { title: '回测分析' } },
       { path: 'optimizer', name: 'Optimizer', component: () => import('../views/optimizer/index.vue'), meta: { title: '参数优化' } },

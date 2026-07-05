@@ -1,8 +1,8 @@
 # AgiQuant — 系统架构与工程说明书
 
-**版本：V3.1**
+**版本：V5.0**
 **制定日期：2026年6月26日**
-**最后更新：2026年7月3日**
+**最后更新：2026年7月5日**
 **项目名称：AgiQuant（吉宽）**
 **系统版本：V5.3.0**
 
@@ -241,19 +241,48 @@ src/
 │   │
 │   ├── strategy/                     # 策略引擎（14个文件）
 │   │   ├── __init__.py
-│   │   ├── signals.py                # 信号检测器
+│   │   ├── signals.py                # 信号检测器（旧版，已废弃）
 │   │   ├── signal_confirmer.py       # 信号确认器（含AI辅助确认）
-│   │   ├── risk_manager.py           # 风险管理器
+│   │   ├── risk_manager.py           # 风险管理器（V9.5版，集成N值引擎）
 │   │   ├── daily_risk_manager.py     # 日内风控管理器
 │   │   ├── trade_engine.py           # 交易引擎
-│   │   ├── auto_trader.py            # 自动开仓引擎
+│   │   ├── auto_trader.py            # ★ 自动开仓引擎（V9.5版，集成SignalRouter+TradePipeline）
 │   │   ├── strategy_manager.py       # 策略管理器
 │   │   ├── strategy_params.py        # 策略参数管理器
 │   │   ├── base_strategy.py          # 策略基类
 │   │   ├── plugin_loader.py          # 策略插件加载器
 │   │   ├── plugin_manager.py         # 策略插件管理器
 │   │   ├── strategy_ensemble.py      # 多策略组合运行器
-│   │   └── hot_loader.py             # 热部署加载器
+│   │   ├── hot_loader.py             # 热部署加载器
+│   │   ├── signal_router.py          # ★ 信号路由器（V9.5，4种执行模式）
+│   │   ├── trade_pipeline.py         # ★ 统一交易管道（V9.5，风控全链路）
+│   │   ├── plan_manager.py           # ★ 计划管理器（ORM+内存版）
+│   │   ├── trading_scheduler.py      # ★ 交易调度器（盘前/盘中/盘后）
+│   │   └── scheduler_factory.py      # 调度器工厂
+│   │
+│   ├── risk/                         # ★ V9.5风控引擎（22个模块）
+│   │   ├── __init__.py
+│   │   ├── risk_constants.py         # V9.5风控常量
+│   │   ├── n_value_engine.py         # N值动态计算引擎
+│   │   ├── gann_point_calculator.py  # 江恩点数换算体系
+│   │   ├── tick_size_manager.py      # Tick Size合规管理
+│   │   ├── market_isolation_engine.py # 市场隔离矩阵
+│   │   ├── volatility_calculator.py  # VI波动率自适应（20日ATR/60日ATR）
+│   │   ├── dynamic_position_engine.py # 动态仓位计算（6位小数精度）
+│   │   ├── gap_detector.py          # 跳空检测器
+│   │   ├── circuit_breaker_engine.py # 多级熔断引擎（5级状态机）
+│   │   ├── reentry_gate.py          # 三重熔断闸门
+│   │   ├── pyramid_manager.py       # 金字塔加仓管理器
+│   │   ├── reverse_position.py      # 反转头寸管理器
+│   │   ├── monthly_frequency_breaker.py # 月度频率熔断
+│   │   ├── silent_period_manager.py  # 夜盘静默期管理
+│   │   ├── capital_withdrawal_manager.py # 强制提现管理
+│   │   ├── profit_ratio_checker.py   # 盈亏比前置筛选
+│   │   ├── sector_exposure.py        # 板块敞口控制
+│   │   ├── reserve_pool.py           # 备选池动态轮动
+│   │   ├── performance_radar.py      # 绩效雷达图
+│   │   └── extreme_event_handler.py  # 极端事件处理
+│   │
 │   │
 │   ├── execution/                    # 交易执行层（14个文件）
 │   │   ├── __init__.py
@@ -350,29 +379,16 @@ src/
 │       ├── holiday_fetcher.py        # 节假日管理器
 │       └── constants.py              # 常量定义（含17种K线周期）
 │
-├── strategies/                       # 策略实现（20个江恩策略）
+├── strategies/                       # V9.5策略实现（基于白皮书第五章）
 │   ├── __init__.py
-│   ├── s01_trend_follow.py           # S01 趋势跟随策略
-│   ├── s02_trend_reversal.py         # S02 趋势反转策略
-│   ├── s03_double_bottom.py          # S03 双底交易策略
-│   ├── s04_breakout.py               # S04 突破策略
-│   ├── s05_rdp_top.py                # S05 顶部反转策略
-│   ├── s06_rdp_bottom.py             # S06 底部反转策略
-│   ├── s07_exhaustion_gap.py         # S07 衰竭缺口策略
-│   ├── s08_fifty_percent_retracement.py # S08 50%回调策略
-│   ├── s09_volume_confirm.py         # S09 成交量确认策略
-│   ├── s10_gann_time_cycle.py        # S10 江恩时间周期策略
-│   ├── s11_gann_angles.py            # S11 江恩角度线策略
-│   ├── s12_single_bottom.py          # S12 单底买入策略
-│   ├── s13_triple_bottom.py          # S13 三底买入策略
-│   ├── s14_percentage_retracement.py # S14 百分比买卖策略
-│   ├── s15_three_week_rule.py        # S15 三星期规则策略
-│   ├── s16_five_seven_point.py       # S16 5/7点规则策略
-│   ├── s17_new_high_low.py           # S17 新高/新低追市策略
-│   ├── s18_safest_entry.py           # S18 最安全买卖点策略
-│   ├── s19_fast_market.py            # S19 快速市场价位策略
-│   ├── s20_resonance.py              # S20 波动法则/共振策略
-│   └── custom/                       # 用户自定义策略目录
+│   ├── gann_base.py               # 江恩策略基类（集成tick_manager/gann_calculator）
+│   ├── gann_long_rules.py         # 做多7规则（支撑、趋势确认、突破回调、脱缰野马、50%回撤、双底、衰竭缺口）
+│   ├── gann_short_rules.py        # 做空4规则（阻力、趋势确认、突破追空、涨停反转）
+│   ├── volume_strategy.py         # 成交量确认策略
+│   ├── market_strength.py         # 市场强弱4阶段策略
+│   ├── auto_optimizer.py          # 自动参数优化器
+│   ├── market_adaptation.py       # 市场自适应模块
+│   └── custom/                    # 用户自定义策略目录
 │
 ├── model/                            # Kronos AI模型（内嵌，无需心跳）
 │   ├── __init__.py
@@ -425,17 +441,17 @@ src/web/                               # ★ Vue3 管理后台前端（58个页�
     │   ├── strategy/                  # 策略管理
     │   │   ├── index.vue              # 策略列表+启停控制
     │   │   ├── instance.vue           # 策略实例管理
-    │   │   ├── studio.vue             # 策略工坊（在线编写+验证+部署）
-    │   │   ├── export.vue             # 策略导出（ZIP/Python格式）
     │   │   └── combo.vue              # 策略组合管理
     │   ├── backtest/index.vue         # 回测分析（任务创建+结果+详情）
     │   ├── optimizer/index.vue        # 参数优化（Optuna优化+历史记录）
     │   ├── portfolio/                 # 投资组合
     │   │   ├── index.vue              # 资产概览+权益曲线
     │   │   └── attribution.vue        # 归因分析（Brinson归因报告）
-    │   ├── risk/                      # 风险控制
+    │   ├── risk/                      # ★ V9.5风控管理
     │   │   ├── index.vue              # 风控规则管理+风险监控
-    │   │   └── circuit-breaker.vue    # 熔断管理（规则+重置）
+    │   │   ├── dashboard.vue          # 风控仪表盘（N值/熔断/止损/板块敞口/雷达图）
+    │   │   ├── circuit-breaker.vue    # 多级熔断管理
+    │   │   └── withdrawal.vue         # 强制提现管理
     │   ├── report/                    # 报告中心
     │   │   ├── index.vue              # 报告列表
     │   │   ├── plan.vue               # 报告计划管理
@@ -617,14 +633,15 @@ data/
 | src/config/ | 8 | 配置层 |
 | src/core/data/ | 33 | 数据源层（17个适配器+本地数据模块8个文件） |
 | src/core/backtest/ | 11 | 回测引擎 |
-| src/core/strategy/ | 14 | 策略引擎 |
+| src/core/strategy/ | 19 | 策略引擎（含V9.5信号路由+交易管道+调度器） |
+| src/core/risk/ | 22 | ★ V9.5风控引擎（N值/江恩点/熔断/跳空/闸门等） |
 | src/core/execution/ | 14 | 交易执行层 |
 | src/core/analysis/ | 10 | 分析层 |
 | src/core/ai/ | 5 | AI 层（sklearn/LSTM/Kronos） |
 | src/core/factors/ | 4 | 因子层（33个因子） |
 | src/core/notification/ | 9 | 通知层（4渠道） |
 | src/core/其他 | ~18 | 模型/存储/账户/安全/工具 |
-| src/strategies/ | 21 | 20个策略 + custom目录 |
+| src/strategies/ | 9 | ★ V9.5策略（做多7规则+做空4规则+成交量+市场强弱+优化+适应） |
 | src/model/ | 3 | Kronos AI模型（内嵌，无需心跳） |
 | src/auth/ | 4 | 用户认证模块 |
 | src/web/ | 58+ | Vue3 前端（44个页面组件） |

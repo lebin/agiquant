@@ -1,8 +1,8 @@
 # AgiQuant API 接口文档
 
-**版本：V2.1**
+**版本：V3.0**
 **制定日期：2026年6月27日**
-**最后更新：2026年7月3日**
+**最后更新：2026年7月5日**
 **项目名称：AgiQuant（吉宽）**
 **系统版本：V5.3.0**
 
@@ -82,7 +82,6 @@
 | `portfolio_api.py` | `/api/v1/portfolio/*` | 投资组合 |
 | `strategy_api.py` | `/api/v1/strategy/*` | 策略管理 |
 | `strategy_instance_api.py` | `/api/v1/strategy/instances/*` | 策略实例 |
-| `custom_strategy_api.py` | `/api/v1/strategy/custom/*` | 自定义策略 |
 | `backtest_api.py` | `/api/v1/backtest/*` | 回测管理 |
 | `backtest_engine_api.py` | `/api/v1/backtest/engine/*` | 回测引擎 |
 | `optimizer_api.py` | `/api/v1/optimizer/*` | 参数优化 |
@@ -1078,7 +1077,41 @@ tick, 1m, 3m, 5m, 15m, 30m, 45m, 1h, 2h, 4h, 6h, 12h, 1d, 1w, 1M, 3M, 1Y
 }
 ```
 
-#### 3.17 因子列表
+#### 3.17 风控仪表盘（V9.5新增）
+
+**接口说明**：获取风控仪表盘数据（N值、熔断状态、月度频率、盈亏比、板块敞口、绩效雷达图）。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/risk/dashboard` |
+| **方法** | GET |
+| **认证** | JWT Token |
+
+**响应示例**：
+```json
+{
+    "code": 0,
+    "data": {
+        "n_value": {"current": 100000, "ratio": 0.10, "is_reduced": false},
+        "circuit_breaker": {"level": "normal", "account_dd": 0.0, "plan_dd": 0.0},
+        "monthly_freq": {"count": 3, "max": 10},
+        "sector_exposure": {},
+        "performance_radar": {"total_score": 75}
+    }
+}
+```
+
+#### 3.18 强制提现检查（V9.5新增）
+
+**接口说明**：检查是否需要强制提现。
+
+| 项目 | 内容 |
+|------|------|
+| **路径** | `/api/v1/risk/withdrawal/check` |
+| **方法** | POST |
+| **认证** | JWT Token |
+
+#### 3.19 因子列表
 
 **接口说明**：获取所有因子列表（33个内置因子 + 自定义因子）。
 

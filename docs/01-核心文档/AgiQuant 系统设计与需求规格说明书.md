@@ -4,10 +4,10 @@
 | 属性 | 内容 |
 |------|------|
 | 文档编号 | AGQ-SPEC-2026-V3 |
-| 版本 | 3.3 |
+| 版本 | 4.0 |
 | 状态 | 正式发布 |
-| 日期 | 2026-07-03 |
-| 变更说明 | V3.3: API端点路径修正（与源码一致）、数据源适配器14→17（含Sina/Tencent/Sohu）、ORM模型补充user_id/account_id字段、测试结果更新（238/239通过）、回测引擎修复说明 |
+| 日期 | 2026-07-05 |
+| 变更说明 | V4.0: V9.5架构升级——新增TradePipeline/SignalRouter/TradingScheduler；22个V9.5风控模块；V9.5策略体系（做多7规则+做空4规则）；P1-P15全链路修复 |
 | 目标受众 | 产品、前端、后端、策略引擎、测试、运维 |
 
 ---
@@ -324,17 +324,28 @@
   - 历史K线/Tick → 优先 DuckDB，若未启用则存主库。
 - **迁移工具**：Alembic 自动化 schema 变更。
 
-### 5.3 架构图
+### 5.3 架构图（V9.5版）
 ```
 Vue 3 Web / PWA
         ↓ HTTP/WebSocket
 FastAPI 单体应用
 ├─ MarketDataGateway (行情网关，单例)
-│   └─ DataSourceFactory → 14个数据源适配器（懒加载）
+│   └─ DataSourceFactory → 17个数据源适配器（懒加载）
 ├─ TradingGateway (交易网关，单例)
 │   └─ ExecutorFactory → 8个交易执行器（懒加载）
-├─ 策略引擎 (内部模块)
+├─ TradingScheduler (★ V9.5 定时调度器)
+│   └─ 盘前/盘中/盘后 三阶段任务调度
+├─ 策略引擎
+│   ├─ V9.5策略插件 (做多7规则+做空4规则+成交量+市场强弱)
+│   ├─ SignalRouter (★ V9.5 信号路由，4种执行模式)
+│   ├─ TradePipeline (★ V9.5 统一交易管道)
+│   │   └─ 月度频率→熔断→跳空→闸门→N值仓位→Tick合规→下单
 │   └─ VectorBTRunner → VectorBT 向量化回测
+├─ V9.5风控引擎 (22个模块)
+│   ├─ NValueEngine / GannPointCalculator / TickSizeManager
+│   ├─ CircuitBreakerEngine (5级熔断状态机)
+│   ├─ GapDetector / ReentryGate
+│   └─ PyramidManager / ReversePositionManager
 ├─ 风控引擎 (内部模块)
 └─ AI 服务网关 (内部模块)
         ↓
