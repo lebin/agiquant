@@ -336,6 +336,111 @@ def main():
     # 交易所配置
     config_sub.add_parser("exchange", help="交易所配置")
 
+    # ==================== 仿真/实盘交易管理 ====================
+    trade_p = subparsers.add_parser(
+        "trade",
+        help="仿真/实盘交易管理（计划/仿真/信号/调度器）",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""示例:
+  agiquant trade plan list                        列出交易计划
+  agiquant trade plan create --name "测试" --mode simulation --capital 100000
+  agiquant trade plan start <plan_id>             启动交易计划
+  agiquant trade plan pause <plan_id>             暂停交易计划
+  agiquant trade plan status <plan_id>            查看计划状态
+  agiquant trade sim start --strategy s_v95_long_rule1_support --symbol rb2501
+  agiquant trade sim status <plan_id>             查看仿真状态
+  agiquant trade sim results                      查看仿真结果列表
+  agiquant trade signal list                      列出待审批信号
+  agiquant trade signal approve <signal_id>       审批通过信号
+  agiquant trade signal reject <signal_id>        拒绝信号
+  agiquant trade scheduler status                 查看调度器状态
+        """,
+    )
+    trade_sub = trade_p.add_subparsers(dest="trade_action", help="交易操作")
+
+    # 计划管理
+    plan_p = trade_sub.add_parser("plan", help="交易计划管理")
+    plan_sub = plan_p.add_subparsers(dest="plan_action", help="计划操作")
+
+    # 创建计划
+    plan_create_p = plan_sub.add_parser("create", help="创建交易计划")
+    plan_create_p.add_argument("--name", "-n", required=True, help="计划名称")
+    plan_create_p.add_argument("--mode", "-m", choices=["simulation", "live_auto", "live_manual"],
+                               default="simulation", help="交易模式")
+    plan_create_p.add_argument("--capital", "-c", type=float, default=100000, help="初始资金")
+    plan_create_p.add_argument("--strategies", "-s", help="策略ID列表，逗号分隔")
+    plan_create_p.add_argument("--user", "-u", default="default", help="用户ID")
+
+    # 列出计划
+    plan_list_p = plan_sub.add_parser("list", help="列出交易计划")
+    plan_list_p.add_argument("--status", choices=["draft", "active", "paused", "terminated"],
+                             help="按状态筛选")
+    plan_list_p.add_argument("--user", "-u", default="default", help="用户ID")
+
+    # 计划状态
+    plan_status_p = plan_sub.add_parser("status", help="查看计划状态")
+    plan_status_p.add_argument("plan_id", help="计划ID")
+
+    # 启动计划
+    plan_start_p = plan_sub.add_parser("start", help="启动交易计划")
+    plan_start_p.add_argument("plan_id", help="计划ID")
+
+    # 暂停计划
+    plan_pause_p = plan_sub.add_parser("pause", help="暂停交易计划")
+    plan_pause_p.add_argument("plan_id", help="计划ID")
+
+    # 停止计划
+    plan_stop_p = plan_sub.add_parser("stop", help="终止交易计划")
+    plan_stop_p.add_argument("plan_id", help="计划ID")
+
+    # 仿真交易
+    sim_p = trade_sub.add_parser("sim", help="仿真交易管理")
+    sim_sub = sim_p.add_subparsers(dest="sim_action", help="仿真操作")
+
+    # 启动仿真
+    sim_start_p = sim_sub.add_parser("start", help="启动仿真交易")
+    sim_start_p.add_argument("--strategy", "-st", required=True, help="策略ID")
+    sim_start_p.add_argument("--symbol", "-s", required=True, help="品种代码")
+    sim_start_p.add_argument("--capital", "-c", type=float, default=100000, help="初始资金")
+    sim_start_p.add_argument("--user", "-u", default="default", help="用户ID")
+
+    # 仿真状态
+    sim_status_p = sim_sub.add_parser("status", help="查看仿真状态")
+    sim_status_p.add_argument("plan_id", help="仿真计划ID")
+
+    # 仿真结果
+    sim_results_p = sim_sub.add_parser("results", help="查看仿真结果列表")
+    sim_results_p.add_argument("--user", "-u", default="default", help="用户ID")
+    sim_results_p.add_argument("-n", "--limit", type=int, default=10, help="显示条数")
+
+    # 信号审批
+    signal_p = trade_sub.add_parser("signal", help="交易信号审批（LIVE_MANUAL模式）")
+    signal_sub = signal_p.add_subparsers(dest="signal_action", help="信号操作")
+
+    # 列出待审批信号
+    signal_sub.add_parser("list", help="列出待审批信号")
+
+    # 审批信号
+    signal_approve_p = signal_sub.add_parser("approve", help="审批通过信号")
+    signal_approve_p.add_argument("signal_id", help="信号ID")
+
+    # 拒绝信号
+    signal_reject_p = signal_sub.add_parser("reject", help="拒绝信号")
+    signal_reject_p.add_argument("signal_id", help="信号ID")
+    signal_reject_p.add_argument("--reason", "-r", help="拒绝原因")
+
+    # 调度器管理
+    scheduler_p = trade_sub.add_parser("scheduler", help="调度器管理")
+    scheduler_sub = scheduler_p.add_subparsers(dest="scheduler_action", help="调度器操作")
+
+    # 调度器状态
+    scheduler_sub.add_parser("status", help="查看调度器状态")
+
+    # 手动触发
+    scheduler_run_p = scheduler_sub.add_parser("run", help="手动触发阶段任务")
+    scheduler_run_p.add_argument("phase", choices=["pre_market", "intraday", "post_market"],
+                                  help="要触发的阶段")
+
     # ==================== 解析并分发 ====================
     args = parser.parse_args()
 
@@ -372,6 +477,9 @@ def main():
     elif args.command == "config":
         from src.cli.commands.config import cmd_config
         cmd_config(args)
+    elif args.command == "trade":
+        from src.cli.commands.trade import cmd_trade
+        cmd_trade(args)
     else:
         parser.print_help()
 
