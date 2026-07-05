@@ -859,17 +859,15 @@ async def order_list(
 ):
     from src.api.order_api import list_orders
     return await _safe_call(list_orders, page=page, page_size=page_size,
-                      status=status, current_user=current_user)
+                      account_id=None, symbol=None, status=status, current_user=current_user)
 
 
 @router.get("/position/list")
 async def position_list(
-    page: int = Query(1),
-    page_size: int = Query(20),
     current_user: dict = Depends(get_current_user)
 ):
     from src.api.position_api import list_positions
-    return await _safe_call(list_positions, page=page, page_size=page_size, current_user=current_user)
+    return await _safe_call(list_positions, account_id=None, symbol=None, current_user=current_user)
 
 
 # ============================================================
@@ -912,6 +910,12 @@ async def strategy_export(
 # 用户管理
 # ============================================================
 
+def _check_admin_permission(current_user: dict):
+    """检查管理员权限（支持is_staff或is_superuser）"""
+    if not (current_user.get("is_staff") or current_user.get("is_superuser")):
+        raise HTTPException(status_code=403, detail="需要管理员权限")
+
+
 @router.get("/users")
 async def admin_user_list(
     page: int = Query(1),
@@ -919,8 +923,7 @@ async def admin_user_list(
     current_user: dict = Depends(get_current_user)
 ):
     """获取用户列表（需要管理员权限）"""
-    if not current_user.get("is_staff"):
-        raise HTTPException(status_code=403, detail="无权限")
+    _check_admin_permission(current_user)
     from src.auth.service import auth_service
     items, total = auth_service.list_users(page, page_size)
     return {"code": 0, "data": {"items": items, "total": total}}
@@ -932,8 +935,7 @@ async def admin_user_create(
     current_user: dict = Depends(get_current_user)
 ):
     """创建用户（需要管理员权限）"""
-    if not current_user.get("is_staff"):
-        raise HTTPException(status_code=403, detail="无权限")
+    _check_admin_permission(current_user)
     from src.auth.service import auth_service
     username = data.get("username", "")
     password = data.get("password", "")
@@ -958,8 +960,7 @@ async def admin_user_update(
     current_user: dict = Depends(get_current_user)
 ):
     """更新用户信息（需要管理员权限）"""
-    if not current_user.get("is_staff"):
-        raise HTTPException(status_code=403, detail="无权限")
+    _check_admin_permission(current_user)
     from src.auth.service import auth_service
     from src.core.storage.database import db_manager
     from sqlalchemy import text
@@ -992,8 +993,7 @@ async def admin_user_delete(
     current_user: dict = Depends(get_current_user)
 ):
     """删除用户（需要管理员权限，不能删除自己）"""
-    if not current_user.get("is_staff"):
-        raise HTTPException(status_code=403, detail="无权限")
+    _check_admin_permission(current_user)
     if int(current_user.get("user_id", 0)) == user_id:
         return {"code": -1, "message": "不能删除自己"}
     from src.core.storage.database import db_manager
